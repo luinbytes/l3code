@@ -5,6 +5,7 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations";
+import { parseMarkdownWithMath } from "@t3tools/shared/markdownMath";
 import { describe, expect, it } from "vite-plus/test";
 
 import { buildPromptImprovementPrompt, normalizeImprovedPrompt } from "./PromptImprovement.ts";
@@ -93,6 +94,44 @@ describe("normalizeImprovedPrompt", () => {
     ]) {
       expect(normalizeImprovedPrompt("fix it", reply)).toEqual({ prompt: reply });
     }
+  });
+
+  it.each([
+    { name: "CRLF", reply: "```md\r\nFix the bug.\r\n\r\nThen test.\r\n```\r\n" },
+    { name: "CR-only", reply: "```\rFix the bug.\r\rThen test.\r```" },
+    { name: "an indented opener", reply: "  ```\n  Fix the bug.\n\n     Then test.\n ```" },
+  ])("unwraps a whole-reply fence with $name as CommonMark reads it", ({ reply }) => {
+    const [block, ...rest] = parseMarkdownWithMath(reply).children;
+    expect(rest).toEqual([]);
+    expect(block?.type).toBe("code");
+    const value = (block as { value: string }).value.replace(/\r\n?/gu, "\n");
+    expect(normalizeImprovedPrompt("fix it", reply)).toEqual({ prompt: value.trim() });
+  });
+
+  it("restores the space that confirms a chip ending the reply", () => {
+    expect(normalizeImprovedPrompt("Check @README.md now", "Please check @README.md")).toEqual({
+      prompt: "Please check @README.md ",
+    });
+    expect(
+      normalizeImprovedPrompt("Check @README.md now", "Please check @README.md."),
+    ).toHaveProperty("error");
+  });
+
+  it("counts chips as the composer loads them, so a fence turns one into text", () => {
+    const draft = "Check @README.md now";
+    expect(
+      normalizeImprovedPrompt(draft, "Check this file:\n\n```\n@README.md now\n```"),
+    ).toHaveProperty("error");
+    const fenced = "Read:\n```\n@README.md \n```";
+    expect(normalizeImprovedPrompt(fenced, "Read this:\n```\n@README.md \n```")).toEqual({
+      prompt: "Read this:\n```\n@README.md \n```",
+    });
+  });
+
+  it("keeps a chip moved into inline code, where the composer still shows it as a chip", () => {
+    expect(normalizeImprovedPrompt("Check @README.md now", "Run `cat @README.md now`.")).toEqual({
+      prompt: "Run `cat @README.md now`.",
+    });
   });
 
   it("rejects a reply that drops an @file, $skill, or model chip", () => {
