@@ -980,6 +980,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("generated thread titles source control content default provider")],
   },
   {
+    id: "prompt-improvement-model",
+    title: msg("Prompt improvement model"),
+    to: "/settings/threads",
+    scope: "environment",
+    searchTerms: [msg("improve rewrite draft composer prompt enhance model provider")],
+  },
+  {
     id: "thread-title-instructions",
     title: msg("Thread title instructions"),
     to: "/settings/threads",

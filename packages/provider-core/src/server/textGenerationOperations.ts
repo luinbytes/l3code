@@ -20,6 +20,7 @@ import {
 } from "./textGenerationUtils.ts";
 
 export const TranscriptionPostProcessingOutput = Schema.Struct({ transcription: Schema.String });
+export const ImprovedPromptOutput = Schema.Struct({ prompt: Schema.String });
 
 export type Operation = keyof ProviderTextGeneration;
 
@@ -189,6 +190,18 @@ export function fromRunner(name: string, run: Runner): ProviderTextGeneration {
       });
     });
 
+  const generateImprovedPrompt: ProviderTextGeneration["generateImprovedPrompt"] = Effect.fn(
+    `${name}.generateImprovedPrompt`,
+  )(function* (input) {
+    return yield* run({
+      operation: "generateImprovedPrompt",
+      cwd: input.cwd,
+      prompt: input.prompt,
+      outputSchema: ImprovedPromptOutput,
+      modelSelection: input.modelSelection,
+    });
+  });
+
   const generateReviewGuide: ProviderTextGeneration["generateReviewGuide"] = Effect.fn(
     `${name}.generateReviewGuide`,
   )(function* (input) {
@@ -208,5 +221,6 @@ export function fromRunner(name: string, run: Runner): ProviderTextGeneration {
     generateThreadTitle,
     generateReviewGuide,
     generateTranscriptionPostProcessing,
+    generateImprovedPrompt,
   } satisfies ProviderTextGeneration;
 }

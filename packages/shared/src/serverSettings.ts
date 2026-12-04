@@ -167,7 +167,30 @@ export function resolveSpeechPostProcessingModelSelection(
   settings: ServerSettings,
   providers?: ReadonlyArray<ServerProvider>,
 ): ModelSelection {
-  const selection = settings.speechPostProcessingModelSelection;
+  return resolveDedicatedTextModelSelection(
+    settings,
+    settings.speechPostProcessingModelSelection,
+    providers,
+  );
+}
+
+/** Prompt improvement follows the text generation model unless its own usable model is set. */
+export function resolvePromptImprovementModelSelection(
+  settings: ServerSettings,
+  providers?: ReadonlyArray<ServerProvider>,
+): ModelSelection {
+  return resolveDedicatedTextModelSelection(
+    settings,
+    settings.promptImprovementModelSelection,
+    providers,
+  );
+}
+
+function resolveDedicatedTextModelSelection(
+  settings: ServerSettings,
+  selection: ModelSelection | null,
+  providers: ReadonlyArray<ServerProvider> | undefined,
+): ModelSelection {
   return selection &&
     isModelSelectionProviderEnabled(settings, selection) &&
     isTextGenerationTargetUsable(settings, providers, selection.instanceId)
@@ -610,6 +633,9 @@ export function applyServerSettingsPatch(
       : {}),
     ...(patch.speechPostProcessingModelSelection !== undefined
       ? { speechPostProcessingModelSelection: patch.speechPostProcessingModelSelection }
+      : {}),
+    ...(patch.promptImprovementModelSelection !== undefined
+      ? { promptImprovementModelSelection: patch.promptImprovementModelSelection }
       : {}),
     ...(patch.defaultProjectScripts !== undefined
       ? { defaultProjectScripts: patch.defaultProjectScripts }
