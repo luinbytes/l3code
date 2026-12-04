@@ -31,6 +31,8 @@ export interface Request<S extends Schema.Top> {
   readonly outputSchema: S;
   readonly modelSelection: ModelSelection;
   readonly attachments?: ReadonlyArray<ChatAttachment> | undefined;
+  /** The prompt holds untrusted text: runners that leave tools on by default turn them off. */
+  readonly toolFree?: boolean | undefined;
   /** Investigate cwd with read-only tools across turns; fail if the runner cannot guarantee read-only access. */
   readonly investigate?:
     | {
@@ -199,6 +201,7 @@ export function fromRunner(name: string, run: Runner): ProviderTextGeneration {
       prompt: input.prompt,
       outputSchema: ImprovedPromptOutput,
       modelSelection: input.modelSelection,
+      toolFree: true,
     });
   });
 
