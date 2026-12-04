@@ -336,7 +336,7 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
         binary,
         cwd,
         env,
-        launchArgs: codexMcpListLaunchArgs(launchArgs),
+        launchArgs: codexMcpListLaunchArgs(launchArgs, toolFree),
       });
       if (listedMcpServers === null && toolFree) {
         return yield* new TextGenerationError({

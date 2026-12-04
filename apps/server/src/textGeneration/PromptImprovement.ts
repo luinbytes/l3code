@@ -3,7 +3,11 @@ import {
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
   TextGenerationError,
 } from "@t3tools/contracts";
-import { collectComposerPromptInlineTokens } from "@t3tools/shared/composerInlineTokens";
+import {
+  collectComposerChipSources,
+  collectComposerPromptInlineTokens,
+  restoreTrailingTokenSpace,
+} from "@t3tools/shared/composerInlineTokens";
 import { markdownMathRanges } from "@t3tools/shared/markdownMath";
 import { resolvePromptImprovementModelSelection } from "@t3tools/shared/serverSettings";
 import * as Context from "effect/Context";
@@ -44,27 +48,30 @@ Return only a JSON object with a single "prompt" string containing the improved 
 }
 
 /**
- * The inside of a reply that is one fenced block and nothing else. Per CommonMark the closer sits
- * alone on the last line and repeats the opener's character at least as many times; a line that
- * would close the block earlier means the reply holds more than one.
+ * The inside of a reply that is one fenced block and nothing else. Per CommonMark the opener may be
+ * indented up to three spaces, which each content line loses; the closer sits alone on the last line
+ * and repeats the opener's character at least as many times. A line that would close the block
+ * earlier means the reply holds more than one.
  */
 const unwrapWholeFence = (text: string) => {
-  const lines = text.split("\n");
-  const opener = /^(`{3,}|~{3,})(.*)$/.exec(lines[0] ?? "");
+  const lines = text.replace(/\r\n?/gu, "\n").split("\n");
+  while (lines.length > 0 && lines[0]!.trim() === "") lines.shift();
+  while (lines.length > 0 && lines.at(-1)!.trim() === "") lines.pop();
+  const opener = /^( {0,3})(`{3,}|~{3,})(.*)$/u.exec(lines[0] ?? "");
   if (!opener || lines.length < 2) return null;
-  const [, fence = "", info = ""] = opener;
+  const [, indent = "", fence = "", info = ""] = opener;
   if (fence[0] === "`" && info.includes("`")) return null;
   const closes = (line: string) => {
-    const closer = /^ {0,3}(`+|~+)[ \t\r]*$/.exec(line)?.[1];
+    const closer = /^ {0,3}(`+|~+)[ \t]*$/u.exec(line)?.[1];
     return closer !== undefined && closer[0] === fence[0] && closer.length >= fence.length;
   };
   const inner = lines.slice(1, -1);
-  return closes(lines.at(-1)!) && !inner.some(closes) ? inner.join("\n") : null;
+  if (!closes(lines.at(-1)!) || inner.some(closes)) return null;
+  const opensIndent = new RegExp(`^ {0,${indent.length}}`, "u");
+  return inner.map((line) => line.replace(opensIndent, "")).join("\n");
 };
 
-// The composer chips a token only once whitespace follows it; the newline counts a trailing one.
-const chipSources = (text: string) =>
-  collectComposerPromptInlineTokens(`${text}\n`, markdownMathRanges).map((token) => token.source);
+const collectTokens = (text: string) => collectComposerPromptInlineTokens(text, markdownMathRanges);
 
 const countOccurrences = (sources: ReadonlyArray<string>) => {
   const counts = new Map<string, number>();
@@ -72,15 +79,21 @@ const countOccurrences = (sources: ReadonlyArray<string>) => {
   return counts;
 };
 
-/** Every chip the composer shows, each exactly as many times as the draft has it. */
-const sameReferences = (draft: string, prompt: string) => {
-  const before = countOccurrences(chipSources(draft));
-  const after = countOccurrences(chipSources(prompt));
-  return (
-    before.size === after.size &&
-    [...before].every(([source, count]) => after.get(source) === count)
-  );
-};
+/**
+ * Every chip the composer shows, each exactly as many times as the draft has it, with rich text on
+ * (fenced lines stay source) and off.
+ */
+const sameReferences = (draft: string, prompt: string) =>
+  [true, false].every((blocks) => {
+    const read = (text: string) =>
+      countOccurrences(collectComposerChipSources(text, markdownMathRanges, { blocks }));
+    const before = read(draft);
+    const after = read(prompt);
+    return (
+      before.size === after.size &&
+      [...before].every(([source, count]) => after.get(source) === count)
+    );
+  });
 
 /** Cleans the model's reply; an error when it is empty, too long, or changes the draft's chips. */
 export function normalizeImprovedPrompt(
@@ -90,11 +103,14 @@ export function normalizeImprovedPrompt(
   if (generated.length > PROVIDER_SEND_TURN_MAX_INPUT_CHARS) {
     return { error: "The improved prompt is too long to send. Your draft was kept." };
   }
-  let prompt = generated.trim();
   // Models sometimes fence the whole answer; a draft that was itself one fence keeps its fence.
-  const unwrapped = unwrapWholeFence(prompt);
-  if (unwrapped !== null && unwrapWholeFence(draft.trim()) === null) prompt = unwrapped.trim();
-  if (prompt.length === 0) return { error: "The model returned no prompt." };
+  const unwrapped = unwrapWholeFence(generated);
+  const trimmed = (
+    unwrapped !== null && unwrapWholeFence(draft) === null ? unwrapped : generated
+  ).trim();
+  if (trimmed.length === 0) return { error: "The model returned no prompt." };
+  // The composer chips a token only once whitespace follows it, so a chip ending the text needs one.
+  const prompt = restoreTrailingTokenSpace(trimmed, collectTokens);
   return sameReferences(draft, prompt)
     ? { prompt }
     : { error: "The improved prompt changed attached context. Try again." };
