@@ -443,6 +443,44 @@ it.layer(layerCodexTextGenerationTest)("CodexTextGeneration", (it) => {
     ),
   );
 
+  it.effect("improves a prompt with tools off, after launch args that could turn them on", () =>
+    withFakeCodexEnv(
+      {
+        output: JSON.stringify({ prompt: "Fix the login bug." }),
+        launchArgs: "-c features.shell_tool=true",
+        requireArg:
+          '--config features.apps=false --config features.shell_tool=false --config features.unified_exec=false --config features.view_image=false --config features.browser_use=false --config features.computer_use=false --config features.image_generation=false --config features.multi_agent=false --config web_search="disabled" --ephemeral',
+      },
+      (textGeneration) =>
+        Effect.gen(function* () {
+          const result = yield* textGeneration.generateImprovedPrompt({
+            cwd: process.cwd(),
+            prompt: "fix login",
+            modelSelection: DEFAULT_TEST_MODEL_SELECTION,
+          });
+          expect(result.prompt).toBe("Fix the login bug.");
+        }),
+    ),
+  );
+
+  it.effect("leaves tools to the sandbox for other text generation", () =>
+    withFakeCodexEnv(
+      {
+        output: JSON.stringify({ title: "Remove default shapes" }),
+        forbidArg: "features.shell_tool=false",
+      },
+      (textGeneration) =>
+        Effect.gen(function* () {
+          const result = yield* textGeneration.generateThreadTitle({
+            cwd: process.cwd(),
+            message: "Remove default shapes from characters",
+            modelSelection: DEFAULT_TEST_MODEL_SELECTION,
+          });
+          expect(result.title).toBe("Remove default shapes");
+        }),
+    ),
+  );
+
   it.effect("keeps MCP servers off when launch args set their own mcp_servers table", () =>
     withFakeCodexEnv(
       {

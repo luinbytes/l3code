@@ -50,6 +50,17 @@ const CODEX_NO_PLUGIN_ARGS = [
   "--config",
   "features.apps=false",
 ] as const;
+// Codex has no switch for all tools; these cover every one that reads files, runs code, or browses.
+const CODEX_TOOL_FREE_ARGS = [
+  "features.shell_tool=false",
+  "features.unified_exec=false",
+  "features.view_image=false",
+  "features.browser_use=false",
+  "features.computer_use=false",
+  "features.image_generation=false",
+  "features.multi_agent=false",
+  'web_search="disabled"',
+].flatMap((value) => ["--config", value]);
 const CodexMcpServers = Schema.fromJsonString(
   Schema.Array(Schema.Struct({ name: Schema.String, enabled: Schema.Boolean })),
 );
@@ -263,6 +274,7 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
     modelSelection,
     attachments,
     investigate,
+    toolFree,
   }: TextGenerationOperations.Request<S>): Effect.fn.Return<
     S["Type"],
     TextGenerationError,
@@ -351,6 +363,7 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
           ...(mcpServersOff && launchArgsSetMcpTable ? ["--config", mcpServersOff] : []),
           // After launch args, so a launch arg's enabled=true cannot turn a server back on.
           ...codexMcpServerOffFlags(enabledMcpServers),
+          ...(toolFree ? CODEX_TOOL_FREE_ARGS : []),
           "--ephemeral",
           ...codexThreadSourceArgs(snapshot, operation),
           "--skip-git-repo-check",

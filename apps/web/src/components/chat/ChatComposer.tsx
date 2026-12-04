@@ -4383,11 +4383,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     keepFullHistory={props.keepFullHistory}
                     onToggleKeepFullHistory={props.onToggleKeepFullHistory}
                   >
-                    {voiceInputActive ? null : (
+                    {/* A pending question's answer is not the thread draft this rewrites. */}
+                    {voiceInputActive || activePendingProgress ? null : (
                       <ComposerImprovePromptButton
                         environmentId={environmentId}
                         disabled={dictationDisabled || prompt.trim().length === 0}
-                        readPrompt={() => promptRef.current}
+                        draftTarget={composerDraftTarget}
                         onImproved={(original, improved) =>
                           promptRef.current === original &&
                           applyPromptReplacementStable(0, original.length, improved, {
