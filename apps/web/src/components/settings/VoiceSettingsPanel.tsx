@@ -23,12 +23,15 @@ import {
   type EnvironmentId,
   type EnvironmentSpeechModel,
   type EnvironmentSpeechStatus,
+  type ModelSelection,
   type ProjectId,
   ProviderDriverKind,
   type SpeechAcceleration,
   type SpeechBenchmarkTier,
   type SpeechCustomWords,
   type SpeechModelUnloadTimeout,
+  type ServerProvider,
+  type ServerSettings,
   type VoiceShortcutMode,
 } from "@t3tools/contracts";
 import { createModelSelection, pickModelSelection } from "@t3tools/shared/model";
@@ -145,7 +148,7 @@ import {
   SettingsSearchTarget,
   SettingsSection,
 } from "./settingsLayout";
-import { useSearchableSetting } from "./settingsSearch";
+import { type SettingsSearchItemId, useSearchableSetting } from "./settingsSearch";
 import { useOptionalSettingsScope, useSettingsScope } from "./SettingsScopeContext";
 import { useScopedModelDisabledReason } from "./useScopedModelAvailability";
 import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
@@ -559,8 +562,34 @@ function ProjectDictionaryRow() {
 
 /** Cleanup runs on the draft's environment, so its model is an environment setting there. */
 function CleanupModelRow() {
-  const setting = useSearchableSetting();
   const gt = useGT();
+  return (
+    <DedicatedTextModelRow
+      settingKey="speechPostProcessingModelSelection"
+      searchId="speech-post-processing-model"
+      resolve={resolveSpeechPostProcessingModelSelection}
+      title={gt`Cleanup model`}
+      description={gt`Model for transcript cleanup, such as a cheaper or faster one. When disabled, use the text generation model configured for this environment.`}
+      notSavedTitle={gt`Cleanup model not saved`}
+      toggleLabel={gt`Use a separate cleanup model`}
+    />
+  );
+}
+
+/** A text task that follows the text generation model until a switch pins its own. */
+export function DedicatedTextModelRow(props: {
+  readonly settingKey: "speechPostProcessingModelSelection" | "promptImprovementModelSelection";
+  readonly searchId: SettingsSearchItemId;
+  readonly resolve: (
+    settings: ServerSettings,
+    providers: ReadonlyArray<ServerProvider>,
+  ) => ModelSelection;
+  readonly title: string;
+  readonly description: string;
+  readonly notSavedTitle: string;
+  readonly toggleLabel: string;
+}) {
+  const setting = useSearchableSetting();
   const { environment, connectedEnvironments } = useSettingsScope();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
@@ -574,22 +603,16 @@ function CleanupModelRow() {
     settings,
     providers: providers.filter((provider) => provider.supportsTextGeneration !== false),
     projectId: null,
-    selections: [
-      settings.speechPostProcessingModelSelection,
-      settings.textGenerationModelSelection,
-    ],
+    selections: [settings[props.settingKey], settings.textGenerationModelSelection],
   });
   const textGenerationProviders = targets.providers;
   const instanceEntries = targets.entries;
   const hasProvider = instanceEntries.some((entry) => entry.enabled && entry.isAvailable);
-  const dedicated = settings.speechPostProcessingModelSelection !== null;
+  const dedicated = settings[props.settingKey] !== null;
   const selection = resolveAppModelSelectionState(
     {
       ...settings,
-      textGenerationModelSelection: resolveSpeechPostProcessingModelSelection(
-        settings,
-        textGenerationProviders,
-      ),
+      textGenerationModelSelection: props.resolve(settings, textGenerationProviders),
     },
     textGenerationProviders,
   );
@@ -606,20 +629,20 @@ function CleanupModelRow() {
     if (reason) {
       toastManager.add({
         type: "error",
-        title: gt`Cleanup model not saved`,
+        title: props.notSavedTitle,
         description: reason,
       });
       return;
     }
-    updateSettings({ speechPostProcessingModelSelection: next });
+    updateSettings({ [props.settingKey]: next });
   };
   return (
     <SettingsRow
       serverScoped
-      settingKeys={["speechPostProcessingModelSelection"]}
-      {...setting("speech-post-processing-model")}
-      title={gt`Cleanup model`}
-      description={gt`Model for transcript cleanup, such as a cheaper or faster one. When disabled, use the text generation model configured for this environment.`}
+      settingKeys={[props.settingKey]}
+      {...setting(props.searchId)}
+      title={props.title}
+      description={props.description}
       control={
         connectedEnvironments.length === 0 ? (
           <span className="text-sm text-muted-foreground">
@@ -665,7 +688,7 @@ function CleanupModelRow() {
               disabled={!dedicated && !hasProvider}
               onCheckedChange={(checked) =>
                 updateSettings({
-                  speechPostProcessingModelSelection: checked
+                  [props.settingKey]: checked
                     ? createModelSelection(
                         settings.textGenerationModelSelection.instanceId,
                         settings.textGenerationModelSelection.model,
@@ -674,7 +697,7 @@ function CleanupModelRow() {
                     : null,
                 })
               }
-              aria-label={gt`Use a separate cleanup model`}
+              aria-label={props.toggleLabel}
             />
           </div>
         )
