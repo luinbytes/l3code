@@ -75,17 +75,67 @@ const filterLaunchArgs = (launchArgs: string | undefined, allowed: LaunchArgFilt
 
 const MCP_LIST_DISABLED_FEATURES = new Set(["apps", "connectors", "plugins"]);
 const EXEC_DISABLED_FEATURES = new Set([...MCP_LIST_DISABLED_FEATURES, "hooks", "codex_hooks"]);
+// Codex has no switch for all tools; these cover every one that reads files, runs code, or browses.
+const TOOL_FEATURES = new Set([
+  "shell_tool",
+  "unified_exec",
+  "view_image",
+  "browser_use",
+  "computer_use",
+  "image_generation",
+  "multi_agent",
+]);
+const TOOL_CONFIG_KEYS = new Set([
+  "features",
+  "tools",
+  "tools.web_search",
+  "web_search",
+  ...[...TOOL_FEATURES].map((feature) => `features.${feature}`),
+]);
 
-// Codex can apply explicit --enable flags after trailing -c overrides.
-const omitFeatureEnables = (args: ReadonlyArray<string>, features: ReadonlySet<string>) =>
-  args.filter((arg, index) => {
-    if (arg.startsWith("--enable=")) return !features.has(arg.slice("--enable=".length));
-    if (arg === "--enable") return !features.has(args[index + 1] ?? "");
-    return !(args[index - 1] === "--enable" && features.has(arg));
-  });
+export const CODEX_TOOL_FREE_ARGS = [
+  ...[...TOOL_FEATURES].map((feature) => `features.${feature}=false`),
+  'web_search="disabled"',
+].flatMap((value) => ["--config", value]);
 
-export const codexExecLaunchArgs = (launchArgs?: string) =>
-  omitFeatureEnables(filterLaunchArgs(launchArgs, EXEC_FILTER), EXEC_DISABLED_FEATURES);
+const OVERRIDE_FLAG = /^(--enable|--config|-c)(?:=([\s\S]*))?$/u;
+
+const omitOverrides = (
+  args: ReadonlyArray<string>,
+  omit: (flag: string, value: string) => boolean,
+) => {
+  const kept: Array<string> = [];
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index]!;
+    const match = OVERRIDE_FLAG.exec(arg);
+    const inline = match?.[2];
+    const value = inline ?? (match ? args[index + 1] : undefined);
+    if (match && value !== undefined && omit(match[1]!, value)) {
+      if (inline === undefined) index++;
+      continue;
+    }
+    kept.push(arg);
+  }
+  return kept;
+};
+
+// Codex can apply explicit --enable flags, and with codex 0.172 even -c enables, after trailing -c overrides.
+const omitEnables =
+  (features: ReadonlySet<string>, configKeys: ReadonlySet<string> = new Set()) =>
+  (flag: string, value: string) =>
+    flag === "--enable" ? features.has(value) : configKeys.has(value.split("=", 1)[0]!.trim());
+
+/** `toolFree` also drops every launch arg that could turn a tool back on. */
+export const codexExecLaunchArgs = (launchArgs?: string, toolFree = false) =>
+  omitOverrides(
+    filterLaunchArgs(launchArgs, EXEC_FILTER),
+    toolFree
+      ? omitEnables(new Set([...EXEC_DISABLED_FEATURES, ...TOOL_FEATURES]), TOOL_CONFIG_KEYS)
+      : omitEnables(EXEC_DISABLED_FEATURES),
+  );
 
 export const codexMcpListLaunchArgs = (launchArgs?: string) =>
-  omitFeatureEnables(filterLaunchArgs(launchArgs, MCP_LIST_FILTER), MCP_LIST_DISABLED_FEATURES);
+  omitOverrides(
+    filterLaunchArgs(launchArgs, MCP_LIST_FILTER),
+    omitEnables(MCP_LIST_DISABLED_FEATURES),
+  );

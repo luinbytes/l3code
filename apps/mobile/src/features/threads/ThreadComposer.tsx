@@ -1075,6 +1075,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                 {/* Hidden while empty: the compact row has no room for a control that cannot act. */}
                 {draftMessage.trim().length > 0 ? (
                   <ComposerImprovePromptButton
+                    key={composerDraftKey}
                     size={usesLargeControls ? "large" : "regular"}
                     environmentId={props.environmentId}
                     draftKey={composerDraftKey}

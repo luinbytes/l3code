@@ -11,8 +11,8 @@ import { buildPromptImprovementPrompt, normalizeImprovedPrompt } from "./PromptI
 
 describe("buildPromptImprovementPrompt", () => {
   it("wraps the draft verbatim and asks for a JSON prompt", () => {
-    const prompt = buildPromptImprovementPrompt("fix @src/a.ts\n  keep indent", "n1");
-    expect(prompt).toContain("<draft-n1>\nfix @src/a.ts\n  keep indent\n</draft-n1>");
+    const prompt = buildPromptImprovementPrompt("fix @README.md\n  keep indent", "n1");
+    expect(prompt).toContain("<draft-n1>\nfix @README.md\n  keep indent\n</draft-n1>");
     expect(prompt).toContain('single "prompt" string');
   });
 
@@ -76,6 +76,37 @@ describe("normalizeImprovedPrompt", () => {
       prompt: `Do this: ${quote}`,
     });
     expect(normalizeImprovedPrompt(`do this ${quote}`, "Use a mutex.")).toHaveProperty("error");
+  });
+
+  it("unwraps a fence only when its closer is alone on the last line and matches the opener", () => {
+    expect(normalizeImprovedPrompt("fix it", "```\nFix the bug.\n````")).toEqual({
+      prompt: "Fix the bug.",
+    });
+    const nested = "Use:\n```ts\nconst a = 1;\n```";
+    expect(normalizeImprovedPrompt("fix it", `\`\`\`\`md\n${nested}\n\`\`\`\``)).toEqual({
+      prompt: nested,
+    });
+    for (const reply of [
+      "````\nFix the bug.\n```",
+      "```\nFix the bug.```",
+      "~~~\nFix the bug.\n```",
+    ]) {
+      expect(normalizeImprovedPrompt("fix it", reply)).toEqual({ prompt: reply });
+    }
+  });
+
+  it("rejects a reply that drops an @file, $skill, or model chip", () => {
+    const draft = "use $review on @README.md with model:codex/gpt-5 please";
+    const kept = "Use $review on @README.md with model:codex/gpt-5 and list each finding.";
+    expect(normalizeImprovedPrompt(draft, kept)).toEqual({ prompt: kept });
+    for (const reply of [
+      "Review README.md with $review using model:codex/gpt-5 now.",
+      "Review @README.md using model:codex/gpt-5 now.",
+      "Use $review on @README.md now.",
+      "Use $review on @README.md and @README.md with model:codex/gpt-5 now.",
+    ]) {
+      expect(normalizeImprovedPrompt(draft, reply)).toHaveProperty("error");
+    }
   });
 
   it("rejects a reply longer than a message can be", () => {

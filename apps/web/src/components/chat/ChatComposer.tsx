@@ -4386,6 +4386,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     {/* A pending question's answer is not the thread draft this rewrites. */}
                     {voiceInputActive || activePendingProgress ? null : (
                       <ComposerImprovePromptButton
+                        key={composerDraftTargetKey}
                         environmentId={environmentId}
                         disabled={dictationDisabled || prompt.trim().length === 0}
                         draftTarget={composerDraftTarget}
