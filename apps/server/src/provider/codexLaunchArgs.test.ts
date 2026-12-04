@@ -87,6 +87,25 @@ describe("codexExecLaunchArgs", () => {
     ]);
   });
 
+  it("drops every launch arg that turns a tool on when tool-free", () => {
+    const launchArgs =
+      '--enable shell_tool --enable=unified_exec -c features.view_image=true --config=features.multi_agent=true -cfeatures.browser_use=true --config features={shell_tool=true} -c web_search="live" --enable foo -c model=gpt-5 --disable shell_tool';
+    NodeAssert.deepStrictEqual(codexExecLaunchArgs(launchArgs, true), [
+      "--enable",
+      "foo",
+      "-c",
+      "model=gpt-5",
+      "--disable",
+      "shell_tool",
+    ]);
+    NodeAssert.deepStrictEqual(codexExecLaunchArgs(launchArgs).slice(0, 4), [
+      "--enable",
+      "shell_tool",
+      "--enable=unified_exec",
+      "-c",
+    ]);
+  });
+
   it("does not pair value-taking flags with adjacent flags", () => {
     NodeAssert.deepStrictEqual(codexExecLaunchArgs("--config --strict-config --enable --disable"), [
       "--strict-config",

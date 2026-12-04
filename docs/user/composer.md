@@ -117,7 +117,7 @@ On web and desktop, press `Cmd+S` (macOS) or `Ctrl+S` (Windows/Linux) to stash t
 
 ## Improve a prompt
 
-Click the pen button beside the microphone to have a model rewrite your draft into a clearer prompt. The rewrite replaces the draft's text and is not sent: review it, then send it yourself. Attachments and context chips stay. If you type while it runs, your edits win and the rewrite is dropped. Choose the model in **Settings → Threads → Prompt improvement model**.
+Click the pen button beside the microphone to have a model rewrite your draft into a clearer prompt. The rewrite replaces the draft's text and is not sent: review it, then send it yourself. Attachments and context chips stay. If you type while it runs, your edits win and the rewrite is dropped. Choose the model in **Settings → Threads → Prompt improvement model**. The rewrite runs with the model's tools turned off, so Muse Code, ACP Registry agents, and OpenCode 1.x can't do it; pick another model for it.
 
 ## Voice input
 

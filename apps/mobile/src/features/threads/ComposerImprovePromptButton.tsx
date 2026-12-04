@@ -1,10 +1,14 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { watchPromptImprovement } from "@t3tools/client-runtime/prompt-improvement";
+import {
+  promptImprovementFailureDetail,
+  watchPromptImprovement,
+} from "@t3tools/client-runtime/prompt-improvement";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { useGT } from "gt-react-native";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useFocusEffect } from "@react-navigation/native";
+import { useCallback, useRef, useState } from "react";
 
 import * as Dialog from "../../components/ui/Dialog";
 import { m } from "../../i18n/messages";
@@ -28,14 +32,18 @@ export function ComposerImprovePromptButton(props: {
   readonly onReplaced: (text: string) => void;
 }) {
   const gt = useGT();
-  const shownDraftKey = useRef<string | null>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a late rewrite checks which draft this composer shows now, and that it is still mounted
-  useLayoutEffect(() => {
-    shownDraftKey.current = props.draftKey;
-    return () => {
-      shownDraftKey.current = null;
-    };
-  }, [props.draftKey]);
+  const activeRun = useRef<ReturnType<typeof watchPromptImprovement> | null>(null);
+  // The caller keys this by draft, so unmounting covers a draft switch. Pushing another thread
+  // keeps this one mounted with the same draft, so a blur ends the run too.
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        activeRun.current?.dispose();
+        activeRun.current = null;
+      },
+      [],
+    ),
+  );
   const supported =
     useEnvironmentServerConfig(props.environmentId)?.environment.capabilities.promptImprovement ===
     true;
@@ -46,11 +54,10 @@ export function ComposerImprovePromptButton(props: {
     const readText = () => getComposerDraftSnapshot(draftKey).text;
     if (running || readText().trim().length === 0) return;
     const watch = watchPromptImprovement({
-      ownerKey: draftKey,
-      currentOwnerKey: () => shownDraftKey.current,
       readText,
       subscribe: (listener) => appAtomRegistry.subscribe(composerDraftsAtom, listener),
     });
+    activeRun.current = watch;
     setRunning(true);
     const result = await improve({
       environmentId: props.environmentId,
@@ -58,13 +65,17 @@ export function ComposerImprovePromptButton(props: {
     });
     setRunning(false);
     const state = watch.finish();
-    // Another draft is on screen, or none: an alert now would describe the wrong one.
+    if (activeRun.current === watch) activeRun.current = null;
+    // Another draft or screen is showing, or none: an alert now would describe the wrong one.
     if (state === "gone") return;
     if (AsyncResult.isFailure(result)) {
       const cause = squashAtomCommandFailure(result);
       Dialog.alert(
         gt`Could not improve prompt`,
-        cause instanceof Error ? (errorDisplayMessage(cause, m) ?? cause.message) : gt`Try again.`,
+        promptImprovementFailureDetail(cause) ??
+          (cause instanceof Error
+            ? (errorDisplayMessage(cause, m) ?? cause.message)
+            : gt`Try again.`),
       );
       return;
     }

@@ -447,7 +447,8 @@ it.layer(layerCodexTextGenerationTest)("CodexTextGeneration", (it) => {
     withFakeCodexEnv(
       {
         output: JSON.stringify({ prompt: "Fix the login bug." }),
-        launchArgs: "-c features.shell_tool=true",
+        launchArgs: "--enable shell_tool -c features.shell_tool=true --enable=unified_exec",
+        forbidArg: "shell_tool",
         requireArg:
           '--config features.apps=false --config features.shell_tool=false --config features.unified_exec=false --config features.view_image=false --config features.browser_use=false --config features.computer_use=false --config features.image_generation=false --config features.multi_agent=false --config web_search="disabled" --ephemeral',
       },
@@ -459,6 +460,23 @@ it.layer(layerCodexTextGenerationTest)("CodexTextGeneration", (it) => {
             modelSelection: DEFAULT_TEST_MODEL_SELECTION,
           });
           expect(result.prompt).toBe("Fix the login bug.");
+        }),
+    ),
+  );
+
+  it.effect("refuses to improve a prompt when Codex cannot list its MCP servers", () =>
+    withFakeCodexEnv(
+      { output: JSON.stringify({ prompt: "Fix the login bug." }), mcpServers: 2 },
+      (textGeneration) =>
+        Effect.gen(function* () {
+          const error = yield* textGeneration
+            .generateImprovedPrompt({
+              cwd: process.cwd(),
+              prompt: "fix login",
+              modelSelection: DEFAULT_TEST_MODEL_SELECTION,
+            })
+            .pipe(Effect.flip);
+          expect(error.detail).toContain("could not list its MCP servers");
         }),
     ),
   );

@@ -1,6 +1,10 @@
 import type { EnvironmentId } from "@t3tools/contracts";
-import { watchPromptImprovement } from "@t3tools/client-runtime/prompt-improvement";
+import {
+  promptImprovementFailureDetail,
+  watchPromptImprovement,
+} from "@t3tools/client-runtime/prompt-improvement";
 import { useAtomValue } from "@effect/atom-react";
+import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 import { useGT } from "gt-react";
 import { PenLineIcon } from "lucide-react";
@@ -8,7 +12,6 @@ import { useLayoutEffect, useRef, useState } from "react";
 
 import {
   type ComposerThreadTarget,
-  composerTargetKey,
   readComposerDraftPrompt,
   useComposerDraftStore,
 } from "~/composerDraftStore";
@@ -33,15 +36,15 @@ export function ComposerImprovePromptButton(props: {
   onImproved: (original: string, improved: string) => boolean;
 }) {
   const gt = useGT();
-  const ownerKey = composerTargetKey(props.draftTarget);
-  const shownOwnerKey = useRef<string | null>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a late rewrite checks which draft this composer shows now, and that it is still mounted
-  useLayoutEffect(() => {
-    shownOwnerKey.current = ownerKey;
-    return () => {
-      shownOwnerKey.current = null;
-    };
-  }, [ownerKey]);
+  const activeRun = useRef<ReturnType<typeof watchPromptImprovement> | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the caller keys this by draft, so unmounting also covers showing another draft; a late result must not touch it
+  useLayoutEffect(
+    () => () => {
+      activeRun.current?.dispose();
+      activeRun.current = null;
+    },
+    [],
+  );
   const canImprove = useAtomValue(
     serverEnvironment.improvePrompt.permissionAtom(props.environmentId),
   );
@@ -55,12 +58,8 @@ export function ComposerImprovePromptButton(props: {
     const draftTarget = props.draftTarget;
     const readText = () => readComposerDraftPrompt(draftTarget) ?? "";
     if (running || readText().trim().length === 0) return;
-    const watch = watchPromptImprovement({
-      ownerKey,
-      currentOwnerKey: () => shownOwnerKey.current,
-      readText,
-      subscribe: useComposerDraftStore.subscribe,
-    });
+    const watch = watchPromptImprovement({ readText, subscribe: useComposerDraftStore.subscribe });
+    activeRun.current = watch;
     const { original } = watch;
     setRunning(true);
     const result = await improve({
@@ -69,6 +68,7 @@ export function ComposerImprovePromptButton(props: {
     });
     setRunning(false);
     const state = watch.finish();
+    if (activeRun.current === watch) activeRun.current = null;
     if (state === "gone") return;
     if (AsyncResult.isSuccess(result)) {
       if (state === "edited" || !props.onImproved(original, result.value.prompt)) {
@@ -83,7 +83,9 @@ export function ComposerImprovePromptButton(props: {
     toastManager.add({
       type: "error",
       title: gt`Could not improve prompt`,
-      description: formatEnvironmentQueryError(result.cause),
+      description:
+        promptImprovementFailureDetail(Cause.squash(result.cause)) ??
+        formatEnvironmentQueryError(result.cause),
     });
   };
   if (!supported) return null;
