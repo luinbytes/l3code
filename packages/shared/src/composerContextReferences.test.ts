@@ -11,6 +11,7 @@ import { serializeAssistantCitation } from "./assistantCitations.ts";
 import {
   ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
   collectComposerContextReferences,
+  composerContextProviderTextForDisplay,
   formatComposerContextHref,
   isImageReferencesOnly,
   parseComposerContextHref,
@@ -358,6 +359,16 @@ describe("provider projection", () => {
     expect(projected).not.toMatch(/https?:/);
   });
 
+  it("hides legacy T3 envelopes in stored answers", () => {
+    const answer =
+      'see [File: main.ts; ref=file_a]\n\n<t3_context version="1">\n' +
+      '<context kind="file" id="file_a">contents</context>\n</t3_context>';
+    expect(composerContextProviderTextForDisplay(answer)).toBe("see [File: main.ts]");
+    expect(
+      composerContextProviderTextForDisplay(answer.replace("</t3_context>", "</l3_context>")),
+    ).toBe(answer.replace("</t3_context>", "</l3_context>"));
+  });
+
   it("keeps fenced context link examples literal while projecting prose references", () => {
     const link = "[example](l3-context://v1/file/demo)";
     const fenced = `\`\`\`md\n${link}\n\`\`\``;
@@ -511,9 +522,9 @@ describe("threadLinkContextReferences", () => {
   it("makes a chip of a copied link, a v2 link, and a labeled link, titled here", () => {
     const pasted = threadLinkContextReferences(
       [
-        "https://app.t3.codes/threads/env-1/t1",
+        "l3-thread://v2/env-1/t1",
         "<l3-thread://v2/env-1/t2>",
-        "[Written](https://app.t3.codes/threads/env-2/l3)",
+        "[Written](l3-thread://v2/env-2/l3)",
       ].join(" "),
       [],
       ({ threadId }) => (threadId === "l3" ? undefined : `Title ${threadId}`),

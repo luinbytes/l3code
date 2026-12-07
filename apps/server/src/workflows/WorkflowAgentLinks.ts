@@ -35,7 +35,8 @@ import {
 // only ceiling on what it starts there is the access the link was paired with.
 const LIMITS = { runtimeMode: "full-access", interactionMode: "default" } as const;
 
-// L3 Connect's edge drops a request that is idle for about 100 s, and l3_thread_wait caps at 45 s.
+// Bound each wait request so it returns before a client or proxy idle timeout.
+// l3_thread_wait caps at 45 s.
 const WAIT_PIECE = Duration.seconds(45);
 
 /** The link is gone or the thread is: asking again cannot help. */

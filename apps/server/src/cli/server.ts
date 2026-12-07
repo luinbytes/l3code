@@ -14,6 +14,7 @@ import { stopOnLauncherLoss } from "../launcherWatch.ts";
 import * as DatabaseMaintenance from "../persistence/DatabaseMaintenance.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as AutomaticPort from "./automaticPort.ts";
+import { settleServerDataHome } from "./data.ts";
 import {
   type CliServerFlags,
   normalizeServerCwdArgument,
@@ -46,6 +47,7 @@ const runServerCommand = Effect.fnUntraced(function* (
   const { runServer } = yield* Effect.promise(() => import("../server.ts"));
   const logLevel = yield* GlobalFlag.LogLevel;
   const selectAutomaticPort = yield* AutomaticPort.make.pipe(Effect.provide(ProcessRunner.layer));
+  yield* settleServerDataHome(flags);
   const config = yield* resolveServerConfig(flags, logLevel, { ...options, selectAutomaticPort });
   // Stored project roots are trimmed, so bootstrapping here could open a sibling instead.
   if (config.autoBootstrapProjectFromCwd && config.cwd !== config.cwd.trimEnd()) {

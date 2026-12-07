@@ -6,8 +6,8 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
-import { L3_PROJECT_FILE_NAME, type L3ProjectFile } from "@l3tools/contracts";
-import { L3ProjectFileFromJson } from "@l3tools/shared/l3ProjectFile";
+import type { L3ProjectFile } from "@l3tools/contracts";
+import { L3ProjectFileFromJson, PROJECT_FILE_READ_NAMES } from "@l3tools/shared/l3ProjectFile";
 
 const decodeL3ProjectFileJson = Schema.decodeEffect(L3ProjectFileFromJson);
 
@@ -21,7 +21,7 @@ export class L3ProjectFileLoadError extends Schema.TaggedError<L3ProjectFileLoad
   },
 ) {
   override get message(): string {
-    return `Failed to ${this.operation} ${L3_PROJECT_FILE_NAME} at ${this.filePath}.`;
+    return `Failed to ${this.operation} project file at ${this.filePath}.`;
   }
 }
 
@@ -43,50 +43,49 @@ const logL3ProjectFileLoadError = (error: L3ProjectFileLoadError) =>
     }),
   );
 
-/** @public */
-export const make = Effect.gen(function* () {
+export const loadL3ProjectFile = Effect.fnUntraced(function* (workspaceRoot: string) {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
 
-  const load: L3ProjectFileLoader["Service"]["load"] = Effect.fn("L3ProjectFileLoader.load")(
-    function* (workspaceRoot) {
-      const filePath = path.join(workspaceRoot, L3_PROJECT_FILE_NAME);
-      const raw = yield* fileSystem.readFileString(filePath).pipe(
-        Effect.asSome,
-        Effect.catchTags({
-          PlatformError: (error) =>
-            error.reason._tag === "NotFound"
-              ? Effect.succeed(Option.none<string>())
-              : logL3ProjectFileLoadError(
-                  new L3ProjectFileLoadError({
-                    operation: "read",
-                    workspaceRoot,
-                    filePath,
-                    cause: error,
-                  }),
-                ).pipe(Effect.as(Option.none<string>())),
+  for (const fileName of PROJECT_FILE_READ_NAMES) {
+    const filePath = path.join(workspaceRoot, fileName);
+    const raw = yield* Effect.result(fileSystem.readFileString(filePath));
+    if (raw._tag === "Failure") {
+      if (raw.failure.reason._tag === "NotFound") continue;
+      yield* logL3ProjectFileLoadError(
+        new L3ProjectFileLoadError({
+          operation: "read",
+          workspaceRoot,
+          filePath,
+          cause: raw.failure,
         }),
       );
-      if (Option.isNone(raw)) {
-        return Option.none<L3ProjectFile>();
-      }
-      return yield* decodeL3ProjectFileJson(raw.value).pipe(
-        Effect.asSome,
-        Effect.catchTags({
-          SchemaError: (error) =>
-            logL3ProjectFileLoadError(
-              new L3ProjectFileLoadError({
-                operation: "decode",
-                workspaceRoot,
-                filePath,
-                cause: error,
-              }),
-            ).pipe(Effect.as(Option.none<L3ProjectFile>())),
-        }),
-      );
-    },
-  );
+      return Option.none<L3ProjectFile>();
+    }
+    return yield* decodeL3ProjectFileJson(raw.success).pipe(
+      Effect.asSome,
+      Effect.catchTags({
+        SchemaError: (error) =>
+          logL3ProjectFileLoadError(
+            new L3ProjectFileLoadError({
+              operation: "decode",
+              workspaceRoot,
+              filePath,
+              cause: error,
+            }),
+          ).pipe(Effect.as(Option.none<L3ProjectFile>())),
+      }),
+    );
+  }
+  return Option.none<L3ProjectFile>();
+});
 
+/** @public */
+export const make = Effect.gen(function* () {
+  const context = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
+  const load = Effect.fn("L3ProjectFileLoader.load")((workspaceRoot: string) =>
+    loadL3ProjectFile(workspaceRoot).pipe(Effect.provideContext(context)),
+  );
   return L3ProjectFileLoader.of({ load });
 });
 

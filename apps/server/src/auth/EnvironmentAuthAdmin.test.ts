@@ -102,7 +102,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
       }).pipe(Effect.provide(layerEnvironmentAuth())),
     );
 
-    it.effect("revokes only L3 Connect clients when the policy keeps remote clients", () =>
+    it.effect("revokes legacy T3 Connect sessions", () =>
       Effect.gen(function* () {
         const sessions = yield* SessionStore.SessionStore;
         const phone = yield* sessions.issue({ subject: "one-time-token" });
@@ -114,7 +114,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
               ManagedPolicy.layerTest({
                 schemaVersion: 1,
                 organization: "Example Corp",
-                limits: { connect: false },
               }),
               layerServerConfig(),
             ),
