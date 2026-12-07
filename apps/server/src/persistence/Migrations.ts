@@ -8,9 +8,11 @@ import * as Ref from "effect/Ref";
 import * as DatabaseMigrationProgress from "./DatabaseMigrationProgress.ts";
 import {
   DATABASE_MIGRATION_PROGRESS_MESSAGE,
+  DATABASE_MIGRATIONS_FAILED_MESSAGE,
   DATABASE_MIGRATIONS_FINISHED_MESSAGE,
   DATABASE_MIGRATIONS_STARTED_MESSAGE,
 } from "@l3tools/shared/databaseMigrationLog";
+import { createMobilePushDevicesTable } from "../notifications/MobilePushDevices.ts";
 import {
   reconciledV2PreviewHistory,
   reconcileV2PreviewMigration,
@@ -349,15 +351,83 @@ export function checkMigrationHistory(
   return { history, latest, preview: history !== recorded };
 }
 
+// A fork migration this build once recorded in the ledger shared with upstream. Its table now
+// lives outside the ledger, and the id belongs to upstream's next migration.
+const STALE_FORK_MIGRATION = { id: 130, name: "MobilePushDevices" } as const;
+const staleForkMigrationIsForeign =
+  new Map<number, string>(migrationManifest).get(STALE_FORK_MIGRATION.id) !==
+  STALE_FORK_MIGRATION.name;
+
+// The table that fork migration created; only this exact shape, with no hidden or generated
+// columns, proves the row is the fork's.
+const STALE_FORK_COLUMNS = "device_id:0,push_token:0,registered_at:0,session_id:0";
+
+/** Whether the ledger holds the fork's row and the fork's table backs it. Needs the ledger. */
+const hasStaleForkMigration = Effect.fn("hasStaleForkMigration")(function* () {
+  if (!staleForkMigrationIsForeign) return false;
+  const sql = yield* SqlClient.SqlClient;
+  const rows = yield* sql<{
+    readonly ledgerRows: number;
+    readonly ordinaryTables: number;
+    readonly columns: string | null;
+  }>`
+    SELECT
+      (SELECT COUNT(*) FROM effect_sql_migrations
+        WHERE migration_id = ${STALE_FORK_MIGRATION.id} AND name = ${STALE_FORK_MIGRATION.name})
+        AS "ledgerRows",
+      (SELECT COUNT(*) FROM sqlite_schema
+        WHERE type = 'table' AND name = 'mobile_push_devices' AND sql LIKE 'CREATE TABLE%')
+        AS "ordinaryTables",
+      (SELECT group_concat(name || ':' || hidden, ',') FROM
+        (SELECT name, hidden FROM pragma_table_xinfo('mobile_push_devices') ORDER BY name))
+        AS "columns"
+  `;
+  const row = rows[0];
+  return (
+    (row?.ledgerRows ?? 0) > 0 &&
+    (row?.ordinaryTables ?? 0) > 0 &&
+    row?.columns === STALE_FORK_COLUMNS
+  );
+});
+
+const forgetStaleForkMigration = Effect.fn("forgetStaleForkMigration")(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const ledger = yield* sql`
+    SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'effect_sql_migrations'
+  `;
+  if (ledger.length === 0) return;
+  yield* sql.withTransaction(
+    Effect.gen(function* () {
+      if (!(yield* hasStaleForkMigration())) return;
+      // Phones re-register only when their token changes, so their registrations move over.
+      yield* createMobilePushDevicesTable;
+      yield* sql`
+        INSERT OR IGNORE INTO l3_mobile_push_devices
+          (session_id, device_id, push_token, registered_at)
+        SELECT session_id, device_id, push_token, registered_at
+        FROM mobile_push_devices
+        WHERE session_id <> '' AND device_id <> '' AND push_token <> '' AND registered_at <> ''
+      `;
+      yield* sql`
+        DELETE FROM effect_sql_migrations
+        WHERE migration_id = ${STALE_FORK_MIGRATION.id} AND name = ${STALE_FORK_MIGRATION.name}
+      `;
+      yield* sql`DROP TABLE mobile_push_devices`;
+    }),
+  );
+});
+
 export const checkMigrations = Effect.fn("checkMigrations")(function* (throughId?: number) {
   const sql = yield* SqlClient.SqlClient;
   const tables = yield* sql`
     SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'effect_sql_migrations'
   `;
-  if (tables.length === 0) return { latest: 0, preview: false };
-  const recorded = yield* sql<MigrationRow>`
+  if (tables.length === 0) return { latest: 0, preview: false, staleFork: false };
+  const staleFork = yield* hasStaleForkMigration();
+  // runMigrations forgets the fork's row before migrating, so the history check skips it.
+  const recorded = (yield* sql<MigrationRow>`
     SELECT migration_id AS id, name FROM effect_sql_migrations ORDER BY migration_id
-  `;
+  `).filter((row) => !staleFork || row.id !== STALE_FORK_MIGRATION.id);
   const result = checkMigrationHistory(recorded, throughId);
   if (result.reason !== undefined) {
     return yield* new Migrator.MigrationError({ kind: "BadState", message: result.reason });
@@ -371,7 +441,7 @@ export const checkMigrations = Effect.fn("checkMigrations")(function* (throughId
       "Database migration history diverges from this build; recorded migration ids are skipped, not reconciled by name.",
     ).pipe(Effect.annotateLogs({ divergent }));
   }
-  return { latest: result.latest, preview: result.preview };
+  return { latest: result.latest, preview: result.preview, staleFork };
 });
 
 export const isDatabaseBusy = (cause: unknown) =>
@@ -397,20 +467,25 @@ export const runMigrations = Effect.fn("runMigrations")(function* ({
   toMigrationInclusive,
 }: RunMigrationsOptions = {}) {
   const progress = yield* Effect.serviceOption(DatabaseMigrationProgress.DatabaseMigrationProgress);
-  const { latest: latestRecordedId, preview } = yield* checkMigrations(toMigrationInclusive);
-  // The desktop waits past its readiness budget until the finished line follows this one.
-  if (preview || latestRecordedId < (toMigrationInclusive ?? BUILD_MIGRATION_HEAD)) {
-    yield* Effect.log(DATABASE_MIGRATIONS_STARTED_MESSAGE);
-  }
-  const previewMigrations = preview ? yield* reconcileV2PreviewMigration() : [];
-  const pending = migrationEntries.filter(
-    ([id]) =>
-      id > latestRecordedId && (toMigrationInclusive === undefined || id <= toMigrationInclusive),
-  );
-  // One transaction per migration: an index build on a large database can take minutes, and a
-  // restart then resumes after the last finished migration instead of rolling all of them back.
-  const executedMigrations: Array<readonly [id: number, name: string]> = [...previewMigrations];
-  yield* Effect.gen(function* () {
+  const {
+    latest: latestRecordedId,
+    preview,
+    staleFork,
+  } = yield* checkMigrations(toMigrationInclusive);
+  const hasPending =
+    staleFork || preview || latestRecordedId < (toMigrationInclusive ?? BUILD_MIGRATION_HEAD);
+  // The desktop waits past its readiness budget until a finished or failed line follows this one.
+  if (hasPending) yield* Effect.log(DATABASE_MIGRATIONS_STARTED_MESSAGE);
+  const executedMigrations = yield* Effect.gen(function* () {
+    if (staleFork) yield* forgetStaleForkMigration();
+    const previewMigrations = preview ? yield* reconcileV2PreviewMigration() : [];
+    const pending = migrationEntries.filter(
+      ([id]) =>
+        id > latestRecordedId && (toMigrationInclusive === undefined || id <= toMigrationInclusive),
+    );
+    // One transaction per migration: an index build on a large database can take minutes, and a
+    // restart then resumes after the last finished migration instead of rolling all of them back.
+    const executed: Array<readonly [id: number, name: string]> = [...previewMigrations];
     for (const [index, [id, name]] of pending.entries()) {
       if (Option.isSome(progress)) {
         yield* Ref.set(progress.value.current, { current: index + 1, total: pending.length });
@@ -425,13 +500,18 @@ export const runMigrations = Effect.fn("runMigrations")(function* ({
           }),
         );
       }
-      executedMigrations.push(...(yield* run({ loader: makeMigrationLoader(id) })));
+      executed.push(...(yield* run({ loader: makeMigrationLoader(id) })));
     }
+    return executed;
   }).pipe(
     Effect.ensuring(Option.isSome(progress) ? Ref.set(progress.value.current, null) : Effect.void),
+    Effect.onError(() =>
+      hasPending ? Effect.logError(DATABASE_MIGRATIONS_FAILED_MESSAGE) : Effect.void,
+    ),
   );
   const migrations = executedMigrations.map(([id, name]) => `${id}_${name}`);
-  yield* migrations.length === 0
+  // Once started, the desktop counts later readiness failures as migration until this line.
+  yield* migrations.length === 0 && !hasPending
     ? Effect.logDebug("Database schema is current")
     : Effect.log(DATABASE_MIGRATIONS_FINISHED_MESSAGE).pipe(Effect.annotateLogs({ migrations }));
 
