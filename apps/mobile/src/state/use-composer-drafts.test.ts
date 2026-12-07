@@ -189,7 +189,6 @@ import {
   clearComposerDraftContent,
   clearComposerDraftContentState,
   subscribeComposerDraftModelReconciliation,
-  clearComposerDraftsEnvironment,
   composerDraftsAtom,
   createNewTaskDraft,
   createComposerDraftContextHistory,

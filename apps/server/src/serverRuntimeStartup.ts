@@ -305,7 +305,7 @@ const resolveAutoBootstrapWelcomeTargets = Effect.gen(function* () {
   } satisfies AutoBootstrapWelcomeTargets;
 });
 
-/** Prints the one-time admin pairing URL to stdout only; logger records reach trace files and collectors. */
+/** Prints the one-time admin pairing URL to stdout only; logger records reach trace files. */
 export const announceStartupPairingUrl = (pairingUrl: string) =>
   Effect.logInfo("Authentication required. Open L3 Code using the pairing URL.").pipe(
     Effect.andThen(Console.log(`  pairingUrl: ${pairingUrl}`)),

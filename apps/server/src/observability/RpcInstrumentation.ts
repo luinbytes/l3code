@@ -110,7 +110,6 @@ const RPC_AGGREGATES = {
   [WS_METHODS.serverGetProcessResourceHistory]: "server",
   [WS_METHODS.serverGetResourceTelemetryHistory]: "server",
   [WS_METHODS.serverRetryResourceTelemetry]: "server",
-  [WS_METHODS.serverCheckOtlpEndpoint]: "server",
   [WS_METHODS.serverListTextGeneratorModels]: "server",
   [WS_METHODS.serverImprovePrompt]: "server",
   [WS_METHODS.serverPrepareTriage]: "server",
@@ -316,7 +315,7 @@ export const rpcInstrumentationLayer = Layer.succeed(RpcInstrumentation)((effect
     return measured.pipe(Effect.provideService(References.TracerEnabled, false));
   }
   // The ambient span is the socket's `GET /ws` request, open for the whole connection. Parenting
-  // every call to it grows one trace past the collector's per-trace limit, which then drops it.
+  // every call to it would put the connection's whole lifetime of calls in one unbounded trace.
   return Effect.currentParentSpan.pipe(
     Effect.option,
     Effect.flatMap((connection) =>

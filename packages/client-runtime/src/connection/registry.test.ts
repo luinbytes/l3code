@@ -35,12 +35,7 @@ import * as Connectivity from "./connectivity.ts";
 import * as ConnectionCredentialStore from "./credentialStore.ts";
 import * as ConnectionDriver from "./driver.ts";
 import type { RouteCheck } from "./driver.ts";
-import {
-  connectionRouteId,
-  connectionRouteKind,
-  connectionRoutes,
-  isRelayLearnedRoute,
-} from "./routes.ts";
+import { connectionRouteId, connectionRouteKind } from "./routes.ts";
 import {
   ConnectionTransientError,
   ConnectionBlockedError,
@@ -90,11 +85,6 @@ const PUBLIC_TARGET = new BearerConnectionTarget({
   environmentId: EnvironmentId.make("environment-public"),
   label: "Public environment",
   connectionId: "public",
-});
-const SECOND_PUBLIC_TARGET = new BearerConnectionTarget({
-  environmentId: EnvironmentId.make("environment-public-2"),
-  label: "Second public environment",
-  connectionId: "public-2",
 });
 
 const BEARER_TARGET = new BearerConnectionTarget({

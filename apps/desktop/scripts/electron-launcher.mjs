@@ -112,10 +112,6 @@ function makeDevelopmentEnvironmentScript(environment) {
     ["L3CODE_PORT", environment.L3CODE_PORT],
     ["L3CODE_HOME", environment.L3CODE_HOME],
     ["L3CODE_COMMIT_HASH", environment.L3CODE_COMMIT_HASH],
-    ["L3CODE_OTLP_TRACES_URL", environment.L3CODE_OTLP_TRACES_URL],
-    ["L3CODE_OTLP_EXPORT_INTERVAL_MS", environment.L3CODE_OTLP_EXPORT_INTERVAL_MS],
-    ["L3CODE_OTLP_HEADERS", environment.L3CODE_OTLP_HEADERS],
-    ["L3CODE_OTLP_PROTOCOL", environment.L3CODE_OTLP_PROTOCOL],
     ["L3CODE_DESKTOP_APP_USER_MODEL_ID", APP_BUNDLE_ID],
   ].filter((entry) => typeof entry[1] === "string" && entry[1].trim().length > 0);
   return [
