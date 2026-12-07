@@ -1,14 +1,11 @@
 import "vite-plus/test/config";
 import * as NodeOS from "node:os";
 
-import type { DesktopBridge } from "@l3tools/contracts";
 import { defaultInclude, defineConfig } from "vite-plus";
 import { Rolldown } from "vite-plus/pack";
 
 import { isDesktopRuntimeExternalDependency } from "../../scripts/lib/desktop-external-packages.ts";
-import { loadRepoEnv } from "../../scripts/lib/public-config.ts";
 
-const repoEnv = loadRepoEnv();
 const domTests = ["src/preview/PickPreload.test.ts"];
 
 // Install only bundle externals; the server bundle already carries its dependency tree.
@@ -22,17 +19,6 @@ const devElectronCommand =
   NodeOS.platform() === "win32"
     ? "node scripts/dev-electron.mjs"
     : "exec node scripts/dev-electron.mjs";
-const clerkPublishableKey = repoEnv.L3CODE_CLERK_PUBLISHABLE_KEY?.trim();
-const clerkJwtTemplate = repoEnv.L3CODE_CLERK_JWT_TEMPLATE?.trim();
-const relayUrl = repoEnv.L3CODE_RELAY_URL?.trim();
-const connectConfig: DesktopBridge["connectConfig"] =
-  clerkPublishableKey && clerkJwtTemplate && relayUrl
-    ? { clerkPublishableKey, clerkJwtTemplate, relayUrl }
-    : null;
-const publicConfigDefine = {
-  __L3CODE_BUILD_CLERK_PUBLISHABLE_KEY__: JSON.stringify(clerkPublishableKey ?? ""),
-  __L3CODE_BUILD_CONNECT_CONFIG__: JSON.stringify(connectConfig),
-};
 
 const PAGE_WORLD_MODULE = /[\\/]src[\\/]preview[\\/]PageWorld\.ts$/;
 
@@ -49,7 +35,7 @@ const pageWorldFunction = (): Rolldown.Plugin => ({
     try {
       const { output } = await bundle.generate({ format: "iife", name: "pageWorld" });
       for (const file of await bundle.watchFiles) this.addWatchFile(file);
-      return `export function installPageWorld(host) {\n${output[0].code}\nreturn pageWorld.installPageWorld(host);\n}\n`;
+      return `export function installPageWorld() {\n${output[0].code}\nreturn pageWorld.installPageWorld();\n}\n`;
     } finally {
       await bundle.close();
     }
@@ -101,7 +87,6 @@ export default defineConfig({
       dts: false,
       sourcemap: true,
       outExtensions: () => ({ js: ".cjs" }),
-      define: publicConfigDefine,
       // Main only uses a small set of schemas; avoid pulling unused client/RPC re-exports at boot.
       inputOptions: {
         treeshake: {
@@ -130,7 +115,6 @@ export default defineConfig({
       dts: false,
       sourcemap: true,
       outExtensions: () => ({ js: ".cjs" }),
-      define: publicConfigDefine,
       entry: [
         "src/backend/DesktopBackendRecoveryWorker.ts",
         "src/electron/WindowsForegroundFocusWorker.ts",
@@ -164,12 +148,7 @@ export default defineConfig({
       dts: false,
       sourcemap: true,
       outExtensions: () => ({ js: ".cjs" }),
-      define: publicConfigDefine,
       entry: ["src/preload.ts"],
-      deps: {
-        // Sandboxed preloads cannot resolve imports inside ASAR; bundle Clerk's bridge.
-        alwaysBundle: (id) => id === "@clerk/electron" || id.startsWith("@clerk/electron/"),
-      },
     },
     {
       format: "cjs",

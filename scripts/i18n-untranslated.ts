@@ -6,7 +6,6 @@ import * as NodePath from "node:path";
 const ROOTS = [
   "apps/web/src",
   "apps/mobile/src",
-  "apps/mobile-nitro/src",
   "packages/client-runtime/src",
 ];
 const RULE = "no-untranslated-copy";
@@ -14,7 +13,6 @@ const RULE = "no-untranslated-copy";
 const SPLIT = new Set([
   "apps/web/src/components",
   "apps/mobile/src/features",
-  "apps/mobile-nitro/src/features",
 ]);
 
 const lint = NodeChildProcess.spawnSync("vp", ["lint", "--format=json", ...ROOTS], {

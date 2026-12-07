@@ -1754,7 +1754,6 @@ export function useComposerSend(input: ComposerSendInput) {
           if (submissionIntent === "background") handleNewThreadInActiveProject();
           else advanceToNextThread?.();
         }
-        void recordPromptSent(environmentId);
       }
     }
 

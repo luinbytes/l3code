@@ -505,10 +505,8 @@ const installWindowsEnvironment = Effect.fn("desktop.shellEnvironment.installWin
     if (!config.env.FNM_MULTISHELL_PATH && profile.FNM_MULTISHELL_PATH) {
       config.env.FNM_MULTISHELL_PATH = profile.FNM_MULTISHELL_PATH;
     }
-    for (const name of ["L3CODE_TELEMETRY_ENABLED", "DO_NOT_TRACK"] as const) {
-      if (!config.env[name] && profile[name]) {
-        config.env[name] = profile[name];
-      }
+    if (!config.env.DO_NOT_TRACK && profile.DO_NOT_TRACK) {
+      config.env.DO_NOT_TRACK = profile.DO_NOT_TRACK;
     }
     const prepared = Boolean(noProfile.PATH && profile.PATH);
     return { prepared, fromUserShell: prepared && !fromFallback };

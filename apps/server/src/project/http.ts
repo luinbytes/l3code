@@ -46,7 +46,6 @@ export const layer = HttpApiBuilder.group(
           yield* annotateEnvironmentRequest(args.endpoint.name);
           yield* requireEnvironmentScope(AuthOrchestrationReadScope);
           return yield* projects.snapshot.pipe(
-            traceLocalHandlerWork,
             Effect.catch((cause) => failEnvironmentInternal("project_snapshot_failed", cause)),
           );
         }),
@@ -59,9 +58,7 @@ export const layer = HttpApiBuilder.group(
             yield* requireEnvironmentScope(scope);
           }
           const operation = mutateProjectWithClone(projects, projectClones, args.payload);
-          return yield* startup
-            .enqueueCommand(operation)
-            .pipe(traceLocalHandlerWork, Effect.catch(failProjectMutation));
+          return yield* startup.enqueueCommand(operation).pipe(Effect.catch(failProjectMutation));
         }),
       );
   }),

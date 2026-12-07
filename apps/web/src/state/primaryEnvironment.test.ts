@@ -1,8 +1,8 @@
 import { isClientHostEnvironment } from "./clientHostEnvironment";
 import {
+  BearerConnectionTarget,
   PrimaryConnectionTarget,
   SshConnectionTarget,
-  RelayConnectionTarget,
 } from "@l3tools/client-runtime/connection";
 import { EnvironmentId } from "@l3tools/contracts";
 import { Atom, AtomRegistry } from "effect/reactivity";
@@ -53,7 +53,7 @@ it("recognizes the desktop host service and direct browser loopback, excluding r
   expect(isClientHostEnvironment(REMOTE, null, null, true)).toBe(false);
   for (const target of [
     new SshConnectionTarget({ environmentId: REMOTE, label: "SSH", connectionId: "ssh-1" }),
-    new RelayConnectionTarget({ environmentId: REMOTE, label: "Relay" }),
+    new BearerConnectionTarget({ environmentId: REMOTE, label: "Remote", connectionId: "remote" }),
   ]) {
     expect(isClientHostEnvironment(REMOTE, "service", target, true)).toBe(false);
   }

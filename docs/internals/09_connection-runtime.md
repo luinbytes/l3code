@@ -58,10 +58,10 @@ active connections stay manageable without extending the credential's lifetime.
 
 ## Machines that are often offline
 
-- A server measures its own uptime and sets
-  [`alwaysOn`](../../packages/contracts/src/environment.ts) on its descriptor. `false` marks a
-  machine that is often offline, such as a laptop. Clients read it from the cached server
-  configuration, because the answer matters most while the machine does not answer.
+- [`alwaysOn`](../../packages/contracts/src/environment.ts) on a descriptor marks, when `false`, a
+  machine that is often offline, such as a laptop. Upstream servers measure it through hosted
+  reachability checks; L3 servers have none and never set it. Clients read it from the cached
+  server configuration, because the answer matters most while the machine does not answer.
 - Code that waits for every environment, or reports one that fails to connect, must skip an
   `alwaysOn: false` machine that is connecting or retrying, as long as another machine is
   connected or can connect. Treat an absent value as always on. Blocked connections (sign-in,

@@ -14,18 +14,18 @@ import {
 
 describe("shouldHandleAppLink", () => {
   it.each(["l3code://"])("ignores scheme-only URL %s", (url) => {
-    expect(shouldHandleAppLink(url, true)).toBe(false);
+    expect(shouldHandleAppLink(url)).toBe(false);
   });
 
   it.each(["l3code://threads/env-1/thread-1", "l3code://pair?pairingUrl=x"])(
     "handles path-bearing URL %s",
     (url) => {
-      expect(shouldHandleAppLink(url, true)).toBe(true);
+      expect(shouldHandleAppLink(url)).toBe(true);
     },
   );
 
   it.each(["l3code://expo-sharing/anything"])("ignores lifecycle URL %s", (url) => {
-    expect(shouldHandleAppLink(url, true)).toBe(false);
+    expect(shouldHandleAppLink(url)).toBe(false);
   });
 });
 
@@ -43,7 +43,6 @@ describe("consumeInitialAppURL", () => {
         getInitialURL: async () => activityUrl,
         clearInitialURL,
         consumeNativeLaunchIntent,
-        cloudConfigured: true,
         isAndroid: true,
       });
 
@@ -66,7 +65,6 @@ describe("consumeInitialAppURL", () => {
           "l3code-dev://expo-development-client/?url=http%3A%2F%2F127.0.0.1",
         clearInitialURL,
         consumeNativeLaunchIntent,
-        cloudConfigured: true,
         isAndroid: true,
       }),
     ).resolves.toBe("l3code-dev://expo-development-client/?url=http%3A%2F%2F127.0.0.1");
@@ -76,7 +74,6 @@ describe("consumeInitialAppURL", () => {
         getInitialURL: async () => "l3code://expo-sharing/anything",
         clearInitialURL,
         consumeNativeLaunchIntent,
-        cloudConfigured: true,
         isAndroid: true,
       }),
     ).resolves.toBe("l3code://expo-sharing/anything");
@@ -86,7 +83,6 @@ describe("consumeInitialAppURL", () => {
         getInitialURL: async () => "l3code://threads/env-1/thread-1",
         clearInitialURL,
         consumeNativeLaunchIntent,
-        cloudConfigured: true,
         isAndroid: false,
       }),
     ).resolves.toBe("l3code://threads/env-1/thread-1");
@@ -110,8 +106,7 @@ describe("consumeInitialAppURL", () => {
           getInitialURL: async () => "l3code://threads/env-1/thread-1",
           clearInitialURL,
           consumeNativeLaunchIntent,
-          cloudConfigured: true,
-          isAndroid: true,
+            isAndroid: true,
         }),
       ).resolves.toBe("l3code://threads/env-1/thread-1");
 
@@ -147,17 +142,6 @@ describe("file deep links", () => {
         },
       }),
     ]);
-  });
-});
-
-describe("cloud-only deep links", () => {
-  it.each(["l3code://connect-onboarding"])("ignores %s without cloud config", (url) => {
-    expect(shouldHandleAppLink(url, false)).toBe(false);
-    expect(shouldHandleAppLink(url, true)).toBe(true);
-  });
-
-  it.each(["l3code://settings"])("still handles %s without cloud config", (url) => {
-    expect(shouldHandleAppLink(url, false)).toBe(true);
   });
 });
 

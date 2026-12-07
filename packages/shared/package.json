@@ -740,10 +740,6 @@
       "types": "./src/assistantInsights.ts",
       "import": "./src/assistantInsights.ts"
     },
-    "./hostRequest": {
-      "types": "./src/hostRequest.ts",
-      "import": "./src/hostRequest.ts"
-    },
     "./turnFoldReplies": {
       "types": "./src/turnFoldReplies.ts",
       "import": "./src/turnFoldReplies.ts"

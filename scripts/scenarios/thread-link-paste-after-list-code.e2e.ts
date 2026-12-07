@@ -15,7 +15,7 @@ test(
     });
     const target = await l3.thread({ project, title: "Release notes", messages: ["Notes"] });
     const environment = await runPromise(environmentId(app.baseUrl ?? ""));
-    const href = `https://app.t3.codes/threads/${environment}/${encodeURIComponent(source.threadId)}`;
+    const href = `l3-thread://v2/${environment}/${source.threadId}`;
     await l3.open(target);
     await screen.getByRole("textbox").tap();
 

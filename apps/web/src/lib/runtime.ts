@@ -1,37 +1,19 @@
 import * as ManagedRuntime from "effect/ManagedRuntime";
-import type * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Socket from "effect/socket/Socket";
 
 import { layerRemoteHttpClient } from "@l3tools/client-runtime/rpc";
+import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as Effect from "effect/Effect";
 import * as PrimaryEnvironmentHttpClient from "../environments/primary/httpClient";
 import * as PrimaryEnvironmentHttpLayer from "../environments/primary/httpLayer";
 
-
-function configuredRelayUrl(): string {
-  return resolveCloudPublicConfig().relayUrl ?? "http://relay.invalid";
-}
-
 const layerHttpClient = layerRemoteHttpClient((input, init) => globalThis.fetch(input, init));
-const layerRelayTracing = RelayTracing.layer(
-  resolveRelayTracingConfig(),
-  {
-    serviceName: "l3code-web",
-    serviceVersion: import.meta.env.APP_VERSION,
-    runtime: "browser",
-    serviceInstanceId: ClientTracer.serviceInstanceId,
-    client: typeof window !== "undefined" && window.desktopBridge ? "desktop" : "web",
-  },
-  { isEnabled: () => relayTelemetryEnabled() === true },
-).pipe(Layer.provide(layerHttpClient));
 
 type RuntimeLayerSource =
   | typeof layerHttpClient
-  | typeof Dpop.layer
   | typeof Socket.layerWebSocketConstructorGlobal
-  | typeof layerRelayTracing
-  | typeof ClientTracer.layer
-  | ReturnType<typeof ManagedRelayLayer.layer>;
+  | typeof SecureRandom.layerWebCrypto;
 
 const primaryHttpRuntime = ManagedRuntime.make(
   PrimaryEnvironmentHttpClient.layer.pipe(Layer.provide(PrimaryEnvironmentHttpLayer.layer)),
@@ -56,16 +38,11 @@ export function __setPrimaryHttpRunnerForTests(runner?: PrimaryHttpEffectRunner)
 
 const layerRuntime = Layer.mergeAll(
   layerHttpClient,
-  Dpop.layer,
   Socket.layerWebSocketConstructorGlobal,
-  ClientTracer.layer,
-  layerRelayTracing,
-  ManagedRelayLayer.layer(configuredRelayUrl()).pipe(
-    Layer.provide(Layer.mergeAll(layerHttpClient, Dpop.layer)),
-  ),
+  SecureRandom.layerWebCrypto,
 );
 
-export const runtime: ManagedRuntime.ManagedRuntime<
+const runtime: ManagedRuntime.ManagedRuntime<
   Layer.Success<RuntimeLayerSource>,
   Layer.Error<RuntimeLayerSource>
 > = ManagedRuntime.make(layerRuntime);

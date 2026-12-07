@@ -8,7 +8,6 @@ import {
 const packagedPolicy: MainWindowRequestHeaderPolicy = {
   desktopOrigin: "l3code://app",
   mainWebContentsId: 42,
-  clerkFrontendApiHostname: "clerk.t3.codes",
   isDevelopment: false,
 };
 
@@ -27,13 +26,13 @@ describe("RemoteRequestHeaders", () => {
           "Sec-Fetch-Dest": "empty",
           "sec-fetch-user": "?1",
           Authorization: "Bearer secret",
-          DPoP: "proof-jwt",
+          "Content-Type": "application/json",
         },
       });
 
       assert.deepEqual(headers, {
         Authorization: "Bearer secret",
-        DPoP: "proof-jwt",
+        "Content-Type": "application/json",
       });
     },
   );
@@ -53,21 +52,6 @@ describe("RemoteRequestHeaders", () => {
     assert.deepEqual(headers, {
       Upgrade: "websocket",
     });
-  });
-
-  it("preserves headers for Clerk frontend API requests", () => {
-    for (const url of ["https://clerk.t3.codes/v1/client", "https://CLERK.L3.CODES./v1/client"]) {
-      const headers = stripDesktopOriginHeaders(packagedPolicy, {
-        url,
-        webContentsId: 42,
-        frame: { parent: null },
-        requestHeaders: {
-          Origin: "l3code://app",
-          "Sec-Fetch-Site": "cross-site",
-        },
-      });
-      assert.isUndefined(headers);
-    }
   });
 
   it("never touches sandboxed iframes (Origin: null), subframes, or other webContents", () => {

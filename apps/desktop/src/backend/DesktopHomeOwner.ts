@@ -208,7 +208,7 @@ export const homeOwnedMessage = (owner: Option.Option<HomeOwner>): string =>
     onNone: () =>
       m(
         msg(
-          "Another L3 Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `l3 update`. If the older launcher cannot update, run `l3 service uninstall` and optionally reinstall with `l3 service install` from a current CLI. Use `npx l3@latest` if `l3` is missing or outdated, and pass `--base-dir` with the service's L3 home to each command. Then reopen L3 Code. You can also set a separate L3CODE_HOME and pair with the running server.",
+          "Another L3 Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or run `l3 service install` with a current CLI to repair the background service. Pass `--base-dir` with the service's L3 home. Then reopen L3 Code. You can also set a separate L3CODE_HOME and pair with the running server.",
         ),
       ),
     onSome: (owner) => {

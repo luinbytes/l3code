@@ -88,7 +88,6 @@ describe("EnvironmentsMap", () => {
           },
         },
       ],
-      connectMachines: [],
       now: linkedAt,
     });
     const onAddEnvironment = vi.fn();
@@ -97,7 +96,6 @@ describe("EnvironmentsMap", () => {
         graph={graph}
         stacks={fleetStacks(graph, new Set())}
         environments={[]}
-        connectProblem={null}
         selection={{ kind: "node", id: fleetEnvironmentNodeId(vm) }}
         found={null}
         onSelect={() => {}}
@@ -105,7 +103,6 @@ describe("EnvironmentsMap", () => {
         onLinkBack={() => {}}
         onToggleStack={() => {}}
         renderSavedEnvironment={() => null}
-        renderConnectMachine={() => null}
         onAddEnvironment={onAddEnvironment}
       />,
     );
