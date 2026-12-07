@@ -147,10 +147,6 @@ const make = Effect.fn("FeedbackService.make")(function* (
           caller.threadId === undefined
             ? undefined
             : failures.latest(caller.threadId, subject, yield* Clock.currentTimeMillis),
-        dimensions:
-          caller.source === "mcp" && thread !== undefined
-            ? providerDimensions(providerList, thread.modelSelection)
-            : {},
       });
     }
 

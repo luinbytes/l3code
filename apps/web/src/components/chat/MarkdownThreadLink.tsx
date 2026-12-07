@@ -3,7 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useGT, useMessages } from "gt-react";
 import { MessagesSquareIcon } from "lucide-react";
 import {
-  formatHostedThreadLink,
+  formatThreadLink,
   guessThreadLinkRef,
   threadLinkCandidates,
   type ThreadLink,
@@ -114,7 +114,7 @@ export function MarkdownThreadLink(props: {
               />
             }
             aria-label={gt`Thread, ${{ title }}`}
-            data-markdown-copy={formatHostedThreadLink(writtenRef, title, configuredHostedAppUrl())}
+            data-markdown-copy={formatThreadLink(writtenRef, title)}
           >
             <MessagesSquareIcon />
             <ContextChipLabel>{title}</ContextChipLabel>
@@ -134,7 +134,7 @@ export function MarkdownThreadLink(props: {
     <ThreadContextChip
       record={{ ...ref, title }}
       projectId={resolved?.metadata.projectId ?? null}
-      copyMarkdown={formatHostedThreadLink(ref, title, configuredHostedAppUrl())}
+      copyMarkdown={formatThreadLink(ref, title)}
     />
   );
 }

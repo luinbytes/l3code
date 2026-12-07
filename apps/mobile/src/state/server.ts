@@ -18,8 +18,6 @@ export const serverEnvironment = createServerEnvironmentAtoms(connectionAtomRunt
   modelCapabilityProfiles: true,
   omitRefreshedProviders: true,
 });
-export const describeOutdatedServer = createOutdatedServerDescriptionCommand(connectionAtomRuntime);
-export const updateOutdatedServer = createOutdatedServerUpdateCommand(connectionAtomRuntime);
 export const environmentServerConfigsAtom = createEnvironmentServerConfigsAtom({
   catalogValueAtom: environmentCatalog.catalogValueAtom,
   serverConfigValueAtom: serverEnvironment.configValueAtom,

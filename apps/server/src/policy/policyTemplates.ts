@@ -76,7 +76,7 @@ const policies = (): ReadonlyArray<Policy> => [
   {
     id: "Clients",
     title: "Allowed clients",
-    help: "What may connect to L3 Code on this machine.\n\nWithout Remote, L3 Code only listens on this machine, does not create pairing links, signs out devices that paired earlier, and turns L3 Connect off. Check at least one client.\n\nDisabled or Not Configured: no restriction.",
+    help: "What may connect to L3 Code on this machine.\n\nWithout Remote, L3 Code only listens on this machine, does not create pairing links, signs out devices that paired earlier. Check at least one client.\n\nDisabled or Not Configured: no restriction.",
     elements: [
       {
         kind: "checkbox",
@@ -96,16 +96,10 @@ const policies = (): ReadonlyArray<Policy> => [
         kind: "checkbox",
         list: "Clients",
         name: "remote",
-        label: "Remote: phones, other computers, app.t3.codes",
+        label: "Remote: phones and other computers",
         defaultChecked: false,
       },
     ],
-  },
-  {
-    id: "Connect",
-    title: "Allow L3 Connect",
-    help: "Disabled turns L3 Connect off and unlinks this machine. Other remote access still follows Allowed clients.\n\nEnabled or Not Configured leaves L3 Connect available.",
-    toggle: "Connect",
   },
   {
     id: "WebhookTasks",
@@ -132,12 +126,6 @@ const policies = (): ReadonlyArray<Policy> => [
     toggle: "WorktreeLayoutCommands",
   },
   {
-    id: "Telemetry",
-    title: "Allow usage data",
-    help: "Disabled stops L3 Code from sending product usage data and relay connection traces. Enabled cannot turn them on for a user who turned them off.",
-    toggle: "Telemetry",
-  },
-  {
     id: "AllowedDrivers",
     title: "Allowed providers",
     help: "Only the checked providers may run. Threads on other providers stay, marked unavailable.\n\nDisabled or Not Configured: no restriction.",
@@ -152,7 +140,7 @@ const policies = (): ReadonlyArray<Policy> => [
   {
     id: "Updates",
     title: "Updates",
-    help: "Off stops L3 Code from checking for updates, for machines that receive L3 Code through device management.\n\nA feed URL makes the desktop app update from your own mirror of the release feed instead of GitHub; it must be https. Unchecking nightly makes the nightly channel unavailable.\n\nDisabled or Not Configured: no restriction.",
+    help: "Off stops L3 Code from checking for updates, for machines that receive L3 Code through device management.\n\nDisabled or Not Configured: no restriction.",
     elements: [
       {
         kind: "enum",
@@ -163,13 +151,6 @@ const policies = (): ReadonlyArray<Policy> => [
           { value: "off", label: "Off" },
         ],
         defaultItem: 0,
-      },
-      { kind: "text", name: "UpdatesFeedUrl", label: "Feed URL (optional)" },
-      {
-        kind: "checkbox",
-        name: "AllowNightly",
-        label: "Allow the nightly channel",
-        defaultChecked: true,
       },
     ],
   },

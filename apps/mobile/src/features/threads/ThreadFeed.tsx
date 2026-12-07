@@ -99,7 +99,7 @@ import type { ToolCallVisibility } from "@l3tools/contracts/settings";
 import { encodeComposerContextFragment } from "@l3tools/shared/composerContextClipboard";
 import {
   hasThreadLinks,
-  hostedThreadLink,
+  threadLinkUrl,
   parseThreadLinkHref,
   threadLinkRefs,
 } from "@l3tools/shared/threadLinks";
@@ -3804,7 +3804,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
         if (actionId === "open-thread") onMarkdownLinkPress(href);
         else if (actionId === "copy-thread-link") {
           cancelPendingWorkRowCopy();
-          copyTextWithHaptic(hostedThreadLink(thread));
+          copyTextWithHaptic(threadLinkUrl(thread));
         }
         return;
       }

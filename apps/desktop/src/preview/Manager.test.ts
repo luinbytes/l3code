@@ -193,13 +193,6 @@ const managerLayer = (
     Layer.provideMerge(DesktopBrowserHost.layer),
     Layer.provideMerge(layerBrowserSession),
     Layer.provideMerge(
-      Layer.mock(PreviewPasskeys.PreviewPasskeys)({
-        bridgeEnabled: false,
-        installSessionHandlers: () => {},
-        attachGuest: () => () => {},
-      }),
-    ),
-    Layer.provideMerge(
       artifacts === undefined ? layerEnvironment : environmentLayer(artifacts.directory),
     ),
     Layer.provideMerge(

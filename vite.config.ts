@@ -18,7 +18,6 @@ const TEST_EXCLUDE = [
 const TEST_CONFIG_PACKAGES = [
   "apps/desktop",
   "apps/mobile",
-  "apps/mobile-nitro",
   "apps/server",
   "apps/web",
   "packages/client-runtime",
@@ -104,16 +103,9 @@ const RESTRICTED_PULL_REQUEST_GLYPH_IMPORTS = {
     "Pick a glyph by meaning from PullRequestGlyph in apps/web/src/components/pullRequest/pullRequestIcons.tsx so every surface draws the same pull request the same way.",
 };
 
-// Vite+ supports remote configuration before its published types include it.
-const cacheUrl = remoteCacheUrl(import.meta.dirname);
-const taskCacheConfig = {
-  scripts: false,
-  ...(cacheUrl ? { remote: { url: cacheUrl } } : {}),
-};
-
 export default defineConfig({
   run: {
-    cache: taskCacheConfig,
+    cache: { scripts: false },
     tasks: {
       ...cachedTestTasks(process.env.L3_CACHED_TESTS),
     },
@@ -188,9 +180,6 @@ export default defineConfig({
   fmt: {
     ignorePatterns: [
       ".repos/**",
-      "infra/task-cache/vendor/**",
-      // Macroscope requires one glob per line; Markdown formatting corrupts it.
-      ".macroscope/ignore.md",
       ".alchemy",
       "dist",
       "dist-electron",
@@ -208,8 +197,6 @@ export default defineConfig({
       "apps/mobile/modules/l3-highlights/Vendor/**",
       "apps/mobile/modules/l3-highlights/cpp/generated/**",
       "apps/mobile/modules/l3-highlights/nitrogen/generated/**",
-      "apps/mobile-nitro/Modules/L3Highlights/lexer/Vendor/**",
-      "apps/mobile-nitro/Modules/L3Highlights/lexer/generated/**",
       "*.icon/**",
     ],
     sortPackageJson: {},
@@ -226,7 +213,6 @@ export default defineConfig({
     ignorePatterns: [
       ".repos",
       ".repos/**",
-      "infra/task-cache/vendor/**",
       "dist",
       "dist-electron",
       "node_modules",
@@ -400,14 +386,6 @@ export default defineConfig({
       {
         files: ["packages/shared/src/HostProcess.ts"],
         rules: { "l3code/no-global-process-runtime": "off" },
-      },
-      {
-        // The `l3` npm launcher is published as plain, dependency-free Node.
-        files: ["scripts/npm-launcher/**"],
-        rules: {
-          "l3code/no-global-process-runtime": "off",
-          "l3code/namespace-node-imports": "off",
-        },
       },
       {
         files: ["apps/server/src/mcp/McpHttpServer.ts"],
@@ -611,7 +589,6 @@ export default defineConfig({
         files: [
           "apps/web/src/**",
           "apps/mobile/src/**",
-          "apps/mobile-nitro/src/**",
           "packages/client-runtime/src/**",
         ],
         excludeFiles: [

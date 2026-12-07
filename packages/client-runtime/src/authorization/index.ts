@@ -1,5 +1,2 @@
 export * from "./remote.ts";
-export {
-  type AuthorizedRemoteEnvironment,
-  type AuthorizedRemoteHttpEnvironment,
-} from "./service.ts";
+export type { AuthorizedRemoteEnvironment } from "./service.ts";
