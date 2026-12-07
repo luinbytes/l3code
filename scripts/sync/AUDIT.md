@@ -225,6 +225,53 @@ On `main` at `fcbcec3d6b`, `node scripts/rebrand/l3-codemod.ts --check` reports 
 
 </details>
 
+## Codemod vs stack
+
+The codemod owns every edit a rule can state without knowing the file's intent; the stack owns the rest.
+
+- **`rules.json`:** renames, deletion of files and directories L3 drops (`deletePaths`), imports of deleted modules, lines that only name a removed T3 service field (`deleteLines`), and fixture files where the upstream repo stands for the fork's own (`fixtureRepoPaths`). Prefer a directory prefix over single files, so upstream's new files in a removed service go too. A content rule must keep the match length; a line or path pass runs after the renames and matches L3 spellings.
+- **The stack:** any edit that needs judgement about the code around it: removing a call site, a branch, a test case or a component; legacy readers; new L3 features.
+- Before adding a line rule, check it against main: running the codemod on the stack base and diffing the result with main must not grow any file's diff. Scope it with `paths` when main keeps a matching line, as with `relayManaged` in the mobile connection migration.
+
+## Stack shrink
+
+`l3/stack-next` rebuilds the stack after the codemod took over the mechanical edits. The codemod commit `c6fd74747a` is regenerated on `276d1ee5fa` with this branch's `scripts/rebrand`; the eight category commits keep the path partition of `build-stack.ts`, and a ninth commit, `chore(sync): upstream sync tooling and audit`, carries `scripts/sync/**` and `.github/workflows/sync-upstream.yml`. The tables and lists above describe the earlier `l3/stack` at `5b4154ff43`.
+
+| Stack                                 | Paths | Added lines | Removed lines |
+| ------------------------------------- | ----: | ----------: | ------------: |
+| `l3/stack` (`27c43b6bcb..5b4154ff43`) |  1468 |       19905 |        144606 |
+| `l3/stack-next` (`c6fd74747a..`)      |   867 |       20378 |         31598 |
+
+The added lines grow by the new `rules.json` entries.
+
+### What moved into the codemod
+
+| Rule or pass                                                                                                                                                                                                                                                                                                                                                                                         | Replaces in the stack                                                            |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `deletePaths`: 18 directory prefixes (`.github/actions/`, `.macroscope/`, `infra/`, `packaging/`, `scripts/npm-launcher/`, `apps/mobile/src/features/{cloud,diagnostics,observability,updates,settings/lib}/`, `apps/server/src/{relay,telemetry}/`, `apps/web/src/{cloud,observability}/`, `apps/web/src/components/{clerk,cloud,mcp}/`, `packages/client-runtime/src/relay/`) and 229 single files | All 583 deletions: 555 in commit 2, 22 in commit 3, 5 in commit 4, 1 in commit 8 |
+| `dropImportsOfDeletedPaths`: import and export-from statements whose relative, `@l3tools/{contracts,shared,client-runtime}/` or web `~/` module is deleted                                                                                                                                                                                                                                           | Import lines across commits 2, 3, 6 and 8                                        |
+| `deleteLines`: `relayManaged`, `removeRelayEnvironments`, `relayClientLogPath`, `__clerk_internal_electron_passkeys` and, under `apps/`, `L3CODE_TELEMETRY_ENABLED` lines                                                                                                                                                                                                                            | Field and setting lines in commit 2                                              |
+| `fixtureRepoPaths` plus rule 12 (quoted `pingdotgg` owner) in 8 test files                                                                                                                                                                                                                                                                                                                           | Fixture renames in commits 1 and 2                                               |
+
+### Conflict classification
+
+Measured by cherry-picking each stack onto upstream `fa0deb4b71` after its own codemod; every conflict was resolved with the stack's side so later commits still apply. The old stack's conflicts at `fa0deb4b71` are the same 208 UU, 155 UD and 13 DU paths as the `1432414a5d` trial. Of the 208 UU files, 17 no longer conflict: 6 were (a) rename-shaped fixture residue and 11 were (b) mechanical line or import removals. The 155 UD conflicts were (b) deletions and are gone, as are two DU conflicts whose stack edit was an import of a deleted module. The remaining 191 UU and 11 DU files are (c) hand edits: removed call sites, components and test cases, the updater and data-home features, branding assets upstream deleted, and fixtures that mix kept and renamed upstream refs (`runtimeLayer.test.ts`, `CommandPalette.logic.test.ts`, `GitHubAppSignIn.test.ts`). Replaying the saved conflicts with every pure-deletion line the stack makes removed by a pass, the most any line rule could reach is 179 UU.
+
+| Stack commit     | Old UU / UD / DU | Old hunks / lines | New UU / UD / DU | New hunks / lines | Fixed (a) / (b) |
+| ---------------- | ---------------: | ----------------: | ---------------: | ----------------: | --------------: |
+| 1 residue        |        9 / 0 / 0 |          12 / 753 |        3 / 0 / 0 |           4 / 487 |           6 / 0 |
+| 2 T3 removals    |    101 / 146 / 6 |        194 / 9427 |       91 / 0 / 4 |        173 / 9227 |          0 / 10 |
+| 3 branding       |       24 / 6 / 3 |          39 / 455 |       24 / 0 / 3 |          39 / 455 |           0 / 0 |
+| 4 repo infra     |        5 / 2 / 0 |           7 / 792 |        5 / 0 / 0 |           7 / 792 |           0 / 0 |
+| 5 Improve prompt |       10 / 0 / 1 |          13 / 857 |       10 / 0 / 1 |          13 / 857 |           0 / 0 |
+| 6 data home      |       24 / 0 / 3 |         54 / 3243 |       24 / 0 / 3 |         54 / 3234 |           0 / 0 |
+| 7 push           |        5 / 0 / 0 |          11 / 792 |        5 / 0 / 0 |          11 / 785 |           0 / 0 |
+| 8 updater        |       30 / 1 / 0 |         78 / 4043 |       29 / 0 / 0 |         73 / 4007 |           0 / 1 |
+| 9 sync tooling   |            clean |                   |            clean |                   |                 |
+| Total            |   208 / 155 / 13 |       408 / 20362 |     191 / 0 / 11 |       374 / 19844 |          6 / 11 |
+
+`-X diff-algorithm=histogram` gives the same counts as the default on `l3/stack-next`.
+
 ## Derived files
 
 | Files                                                    | Regeneration                                                                                                                                                                                                                                                                                                                                                                                                                    |
