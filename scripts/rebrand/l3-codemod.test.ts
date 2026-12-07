@@ -272,6 +272,15 @@ describe("deleteLines", () => {
     expect(rewrite(inTemplate, web)).toBe(inTemplate);
   });
 
+  it("keeps lines whose comma is in a comment or that hold more than one item", () => {
+    const commented = "const a = {\n  relayManaged: true // yes,\n  && ready,\n};";
+    expect(rewrite(commented, web)).toBe(commented);
+    const twoProperties = "const a = {\n  relayManaged: false, keep: true,\n};";
+    expect(rewrite(twoProperties, web)).toBe(twoProperties);
+    const nestedCommas = "const a = {\n  relayManaged: pick(a, b),\n  keep: true,\n};";
+    expect(rewrite(nestedCommas, web)).toBe("const a = {\n  keep: true,\n};");
+  });
+
   it("keeps lines outside a rule's paths", () => {
     const legacy = "{\n  relayManaged: Schema.optionalKey(Schema.Literal(true)),\n}";
     expect(rewrite(legacy, "apps/mobile/src/connection/migration.ts")).toBe(legacy);
@@ -385,6 +394,40 @@ describe("imports of deleted paths", () => {
     expect(rewrite(source, component)).toBe(source);
   });
 
+  it("keeps a statement followed by an import attributes clause on a later line", () => {
+    const source = [
+      'import data from "~/cloud/data.json"',
+      '  with { type: "json" };',
+      'import other from "~/cloud/data.json"',
+      "/* note */ assert {",
+      '  type: "json",',
+      "};",
+      'import { k } from "./kept";',
+      "",
+    ].join("\n");
+    expect(rewrite(source, component)).toBe(source);
+    expect(rewrite('import { a } from "~/cloud/publicConfig"\nconst withX = 1;\n', component)).toBe(
+      "const withX = 1;\n",
+    );
+  });
+
+  it("keeps import-looking text inside JSX", () => {
+    const source = [
+      "const doc = <pre>",
+      'import { a } from "~/cloud/publicConfig";',
+      "import {",
+      "  b,",
+      '} from "~/cloud/publicConfig";',
+      "</pre>;",
+      "const unbalanced = (<p>",
+      ":)",
+      'import { c } from "~/cloud/publicConfig";',
+      "</p>);",
+      "",
+    ].join("\n");
+    expect(rewrite(source, component)).toBe(source);
+  });
+
   it("applies the web alias only inside apps/web", () => {
     const source = 'import { a } from "~/cloud/publicConfig";\n';
     expect(rewrite(source, "apps/mobile/src/x.ts")).toBe(source);
@@ -407,6 +450,16 @@ describe("domain check", () => {
     expect(
       codemod.rewriteContent("scripts/rebrand/fixture.md", "see t3.codes").domainErrors,
     ).toEqual([]);
+    expect(
+      allowlist.some((pattern) =>
+        pattern.test(
+          'apps/server/src/readAloud.ts:3:const releases = "https://github.com/pingdotgg/audio.cpp/releases";',
+        ),
+      ),
+    ).toBe(true);
+    expect(allowlist.some((pattern) => pattern.test("apps/x.ts:1:pingdotgg/audioXcpp"))).toBe(
+      false,
+    );
     const lookalikes = codemod.rewriteContent("apps/x.ts", "run-t3.sh com.t3tools.composer");
     expect(lookalikes.domainErrors).toEqual([]);
     expect(lookalikes.text).toBe("run-l3.sh com.l3tools.composer");

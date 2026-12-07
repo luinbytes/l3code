@@ -90,6 +90,10 @@ interface LineState {
   readonly prev: string;
   /** The fewest brackets open at any point in the line. */
   minDepth: number;
+  /** Commas in code at the line's starting depth. */
+  commas: number;
+  /** A `<` where an expression starts (JSX, a type assertion or a generic arrow) came earlier; JSX text is not followed. */
+  readonly jsx: boolean;
 }
 
 const IDENTIFIER_CHAR = /[\w$]/;
@@ -105,15 +109,25 @@ const LITERAL_BRACE_AFTER_WORD = /^(?:return|yield|await)$/;
  * it cannot follow (an unterminated string, a mismatched bracket) every later line is not code.
  */
 export const scanLines = (text: string): ReadonlyArray<LineState> => {
-  const states: Array<LineState> = [{ code: true, stack: "", prev: "", minDepth: 0 }];
+  const states: Array<LineState> = [
+    { code: true, stack: "", prev: "", minDepth: 0, commas: 0, jsx: false },
+  ];
   let mode: "code" | "line" | "block" | "'" | '"' | "`" | "regex" = "code";
   let stack = "";
   let prev = "";
   let word = "";
   let lost = false;
   let regexClass = false;
+  let jsx = false;
   const newLine = () => {
-    states.push({ code: mode === "code" && !lost, stack, prev, minDepth: stack.length });
+    states.push({
+      code: mode === "code" && !lost,
+      stack,
+      prev,
+      minDepth: stack.length,
+      commas: 0,
+      jsx,
+    });
   };
   // A backslash escape; an escaped newline still starts a new line.
   const escape = (index: number) => {
@@ -178,6 +192,8 @@ export const scanLines = (text: string): ReadonlyArray<LineState> => {
       [mode, regexClass] = ["regex", false];
       continue;
     }
+    if (char === "<" && startsRegex) jsx = true;
+    if (char === "," && stack.length === states.at(-1)!.stack.length) states.at(-1)!.commas += 1;
     if (char === "(" || char === "[") stack += char;
     else if (char === "{") {
       const literal =
@@ -213,15 +229,17 @@ export const scanLines = (text: string): ReadonlyArray<LineState> => {
     stack,
     prev,
     minDepth: stack.length,
+    commas: 0,
+    jsx,
   });
   return states;
 };
 
 /**
- * A whole object property or array element on one line: it starts in code right after `{`, `[` or `,`
- * inside an object or array literal, opens and closes nothing, and ends with `,`.
+ * Exactly one whole object property or array element on one line: it starts in code right after `{`, `[` or `,`
+ * inside an object or array literal, opens and closes nothing, and its only top-level comma is its last code token.
  */
-const isListItem = (states: ReadonlyArray<LineState>, index: number, line: string) => {
+const isListItem = (states: ReadonlyArray<LineState>, index: number) => {
   const start = states[index]!;
   const end = states[index + 1]!;
   return (
@@ -232,7 +250,8 @@ const isListItem = (states: ReadonlyArray<LineState>, index: number, line: strin
     /[{[]$/.test(start.stack) &&
     start.prev !== "" &&
     "{[,".includes(start.prev) &&
-    line.trimEnd().endsWith(",")
+    start.commas === 1 &&
+    end.prev === ","
   );
 };
 
@@ -240,12 +259,13 @@ const GAP = /(?:\s|\/\/[^\n]*|\/\*[\s\S]*?\*\/)*/y;
 const NAME = /(?:[A-Za-z_$][\w$]*|"[^"\n\\]*"|'[^'\n\\]*')/y;
 const IDENTIFIER = /[A-Za-z_$][\w$]*/y;
 const SPECIFIER = /(["'])([^"'\n\\]*)\1/y;
-const STATEMENT_END = /[ \t]*;?[ \t]*(?:\/\/[^\n]*)?(?:\n|$)/y;
+const STATEMENT_END = /[ \t]*(;?)[ \t]*(?:\/\/[^\n]*)?(?:\n|$)/y;
 
 /**
  * Parses one complete `import … from "x"`, `import "x"`, `export … from "x"` or `export * from "x"`
  * statement starting at `start`, possibly over several lines. Returns its specifier and the offset
- * after its line, or undefined for any other syntax, including anything after it on its last line.
+ * after its line, or undefined for any other syntax, including anything after it on its last line
+ * and an import attributes clause (`with`/`assert`) on a later line.
  */
 export const parseModuleStatement = (text: string, start: number) => {
   let index = start;
@@ -288,8 +308,17 @@ export const parseModuleStatement = (text: string, start: number) => {
     gap();
     return take(SPECIFIER)?.[2];
   };
-  const finish = (specifier: string | undefined) =>
-    specifier !== undefined && take(STATEMENT_END) ? { specifier, end: index } : undefined;
+  const finish = (specifier: string | undefined) => {
+    const terminator = specifier === undefined ? null : take(STATEMENT_END);
+    if (specifier === undefined || !terminator) return undefined;
+    const end = index;
+    // Without `;` the statement may continue on a later line.
+    if (terminator[1] === "") {
+      gap();
+      if (keyword("with") || keyword("assert")) return undefined;
+    }
+    return { specifier, end };
+  };
 
   if (keyword("import")) {
     gap();
@@ -365,9 +394,7 @@ export const createCodemod = (config: RulesFile, allowlist: ReadonlyArray<RegExp
     const matches = (line: string) => active.some((rule) => rule.line.test(line));
     if (!lines.some(matches)) return text;
     const states = scanLines(text);
-    return lines
-      .filter((line, index) => !(matches(line) && isListItem(states, index, line)))
-      .join("\n");
+    return lines.filter((line, index) => !(matches(line) && isListItem(states, index))).join("\n");
   };
 
   const count = (value: string, pattern: RegExp) => value.match(pattern)?.length ?? 0;
@@ -490,6 +517,7 @@ export const createCodemod = (config: RulesFile, allowlist: ReadonlyArray<RegExp
   }));
   // Whole import/export-from statements, single or multi-line, whose target the deletion pass removes.
   // Specifiers that are neither relative nor a listed alias are kept, as is any statement parseModuleStatement rejects.
+  // Only statements at column 0 outside brackets, templates and comments, before any JSX, are considered.
   const dropDeletedImports = (renamedPath: string, text: string) => {
     if (!/\.[cm]?[jt]sx?$/.test(renamedPath)) return text;
     const directory = NodePath.posix.dirname(renamedPath);
@@ -515,7 +543,7 @@ export const createCodemod = (config: RulesFile, allowlist: ReadonlyArray<RegExp
     for (let line = 0; start < text.length; line += 1) {
       const next = text.indexOf("\n", start) + 1 || text.length;
       const state = states[line]!;
-      if (start >= kept && state.code && state.stack === "") {
+      if (start >= kept && state.code && state.stack === "" && !state.jsx) {
         const statement = parseModuleStatement(text, start);
         if (statement !== undefined && isDeleted(statement.specifier)) {
           result += text.slice(kept, start);
