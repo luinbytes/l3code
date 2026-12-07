@@ -31,42 +31,36 @@ function sidebarFromReadme() {
 
 export default defineConfig({
   title: "L3 Code Docs",
-  description:
-    "How to install, use, and run L3 Code, the open-source control plane for coding agents.",
-  logo: { image: "/logo.svg", text: "Code", href: "https://t3.codes" },
-  github: { owner: "pingdotgg", repo: "l3code", dir: "apps/docs" },
+  description: "How to install, use, and run L3 Code.",
+  logo: { text: "L3 Code", href: "https://github.com/luinbytes/l3code" },
+  github: { owner: "luinbytes", repo: "l3code", dir: "apps/docs" },
   theme: { mode: "dark", toggle: false },
   content: { root: DOCS_ROOT },
   navigation: {
     sidebar: sidebarFromReadme(),
-    actions: [{ href: "https://t3.codes/download", label: "Download" }],
-    // The footer lists GitHub as a text link, like t3.codes.
+    actions: [{ href: "https://github.com/luinbytes/l3code/releases", label: "Download" }],
+    // The footer lists GitHub as a text link.
     repo: false,
   },
-  // Mirrors the t3.codes footer in apps/marketing/src/layouts/Layout.astro.
+  // Mirrors the footer in apps/marketing/src/layouts/Layout.astro.
   footer: {
-    copyright: `© ${new Date().getFullYear()} T3 Tools Inc · MIT licensed`,
     links: [
+      {
+        label: "L3 Code · MIT licensed",
+        href: "https://github.com/luinbytes/l3code/blob/main/NOTICE",
+      },
       { label: "GitHub", href: "https://github.com/luinbytes/l3code" },
-      { label: "Discord", href: "https://discord.gg/jn4EGJjrvv" },
-      { label: "Download", href: "https://t3.codes/download" },
-      {
-        label: "iOS app",
-        href: "https://apps.apple.com/us/app/l3-code-remote-claude-more/id6787819824",
-      },
-      {
-        label: "Android app",
-        href: "https://play.google.com/store/apps/details?id=com.l3tools.l3code",
-      },
-      { label: "Terms", href: "https://t3.codes/terms-of-service" },
-      { label: "Privacy", href: "https://t3.codes/privacy-policy" },
-      { label: "Security", href: "https://t3.codes/security-policy" },
+      { label: "Docs", href: "/docs" },
+      // Blume prefixes these paths with /docs. Go up one level to the marketing site.
+      { label: "Download", href: "/../download" },
+      { label: "License", href: "/../terms-of-service" },
+      { label: "Privacy", href: "/../privacy-policy" },
+      { label: "Security", href: "/../security-policy" },
     ],
   },
   ai: { openInChat: false },
   feedback: false,
   // apps/marketing serves the site-wide robots.txt.
   seo: { robots: false },
-  // Served from apps/marketing's output at t3.codes/docs.
-  deployment: { site: "https://t3.codes", base: "/docs" },
+  deployment: { site: process.env.L3CODE_SITE_URL || undefined, base: "/docs" },
 });
