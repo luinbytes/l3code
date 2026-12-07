@@ -1,15 +1,10 @@
-import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
-
 import { compareSemverVersions } from "./semver.ts";
 
-const CLI_RELEASE_REPOSITORY = "luinbytes/l3code";
-export const CLI_RELEASES_PAGE_URL = `https://github.com/${CLI_RELEASE_REPOSITORY}/releases`;
+export const CLI_RELEASE_REPOSITORY = "luinbytes/l3code";
 export const CLI_RELEASE_CHECKSUMS_FILE = "SHA256SUMS";
 export const CLI_RELEASE_BASE_URL_ENV = "L3CODE_RELEASE_BASE_URL";
 
-// Keep archive keys aligned with the Linux matrix, Windows ARM64 build, and cli_archive rows in release.yml,
-// and with the SSH runner's host check in packages/ssh/src/tunnel.ts.
+// release.yml publishes linux-x64. Keep the other keys for compatible archive mirrors and local builds.
 // Node single-executables do not support darwin-x64 and segfault at startup.
 const CLI_ARCHIVE_PLATFORM_KEYS = [
   "darwin-arm64",
@@ -42,29 +37,33 @@ export function cliArchiveFileName(version: string, platformKey: CliArchivePlatf
   return `l3-${version}-${platformKey}.${platformKey.startsWith("win32") ? "zip" : "tar.gz"}`;
 }
 
-const CLI_RELEASE_DEFAULT_BASE_URL = `https://github.com/${CLI_RELEASE_REPOSITORY}/releases/download`;
+/** Where `l3 update` and server updates download from; nothing overrides it. */
+const CLI_RELEASE_DOWNLOAD_BASE_URL = `https://github.com/${CLI_RELEASE_REPOSITORY}/releases/download`;
 
+/** github.com answers release downloads with a redirect to one of these asset hosts. */
+const CLI_RELEASE_ASSET_HOSTS: ReadonlySet<string> = new Set([
+  "github.com",
+  "objects.githubusercontent.com",
+  "release-assets.githubusercontent.com",
+]);
+
+/** Whether a release download, or a redirect it follows, stays on GitHub's release hosts. */
+export function isCliReleaseAssetUrl(url: string): boolean {
+  const parsed = URL.parse(url);
+  return parsed?.protocol === "https:" && CLI_RELEASE_ASSET_HOSTS.has(parsed.host);
+}
+
+/** The SSH bootstrap's download base; it alone still honors an archive mirror. */
 export function cliReleaseDownloadBaseUrl(
   version: string,
-  baseUrl: string | undefined = CLI_RELEASE_DEFAULT_BASE_URL,
+  baseUrl: string | undefined = CLI_RELEASE_DOWNLOAD_BASE_URL,
 ): string {
-  return `${(baseUrl?.trim() || CLI_RELEASE_DEFAULT_BASE_URL).replace(/\/+$/, "")}/v${version}`;
+  return `${(baseUrl?.trim() || CLI_RELEASE_DOWNLOAD_BASE_URL).replace(/\/+$/, "")}/v${version}`;
 }
 
-/** `segments` added to `baseUrl`'s path, keeping its query, such as a signed mirror URL's token. */
-export function releaseAssetUrl(baseUrl: string, ...segments: ReadonlyArray<string>): string {
-  const url = new URL(baseUrl);
-  url.pathname = [url.pathname.replace(/\/+$/, ""), ...segments.map(encodeURIComponent)].join("/");
-  return url.toString();
-}
-
-/** A file of release `version`, from `baseUrl` laid out as GitHub's release downloads. */
-export function cliReleaseAssetUrl(
-  version: string,
-  fileName: string,
-  baseUrl: string | undefined = CLI_RELEASE_DEFAULT_BASE_URL,
-): string {
-  return releaseAssetUrl(baseUrl?.trim() || CLI_RELEASE_DEFAULT_BASE_URL, `v${version}`, fileName);
+/** A file of release `version` on the fork's GitHub releases. */
+export function cliReleaseAssetUrl(version: string, fileName: string): string {
+  return `${CLI_RELEASE_DOWNLOAD_BASE_URL}/v${encodeURIComponent(version)}/${encodeURIComponent(fileName)}`;
 }
 
 export function parseChecksums(text: string): ReadonlyMap<string, string> {
@@ -79,23 +78,9 @@ export function parseChecksums(text: string): ReadonlyMap<string, string> {
 }
 
 export type CliReleaseChannel = "stable" | "nightly" | "preview";
-export const CLI_RELEASE_CHANNELS: ReadonlyArray<CliReleaseChannel> = [
-  "stable",
-  "nightly",
-  "preview",
-];
-
 export function cliReleaseChannelOf(version: string): CliReleaseChannel {
   const channel = /^[^-+]+-(nightly|preview)\.\d{8}\.\d+$/.exec(version)?.[1];
   return channel === "nightly" || channel === "preview" ? channel : "stable";
-}
-
-/** Whether updating between these versions crosses Stable and Nightly. Preview builds cross nothing.
- * Hosts refuse a crossing outside a track switch, which checks the database first. */
-export function crossesReleaseTrack(fromVersion: string, toVersion: string): boolean {
-  const from = cliReleaseChannelOf(fromVersion);
-  const to = cliReleaseChannelOf(toVersion);
-  return from !== to && from !== "preview" && to !== "preview";
 }
 
 /** The desktop update track a build belongs to. Preview builds have no feed and read as Stable. */
@@ -103,32 +88,9 @@ export function desktopUpdateChannelOf(version: string): "latest" | "nightly" {
   return cliReleaseChannelOf(version) === "nightly" ? "nightly" : "latest";
 }
 
-/**
- * The update feed file a desktop app on this platform reads, which an update mirror publishes at
- * its root beside the release's CLI archives.
- */
-export function updateFeedFileName(
-  channel: "latest" | "nightly",
-  platform: NodeJS.Platform,
-  arch: string,
-): string {
-  if (platform === "darwin") return `${channel}-mac.yml`;
-  if (platform === "linux")
-    return arch === "arm64" ? `${channel}-linux-arm64.yml` : `${channel}-linux.yml`;
-  return `${channel}.yml`;
-}
-
-/** Whether a track switch may install `found` after its database check cleared `checked`: any build
- * on the switch's track at least as new, since later releases only add migrations. */
-export function acceptsTrackSwitchRelease(
-  found: string,
-  channel: "latest" | "nightly",
-  checked: string,
-): boolean {
-  return (
-    cliReleaseChannelOf(found) === (channel === "nightly" ? "nightly" : "stable") &&
-    compareSemverVersions(found, checked) >= 0
-  );
+/** Why a desktop app update that prepared another build than the user confirmed stops before installing. */
+export function desktopUpdateVersionChangedReason(confirmed: string, prepared: string): string {
+  return `The desktop app prepared L3 Code ${prepared}, not the ${confirmed} you confirmed. A new version is available: check for updates and confirm again.`;
 }
 
 /** Page until the channel matches; nightlies can push preview/stable releases past the first page. */
@@ -136,31 +98,41 @@ export function cliReleaseIndexPageUrl(page: number): string {
   return `https://api.github.com/repos/${CLI_RELEASE_REPOSITORY}/releases?per_page=100&page=${page}`;
 }
 
-/** Draft assets are not publicly downloadable; include them only when authenticated. */
-export function newestCliReleaseVersion(
+/** release.yml's stable version grammar, so discovery never offers a tag it would refuse. */
+const CLI_STABLE_RELEASE_TAG = /^v((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))$/;
+
+/**
+ * The newest stable release a `l3 update` may install. Drafts, GitHub prereleases and
+ * channel-suffixed tags never qualify, so the index order does not matter.
+ */
+export function latestStableCliReleaseVersion(
   releases: ReadonlyArray<{
     readonly tag_name: string;
     readonly draft?: boolean | undefined;
+    readonly prerelease?: boolean | undefined;
   }>,
-  channel: CliReleaseChannel,
-  options?: { readonly includeDrafts?: boolean },
 ): string | undefined {
+  let newest: string | undefined;
   for (const release of releases) {
-    if (release.draft && options?.includeDrafts !== true) continue;
-    const version = /^v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/.exec(release.tag_name)?.[1];
-    if (version === undefined) continue;
-    if (cliReleaseChannelOf(version) === channel) return version;
+    if (release.draft === true || release.prerelease === true) continue;
+    const version = CLI_STABLE_RELEASE_TAG.exec(release.tag_name)?.[1];
+    if (
+      version !== undefined &&
+      (newest === undefined || compareSemverVersions(version, newest) > 0)
+    ) {
+      newest = version;
+    }
   }
-  return undefined;
+  return newest;
 }
 
-const NpmReleaseMigrationManifest = Schema.Struct({
-  l3code: Schema.Struct({ databaseMigration: Schema.Int }),
-});
-const decodeNpmReleaseMigrationManifest = Schema.decodeUnknownOption(NpmReleaseMigrationManifest);
+export const CLI_RELEASES_PAGE_URL = `https://github.com/${CLI_RELEASE_REPOSITORY}/releases`;
 
-/** Highest database migration a release's server knows, from its npm `l3` manifest. */
-export function npmReleaseDatabaseMigration(manifest: unknown): number | undefined {
-  return Option.getOrUndefined(decodeNpmReleaseMigrationManifest(manifest))?.l3code
-    .databaseMigration;
+/** release.yml publishes only a Linux x64 archive, so other hosts update by hand. */
+export function cliSelfUpdateUnsupportedReason(
+  platform: NodeJS.Platform,
+  arch: string,
+): string | undefined {
+  if (platform === "linux" && arch === "x64") return undefined;
+  return `L3 Code publishes self-updates for Linux x64 only, so this ${platform}-${arch} install cannot update itself. Update it manually from ${CLI_RELEASES_PAGE_URL}.`;
 }

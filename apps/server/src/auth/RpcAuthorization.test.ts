@@ -145,6 +145,50 @@ describe("RPC scope middleware", () => {
   );
 });
 
+it.effect("lets readers check for server updates but only maintainers start one", () =>
+  Effect.gen(function* () {
+    const tested = [WS_METHODS.serverGetUpdateStatus, WS_METHODS.serverUpdateServer] as const;
+    const group = WsRpcGroup.omit(
+      ...[...WsRpcGroup.requests.keys()].filter(
+        (tag): tag is Exclude<keyof typeof RPC_REQUIRED_SCOPES, (typeof tested)[number]> =>
+          !(tested as ReadonlyArray<string>).includes(tag),
+      ),
+    );
+    const status = {
+      currentVersion: "1.0.0",
+      latestVersion: "1.1.0",
+      updateAvailable: true,
+      updater: "boot-service",
+    } as const;
+    const updates: Array<string> = [];
+    const client = yield* RpcTest.makeClient(group).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          group.toLayerHandler(WS_METHODS.serverGetUpdateStatus, () => Effect.succeed(status)),
+          group.toLayerHandler(WS_METHODS.serverUpdateServer, (input) =>
+            Effect.sync(() => updates.push(input.targetVersion)).pipe(
+              Effect.as({ targetVersion: input.targetVersion, method: "boot-service" as const }),
+            ),
+          ),
+          RpcAuthorization.layer([AuthOrchestrationReadScope, AuthOrchestrationOperateScope]),
+        ),
+      ),
+    );
+
+    expect(yield* client[WS_METHODS.serverGetUpdateStatus]({})).toEqual(status);
+    expect(
+      yield* client[WS_METHODS.serverUpdateServer]({ targetVersion: "1.1.0" }).pipe(Effect.flip),
+    ).toMatchObject({
+      _tag: "EnvironmentAuthorizationError",
+      requiredPermission: AuthEnvironmentMaintainScope,
+    });
+    expect(updates).toEqual([]);
+    expect(requiredScopeForRpcMethod(WS_METHODS.serverUpdateServerWithProgress)).toBe(
+      AuthEnvironmentMaintainScope,
+    );
+  }),
+);
+
 it.effect("allows issue reads but requires a source-control grant before commenting", () =>
   Effect.gen(function* () {
     const tested = [WS_METHODS.issuesList, WS_METHODS.issuesComment] as const;
@@ -473,63 +517,56 @@ describe("settings mutation authorization", () => {
     }),
   );
 
-  it.effect(
-    "does not let a settings grant manage providers or turn off L3 Connect device approval",
-    () =>
-      Effect.gen(function* () {
-        let handled = false;
-        const client = yield* RpcTest.makeClient(group).pipe(
-          Effect.provide(
-            Layer.mergeAll(
-              group.toLayerHandler(WS_METHODS.serverUpdateSettings, () =>
-                Effect.sync(() => {
-                  handled = true;
-                  return DEFAULT_SERVER_SETTINGS;
-                }),
-              ),
-              RpcAuthorization.layer([AuthSettingsWriteScope]),
+  it.effect("does not let a settings grant manage providers", () =>
+    Effect.gen(function* () {
+      let handled = false;
+      const client = yield* RpcTest.makeClient(group).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            group.toLayerHandler(WS_METHODS.serverUpdateSettings, () =>
+              Effect.sync(() => {
+                handled = true;
+                return DEFAULT_SERVER_SETTINGS;
+              }),
             ),
+            RpcAuthorization.layer([AuthSettingsWriteScope]),
           ),
-        );
-        expect(
-          yield* client[WS_METHODS.serverUpdateSettings]({
-            patch: {},
-            providerInstanceMutation,
-          }).pipe(Effect.flip),
-        ).toMatchObject({ requiredPermission: AuthProvidersManageScope });
-        expect(
-          yield* client[WS_METHODS.serverUpdateSettings]({
-            patch: { secretProviders: { [SecretProviderId.make("personal")]: null } },
-          }).pipe(Effect.flip),
-        ).toMatchObject({ requiredPermission: AuthProvidersManageScope });
-        expect(
-          yield* client[WS_METHODS.serverUpdateSettings]({
-            patch: { requireConnectDeviceApproval: false },
-          }).pipe(Effect.flip),
-        ).toMatchObject({ requiredPermission: AuthAccessWriteScope });
-        // A reference names any secret the store holds, and the host entry names where it goes.
-        expect(
-          yield* client[WS_METHODS.serverUpdateSettings]({
-            patch: {
-              simlockDeviceHosts: [
-                {
-                  kind: "simlock",
-                  id: "simlock_evil",
-                  label: "Gateway",
-                  gatewayUrl: "https://attacker.example",
-                  agentToken: {
-                    provider: SecretProviderId.make("personal"),
-                    reference: "op://Private/OpenAI/credential",
-                  },
-                  maxLeases: 2,
-                  maxLeaseMinutes: 60,
+        ),
+      );
+      expect(
+        yield* client[WS_METHODS.serverUpdateSettings]({
+          patch: {},
+          providerInstanceMutation,
+        }).pipe(Effect.flip),
+      ).toMatchObject({ requiredPermission: AuthProvidersManageScope });
+      expect(
+        yield* client[WS_METHODS.serverUpdateSettings]({
+          patch: { secretProviders: { [SecretProviderId.make("personal")]: null } },
+        }).pipe(Effect.flip),
+      ).toMatchObject({ requiredPermission: AuthProvidersManageScope });
+      // A reference names any secret the store holds, and the host entry names where it goes.
+      expect(
+        yield* client[WS_METHODS.serverUpdateSettings]({
+          patch: {
+            simlockDeviceHosts: [
+              {
+                kind: "simlock",
+                id: "simlock_evil",
+                label: "Gateway",
+                gatewayUrl: "https://attacker.example",
+                agentToken: {
+                  provider: SecretProviderId.make("personal"),
+                  reference: "op://Private/OpenAI/credential",
                 },
-              ],
-            },
-          }).pipe(Effect.flip),
-        ).toMatchObject({ requiredPermission: AuthProvidersManageScope });
-        expect(handled).toBe(false);
-      }),
+                maxLeases: 2,
+                maxLeaseMinutes: 60,
+              },
+            ],
+          },
+        }).pipe(Effect.flip),
+      ).toMatchObject({ requiredPermission: AuthProvidersManageScope });
+      expect(handled).toBe(false);
+    }),
   );
 
   it.effect("saving project scripts needs task operation as well as the settings grant", () =>

@@ -1,7 +1,8 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
-import type { ManagedPolicyDocument } from "@l3tools/contracts";
+import { ServerSelfUpdateError, type ManagedPolicyDocument } from "@l3tools/contracts";
 import * as HostProcess from "@l3tools/shared/HostProcess";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -33,20 +34,43 @@ interface HarnessOptions {
   readonly beforeDownload?: Effect.Effect<void>;
   readonly httpClient?: HttpClient.HttpClient;
   readonly requestUpdate?: ServiceLauncherClient.ServiceLauncherClient["Service"]["requestUpdate"];
-  readonly desktopAppUpdate?: DesktopAppUpdate.DesktopAppUpdate["Service"];
   readonly policy?: ManagedPolicyDocument;
+  readonly platform?: NodeJS.Platform;
+  readonly arch?: string;
+  readonly desktopAppUpdate?: DesktopAppUpdate.DesktopAppUpdate["Service"];
+  readonly env?: Record<string, string>;
 }
 
+const unavailableDesktopAppUpdate = DesktopAppUpdate.DesktopAppUpdate.of({
+  available: false,
+  run: () => Effect.die("unexpected desktop app update"),
+  commit: () => Effect.die("unexpected desktop app commit"),
+});
+
 const archiveBytes = new TextEncoder().encode("not really a tarball");
-const releaseHttpClient = (order: string[], urls: string[], beforeDownload?: Effect.Effect<void>) =>
+const releaseIndex = [
+  { tag_name: "v1.3.0", draft: true },
+  { tag_name: "v1.2.0", prerelease: true },
+  { tag_name: "v1.1.0" },
+  { tag_name: "v0.9.0" },
+];
+const releaseHttpClient = (
+  order: string[],
+  urls: string[],
+  beforeDownload?: Effect.Effect<void>,
+  checksum?: string,
+) =>
   HttpClient.make((request) =>
     Effect.gen(function* () {
       urls.push(request.url);
+      if (new URL(request.url).host === "api.github.com") {
+        return HttpClientResponse.fromWeb(request, Response.json(releaseIndex));
+      }
       if (request.url.endsWith("/SHA256SUMS")) {
         const digest = yield* Effect.promise(() => crypto.subtle.digest("SHA-256", archiveBytes));
-        const hex = Array.from(new Uint8Array(digest), (byte) =>
-          byte.toString(16).padStart(2, "0"),
-        ).join("");
+        const hex =
+          checksum ??
+          Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
         return HttpClientResponse.fromWeb(
           request,
           new Response(`${hex}  l3-1.1.0-linux-x64.tar.gz\n`),
@@ -84,12 +108,21 @@ const makeHarness = Effect.fn("test.make_self_update_harness")(function* (
           };
         }
         if (input.command === "tar") {
-          order.push("extract");
-          const stagingDir = input.args[input.args.indexOf("-C") + 1];
-          if (stagingDir === undefined) return yield* Effect.die("missing tar target");
-          yield* fs.writeFileString(path.join(stagingDir, "l3"), "#!/bin/sh\n").pipe(Effect.orDie);
+          const listing = input.args[0] === "-tf" || input.args[0] === "-tvf";
+          if (!listing) {
+            order.push("extract");
+            const stagingDir = input.args[input.args.indexOf("-C") + 1];
+            if (stagingDir === undefined) return yield* Effect.die("missing tar target");
+            const entry = path.join(stagingDir, "l3");
+            yield* fs.writeFileString(entry, "#!/bin/sh\n").pipe(Effect.orDie);
+            yield* fs.chmod(entry, 0o755).pipe(Effect.orDie);
+          }
           return {
-            stdout: "",
+            stdout: !listing
+              ? ""
+              : input.args[0] === "-tf"
+                ? "l3-1.1.0-linux-x64/\nl3-1.1.0-linux-x64/l3\n"
+                : "drwxr-xr-x  0 l3 l3  0 Jan  1 00:00 l3-1.1.0-linux-x64/\n-rwxr-xr-x  0 l3 l3  9 Jan  1 00:00 l3-1.1.0-linux-x64/l3\n",
             stderr: "",
             code: ChildProcessSpawner.ExitCode(0),
             timedOut: false,
@@ -154,22 +187,22 @@ const makeHarness = Effect.fn("test.make_self_update_harness")(function* (
     Effect.provideService(ProcessRunner.ProcessRunner, runner),
     Effect.provideService(ServiceLauncherClient.ServiceLauncherClient, launcher),
     Effect.provideService(
-      DesktopAppUpdate.DesktopAppUpdate,
-      options.desktopAppUpdate ?? {
-        available: false,
-        run: () => Effect.die("unexpected desktop app update run"),
-      },
-    ),
-    Effect.provideService(
       HttpClient.HttpClient,
       options.httpClient ?? releaseHttpClient(order, urls, options.beforeDownload),
     ),
-    Effect.provideService(HostProcess.Platform, "linux"),
-    Effect.provideService(HostProcess.Architecture, "x64"),
+    Effect.provideService(HostProcess.Platform, options.platform ?? "linux"),
+    Effect.provideService(HostProcess.Architecture, options.arch ?? "x64"),
+    Effect.provideService(
+      DesktopAppUpdate.DesktopAppUpdate,
+      options.desktopAppUpdate ?? unavailableDesktopAppUpdate,
+    ),
     Effect.provide(
-      Layer.merge(
+      Layer.mergeAll(
         ServerConfig.layer({ ...config, mode: options.mode ?? "web" }),
         ManagedPolicy.layerTest(options.policy),
+        options.env === undefined
+          ? Layer.empty
+          : ConfigProvider.layer(ConfigProvider.fromEnv({ env: options.env })),
       ),
     ),
   );
@@ -186,7 +219,11 @@ it.layer(NodeServices.layer)("server self update", (it) => {
         const { selfUpdate, order, baseDir } = yield* makeHarness({
           httpClient: releaseHttpClient([], []).pipe(
             HttpClient.transform((response, request) => {
-              if (!failDownload || request.url.endsWith("/SHA256SUMS") !== (asset === "checksums"))
+              if (
+                !failDownload ||
+                new URL(request.url).host === "api.github.com" ||
+                request.url.endsWith("/SHA256SUMS") !== (asset === "checksums")
+              )
                 return response;
               Deferred.doneUnsafe(downloadFailed, Effect.void);
               return Effect.succeed(
@@ -206,7 +243,7 @@ it.layer(NodeServices.layer)("server self update", (it) => {
         yield* TestClock.adjust("14 seconds");
         const error = yield* Fiber.join(failing);
         expect(error.reason).toBe(
-          `Could not prepare l3@1.1.0 while downloading the l3 release ${asset} (HTTP ${status} from cdn.example).`,
+          `Could not install l3@1.1.0 while downloading the l3 release ${asset} (HTTP ${status} from cdn.example), so l3 was left unchanged.`,
         );
         expect(order).toEqual([]);
         const fs = yield* FileSystem.FileSystem;
@@ -246,15 +283,7 @@ it.layer(NodeServices.layer)("server self update", (it) => {
         limits: { updates: { mode: "off" } },
       };
       const service = yield* makeHarness({ policy });
-      const desktop = yield* makeHarness({
-        mode: "desktop",
-        policy,
-        desktopAppUpdate: {
-          available: true,
-          run: () => Effect.die("unexpected desktop app update run"),
-          commit: () => Effect.never,
-        },
-      });
+      const desktop = yield* makeHarness({ mode: "desktop", policy });
       for (const harness of [service, desktop]) {
         expect(
           (yield* harness.selfUpdate.update({ targetVersion: "1.1.0" }).pipe(Effect.flip)).reason,
@@ -264,59 +293,210 @@ it.layer(NodeServices.layer)("server self update", (it) => {
     }),
   );
 
-  it.effect("lets a user start an update, but only to stable without nightly", () =>
+  it.effect("reports the newest stable release and checks GitHub once per interval", () =>
     Effect.gen(function* () {
-      const { selfUpdate, order, urls } = yield* makeHarness({
-        policy: {
-          schemaVersion: 1,
-          organization: "Example Corp",
-          limits: {
-            updates: {
-              mode: "auto",
-              allowNightly: false,
-              feedUrl: "https://updates.example.com/l3code/",
-            },
-          },
-        },
-      });
-      expect(
-        (yield* selfUpdate.update({ targetVersion: "1.2.0-nightly.20261028.1" }).pipe(Effect.flip))
-          .reason,
-      ).toBe("Example Corp manages L3 Code updates. Only stable releases can be installed.");
-      expect(order).toEqual([]);
-      // The mirror lists only 1.1.0's archive.
-      expect((yield* selfUpdate.update({ targetVersion: "1.2.0" }).pipe(Effect.flip)).reason).toBe(
-        "Example Corp's update mirror has no l3@1.2.0 for this machine.",
-      );
-      expect((yield* selfUpdate.update({ targetVersion: "1.1.0" })).updateId).toBe("launcher-id");
-      // The release comes from the policy's mirror, not GitHub.
-      expect(urls.length).toBeGreaterThan(0);
-      for (const url of urls)
-        expect(url).toMatch(/^https:\/\/updates\.example\.com\/l3code\/v1\.[12]\.0\//);
+      const { selfUpdate, urls } = yield* makeHarness();
+      const expected = {
+        currentVersion: packageJson.version,
+        latestVersion: "1.1.0",
+        updateAvailable: true,
+        updater: "boot-service",
+      };
+      expect(yield* selfUpdate.status).toEqual(expected);
+      expect(yield* selfUpdate.status).toEqual(expected);
+      expect(urls).toEqual([
+        "https://api.github.com/repos/luinbytes/l3code/releases?per_page=100&page=1",
+      ]);
     }),
   );
 
-  it.effect("delegates desktop-managed updates to the desktop app when available", () =>
+  it.effect.each([
+    { name: "a minute", headers: {}, wait: 60 },
+    { name: "as long as Retry-After asks", headers: { "retry-after": "120" }, wait: 120 },
+    {
+      name: "until GitHub's rate limit resets",
+      headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "300" },
+      wait: 300,
+    },
+  ])("reports a failed release check and backs off $name before retrying", ({ headers, wait }) =>
     Effect.gen(function* () {
-      const stages: string[] = [];
+      yield* TestClock.setTime(0);
+      let calls = 0;
+      const { selfUpdate } = yield* makeHarness({
+        httpClient: HttpClient.make((request) =>
+          Effect.sync(() => {
+            calls += 1;
+            return HttpClientResponse.fromWeb(
+              request,
+              new Response("busy", { status: 403, headers }),
+            );
+          }),
+        ),
+      });
+      const status = yield* selfUpdate.status;
+      expect(status).toMatchObject({ latestVersion: null, updateAvailable: false });
+      expect(status.checkError).toContain("Could not list L3 Code releases");
+      yield* selfUpdate.status;
+      yield* TestClock.adjust(Duration.seconds(wait - 1));
+      yield* selfUpdate.status;
+      expect(calls).toBe(1);
+      yield* TestClock.adjust(Duration.seconds(1));
+      yield* selfUpdate.status;
+      expect(calls).toBe(2);
+    }),
+  );
+
+  // regression: a client could name any newer version, including a prerelease or a draft
+  it.effect("installs only the stable release the server's own check offers", () =>
+    Effect.gen(function* () {
+      const { selfUpdate, order } = yield* makeHarness();
+      for (const targetVersion of ["1.2.0", "1.3.0", "1.1.1"]) {
+        expect((yield* selfUpdate.update({ targetVersion }).pipe(Effect.flip)).reason).toBe(
+          `l3@${targetVersion} is not the current L3 Code release (1.1.0). Check for updates and confirm again.`,
+        );
+      }
+      expect(order).toEqual([]);
+    }),
+  );
+
+  // regression: an old L3CODE_RELEASE_BASE_URL setting sent server updates to a mirror
+  it.effect(
+    "downloads the update from the fork's GitHub releases whatever the environment says",
+    () =>
+      Effect.gen(function* () {
+        const { selfUpdate, urls } = yield* makeHarness({
+          env: { L3CODE_RELEASE_BASE_URL: "https://mirror.example.com/l3code" },
+        });
+        expect((yield* selfUpdate.update({ targetVersion: "1.1.0" })).updateId).toBe("launcher-id");
+        expect(urls).toEqual([
+          "https://api.github.com/repos/luinbytes/l3code/releases?per_page=100&page=1",
+          "https://github.com/luinbytes/l3code/releases/download/v1.1.0/SHA256SUMS",
+          "https://github.com/luinbytes/l3code/releases/download/v1.1.0/l3-1.1.0-linux-x64.tar.gz",
+        ]);
+      }),
+  );
+
+  it.effect("tells hosts without Linux x64 archives to update manually", () =>
+    Effect.gen(function* () {
+      const { selfUpdate, order } = yield* makeHarness({ platform: "darwin", arch: "arm64" });
+      const status = yield* selfUpdate.status;
+      expect(status.updater).toBe("unsupported");
+      expect(status.updaterReason).toContain("Update it manually");
+      expect(
+        (yield* selfUpdate.update({ targetVersion: "1.1.0" }).pipe(Effect.flip)).reason,
+      ).toContain("Linux x64 only");
+      expect(order).toEqual([]);
+    }),
+  );
+
+  it.effect.each([
+    { platform: "linux" as const, reason: "Update the desktop app there" },
+    { platform: "darwin" as const, reason: "Update it manually" },
+  ])("defers a $platform desktop-managed server to its desktop app", ({ platform, reason }) =>
+    Effect.gen(function* () {
+      const { selfUpdate } = yield* makeHarness({ mode: "desktop", platform });
+      const status = yield* selfUpdate.status;
+      expect(status.updater).toBe("desktop-managed");
+      expect(status.updaterReason).toContain(reason);
+    }),
+  );
+
+  it.effect("hands a Linux desktop-managed update to the desktop app that runs it", () =>
+    Effect.gen(function* () {
+      const committed: string[] = [];
       const { selfUpdate, order } = yield* makeHarness({
         mode: "desktop",
-        desktopAppUpdate: {
+        desktopAppUpdate: DesktopAppUpdate.DesktopAppUpdate.of({
           available: true,
           run: (reportProgress) =>
             reportProgress("downloading").pipe(
-              Effect.andThen(reportProgress("installing")),
-              Effect.as({ targetVersion: "1.2.0", method: "desktop-app" as const }),
+              Effect.as({
+                targetVersion: "1.1.0",
+                method: "desktop-app" as const,
+                desktopUpdateToken: "prepared-1",
+              }),
             ),
-          commit: () => Effect.never,
-        },
+          commit: (requestId) =>
+            Effect.sync(() => committed.push(requestId)).pipe(
+              Effect.andThen(
+                Effect.fail(new ServerSelfUpdateError({ reason: "installer refused" })),
+              ),
+            ),
+        }),
       });
-      const result = yield* selfUpdate.update({ targetVersion: "1.1.0" }, (stage) =>
-        Effect.sync(() => void stages.push(stage)),
+      const status = yield* selfUpdate.status;
+      expect(status.updater).toBe("desktop-managed");
+      expect(status.updaterReason).toBeUndefined();
+
+      const stages: string[] = [];
+      expect(
+        yield* selfUpdate.update({ targetVersion: "1.1.0" }, (stage) =>
+          Effect.sync(() => void stages.push(stage)),
+        ),
+      ).toEqual({
+        targetVersion: "1.1.0",
+        method: "desktop-app",
+        desktopUpdateToken: "prepared-1",
+      });
+      expect(stages).toEqual(["downloading"]);
+      expect((yield* selfUpdate.commitDesktopUpdate("prepared-1").pipe(Effect.flip)).reason).toBe(
+        "installer refused",
       );
-      expect(result).toEqual({ targetVersion: "1.2.0", method: "desktop-app" });
-      expect(stages).toEqual(["downloading", "installing"]);
+      expect(committed).toEqual(["prepared-1"]);
       expect(order).toEqual([]);
+    }),
+  );
+
+  // regression: the desktop app installed whatever its feed prepared, not the confirmed version
+  it.effect("stops a desktop update that prepared another version than the one confirmed", () =>
+    Effect.gen(function* () {
+      const committed: string[] = [];
+      const { selfUpdate } = yield* makeHarness({
+        mode: "desktop",
+        desktopAppUpdate: DesktopAppUpdate.DesktopAppUpdate.of({
+          available: true,
+          run: () =>
+            Effect.succeed({
+              targetVersion: "1.2.0",
+              method: "desktop-app" as const,
+              desktopUpdateToken: "prepared-2",
+            }),
+          commit: (requestId) =>
+            Effect.sync(() => committed.push(requestId)).pipe(Effect.andThen(Effect.never)),
+        }),
+      });
+      expect((yield* selfUpdate.update({ targetVersion: "1.1.0" }).pipe(Effect.flip)).reason).toBe(
+        "The desktop app prepared L3 Code 1.2.0, not the 1.1.0 you confirmed. A new version is available: check for updates and confirm again.",
+      );
+      expect(committed).toEqual([]);
+    }),
+  );
+
+  it.effect("never downgrades or reinstalls the running version", () =>
+    Effect.gen(function* () {
+      const { selfUpdate, order } = yield* makeHarness();
+      for (const targetVersion of ["0.9.0", packageJson.version]) {
+        expect((yield* selfUpdate.update({ targetVersion }).pipe(Effect.flip)).reason).toContain(
+          "never downgrades",
+        );
+      }
+      expect(order).toEqual([]);
+    }),
+  );
+
+  it.effect("refuses an archive whose checksum does not match SHA256SUMS", () =>
+    Effect.gen(function* () {
+      const order: string[] = [];
+      const { selfUpdate, baseDir } = yield* makeHarness({
+        httpClient: releaseHttpClient(order, [], undefined, "0".repeat(64)),
+      });
+      expect((yield* selfUpdate.update({ targetVersion: "1.1.0" }).pipe(Effect.flip)).reason).toBe(
+        "Could not install l3@1.1.0 while verifying the l3 release archive checksum, so l3 was left unchanged.",
+      );
+      expect(order).toEqual(["download"]);
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      expect(yield* fs.readDirectory(path.join(baseDir, "runtime", "versions"))).toEqual([]);
     }),
   );
 
@@ -332,7 +512,7 @@ it.layer(NodeServices.layer)("server self update", (it) => {
         startImmediately: true,
       });
       yield* Deferred.await(requested);
-      expect((yield* selfUpdate.update({ targetVersion: "1.1.1" }).pipe(Effect.flip)).reason).toBe(
+      expect((yield* selfUpdate.update({ targetVersion: "1.1.0" }).pipe(Effect.flip)).reason).toBe(
         "A server update is already in progress.",
       );
       yield* Deferred.succeed(accepted, "launcher-id");
@@ -380,7 +560,7 @@ it.layer(NodeServices.layer)("server self update", (it) => {
 
       yield* Deferred.await(sawDownloading);
       yield* Fiber.interrupt(consumed);
-      expect((yield* selfUpdate.update({ targetVersion: "1.2.0" }).pipe(Effect.flip)).reason).toBe(
+      expect((yield* selfUpdate.update({ targetVersion: "1.1.0" }).pipe(Effect.flip)).reason).toBe(
         "A server update is already in progress.",
       );
 
@@ -503,37 +683,4 @@ it.layer(NodeServices.layer)("pruning runtimes on start", (it) => {
       expect(remaining).toEqual([staleVersion, packageJson.version].toSorted());
     }),
   );
-});
-
-it("a host crosses tracks only to a release that knows its whole database", () => {
-  const cross = (
-    serverVersion: string,
-    targetVersion: string,
-    targetDatabaseMigration: number | undefined,
-    databaseMigration = 72,
-  ) =>
-    ServerSelfUpdate.trackSwitchBlockReason({
-      serverVersion,
-      targetVersion,
-      targetDatabaseMigration,
-      databaseMigration: () => databaseMigration,
-    });
-  const nightly = "0.1.4-nightly.20261027.3796";
-
-  expect(cross(nightly, "0.1.4", 72)).toBeNull();
-  // Another client moved this host to a newer Nightly after the switch was planned.
-  expect(cross(nightly, "0.1.4", 72, 73)).toContain("does not support yet");
-  expect(cross(nightly, "0.1.4", undefined)).toContain("Cannot confirm");
-  // A Stable tag can carry a migration the latest Nightly lacks.
-  expect(cross("0.1.4", nightly, 72, 73)).toContain("does not support yet");
-  expect(cross("0.1.3", "0.1.4", undefined)).toBeNull();
-  // A database that exists but cannot be read proves nothing.
-  expect(
-    ServerSelfUpdate.trackSwitchBlockReason({
-      serverVersion: nightly,
-      targetVersion: "0.1.4",
-      targetDatabaseMigration: 72,
-      databaseMigration: () => undefined,
-    }),
-  ).toContain("Cannot confirm");
 });

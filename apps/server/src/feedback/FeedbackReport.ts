@@ -1,4 +1,5 @@
 import { AgentFeedbackKind, AgentFeedbackTrace } from "@l3tools/contracts";
+import { fromLegacyToolName, LEGACY_DATA_COMMANDS } from "@l3tools/shared/legacyT3";
 import { resolveL3McpToolId } from "@l3tools/shared/l3McpToolPresentation";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -135,10 +136,6 @@ const L3_CLI_COMMANDS: ReadonlyArray<string> = [
   "l3 app",
   "l3 pair",
   "l3 auth",
-  "l3 auth connect-device",
-  "l3 auth connect-device approve",
-  "l3 auth connect-device list",
-  "l3 auth connect-device revoke",
   "l3 auth pairing",
   "l3 auth pairing create",
   "l3 auth pairing list",
@@ -165,6 +162,11 @@ const L3_CLI_COMMANDS: ReadonlyArray<string> = [
   "l3 thread show",
   "l3 feedback",
   "l3 feedback list",
+  "l3 data",
+  "l3 data status",
+  `l3 data ${LEGACY_DATA_COMMANDS.useInPlace}`,
+  `l3 data ${LEGACY_DATA_COMMANDS.copy}`,
+  "l3 data fresh",
   "l3 workflow",
   "l3 workflow start",
   "l3 workflow list",
@@ -187,9 +189,9 @@ const L3_CLI_COMMANDS: ReadonlyArray<string> = [
   "l3 service uninstall",
   "l3 service status",
   "l3 service protect",
-  "l3 update",
   "l3 install",
   "l3 uninstall",
+  "l3 update",
   "l3 theme",
   "l3 theme set",
   "l3 theme clear",
@@ -203,16 +205,6 @@ const L3_CLI_COMMANDS: ReadonlyArray<string> = [
   "l3 policy templates",
   "l3 policy settings",
   "l3 triage",
-  "l3 connect",
-  "l3 connect link",
-  "l3 connect login",
-  "l3 connect logout",
-  "l3 connect publish",
-  "l3 connect request",
-  "l3 connect request status",
-  "l3 connect request cancel",
-  "l3 connect status",
-  "l3 connect unlink",
 ];
 
 export type FeedbackInput = typeof FeedbackInput.Type;
@@ -223,7 +215,9 @@ export type FeedbackReport = typeof FeedbackReport.Type;
 const L3_PREFIX = /^(?:mcp__l3[-_]?code(?:[-_]direct)?__|l3[-_]?code(?:[-_]direct)?[.:/])/iu;
 
 /** The bare name of a registered L3 tool however a provider prefixed it, else undefined. */
-export const resolveL3ToolName = (name: string, toolNames: ReadonlyArray<string>) => {
+export const resolveL3ToolName = (storedName: string, toolNames: ReadonlyArray<string>) => {
+  // Stored tool calls keep the names they had before the rename.
+  const name = fromLegacyToolName(storedName);
   const tool = resolveL3McpToolId(name) ?? name.replace(L3_PREFIX, "");
   if (toolNames.includes(tool)) return tool;
   // OpenCode 2 prefixes tools with `l3-code-<thread>_`, underscores and all: the longest name wins.

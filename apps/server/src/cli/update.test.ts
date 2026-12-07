@@ -1,6 +1,5 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import type { ManagedUpdatesPolicy } from "@l3tools/contracts";
 import * as HostProcess from "@l3tools/shared/HostProcess";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -18,6 +17,7 @@ import { afterEach, vi } from "vite-plus/test";
 import * as BootService from "../cloud/bootService.ts";
 import { SERVICE_LAUNCHER_PROTOCOL } from "../cloud/serviceProtocol.ts";
 import {
+  PINNED_RUNTIME_PROVENANCE_FILE,
   pinnedRuntimePaths,
   posixLauncherScript,
   prunePinnedRuntimes,
@@ -26,12 +26,7 @@ import {
 } from "../cloud/pinnedRuntime.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ProcessRunner from "../processRunner.ts";
-import {
-  repointLauncher,
-  resolveMirrorVersion,
-  resolveNewestVersion,
-  runUpdate,
-} from "./update.ts";
+import { repointLauncher, runUpdate } from "./update.ts";
 
 // lsof listing one process, so prune sees a process list in which no runtime is running.
 const unrelatedLsof = ProcessRunner.ProcessRunner.of({
@@ -50,81 +45,50 @@ const unrelatedLsof = ProcessRunner.ProcessRunner.of({
 
 afterEach(() => vi.restoreAllMocks());
 
-it.effect("authenticates each release page until the requested channel is found", () =>
-  Effect.gen(function* () {
-    const pages: string[] = [];
-    const httpClient = HttpClient.make((request) => {
-      const url = new URL(request.url);
-      assert.equal(url.origin, "https://api.github.com");
-      assert.equal(url.pathname, "/repos/luinbytes/l3code/releases");
-      assert.equal(request.headers.accept, "application/vnd.github+json");
-      assert.equal(request.headers.authorization, "Bearer gh-token");
-      const page = url.searchParams.get("page") ?? "";
-      pages.push(page);
-      const tag_name = page === "1" ? "v1.2.4-preview.20260101.1" : "v1.2.3";
-      return Effect.succeed(HttpClientResponse.fromWeb(request, Response.json([{ tag_name }])));
-    });
-    const version = yield* resolveNewestVersion("stable").pipe(
-      Effect.provideService(HostProcess.Environment, { GH_TOKEN: "gh-token" }),
-      Effect.provideService(HttpClient.HttpClient, httpClient),
-    );
-    assert.equal(version, "1.2.3");
-    assert.deepStrictEqual(pages, ["1", "2"]);
-  }),
-);
+const CACHED_ARCHIVE_SHA256 = "a".repeat(64);
+const cachedArchiveUrl = (version: string) =>
+  `https://github.com/luinbytes/l3code/releases/download/v${version}/l3-${version}-linux-x64.tar.gz`;
 
-it.effect("reads the newest version from the update feed file a mirror publishes", () =>
-  Effect.gen(function* () {
-    const requested: string[] = [];
-    const mirror = {
-      organization: "Example Corp",
-      feedUrl: "https://updates.example.com/l3code/?token=abc",
-    };
-    const resolve = (
-      channel: "stable" | "nightly" | "preview",
-      platform: NodeJS.Platform,
-      arch: string,
-      feed: string,
-    ) =>
-      resolveMirrorVersion(mirror, channel).pipe(
-        Effect.map((version): string => version),
-        Effect.catchTags({ CliUpdateError: (error) => Effect.succeed(`error: ${error.reason}`) }),
-        Effect.provideService(HostProcess.Platform, platform),
-        Effect.provideService(HostProcess.Architecture, arch),
-        Effect.provideService(
-          HttpClient.HttpClient,
-          HttpClient.make((request) => {
-            requested.push(request.url);
-            return Effect.succeed(HttpClientResponse.fromWeb(request, new Response(feed)));
-          }),
+// A GitHub release index listing `versions`, newest first, and each one's SHA256SUMS.
+const releaseIndexClient = (...versions: ReadonlyArray<string>) =>
+  HttpClient.make((request) => {
+    const url = new URL(request.url);
+    if (url.host === "github.com" && url.pathname.endsWith("/SHA256SUMS")) {
+      const version = /\/v([^/]+)\/SHA256SUMS$/.exec(url.pathname)?.[1] ?? "";
+      return Effect.succeed(
+        HttpClientResponse.fromWeb(
+          request,
+          new Response(`${CACHED_ARCHIVE_SHA256}  l3-${version}-linux-x64.tar.gz\n`),
         ),
       );
+    }
+    assert.equal(url.host, "api.github.com");
+    return Effect.succeed(
+      HttpClientResponse.fromWeb(
+        request,
+        Response.json(versions.map((version) => ({ tag_name: `v${version}` }))),
+      ),
+    );
+  });
 
-    assert.equal(
-      yield* resolve("stable", "darwin", "arm64", "version: 1.4.0\nfiles: []\n"),
-      "1.4.0",
+/** Marks a cached runtime as staged from the published archive, so an update may reuse it. */
+const recordCachedProvenance = (versionDir: string, version: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    yield* fs.writeFileString(
+      path.join(versionDir, PINNED_RUNTIME_PROVENANCE_FILE),
+      JSON.stringify({ url: cachedArchiveUrl(version), sha256: CACHED_ARCHIVE_SHA256 }),
     );
-    assert.equal(
-      yield* resolve("nightly", "linux", "arm64", "version: '1.5.0-nightly.20261101.2'\n"),
-      "1.5.0-nightly.20261101.2",
-    );
-    assert.deepStrictEqual(requested, [
-      "https://updates.example.com/l3code/latest-mac.yml?token=abc",
-      "https://updates.example.com/l3code/nightly-linux-arm64.yml?token=abc",
-    ]);
-    // A feed for the wrong track is not trusted to mean the requested one.
-    assert.include(
-      yield* resolve("stable", "win32", "x64", "version: 1.5.0-nightly.20261101.2\n"),
-      "Could not read latest.yml from Example Corp's update mirror.",
-    );
-    assert.include(yield* resolve("preview", "win32", "x64", ""), "has no preview builds");
-  }),
-);
+  });
 
-it.layer(NodeServices.layer)("l3 update under a managed policy", (it) => {
-  const runWithPolicy = (
-    updates: ManagedUpdatesPolicy,
-    input: { readonly channel?: "stable" | "nightly"; readonly requestedVersion?: string } = {},
+it.layer(NodeServices.layer)("l3 update refusals", (it) => {
+  const refuse = (
+    input: {
+      readonly platform?: NodeJS.Platform;
+      readonly arch?: string;
+      readonly updates?: { readonly mode: "auto" | "off" };
+    },
     httpClient = HttpClient.make(() => Effect.die("unexpected release lookup")),
   ) =>
     runUpdate({
@@ -132,68 +96,55 @@ it.layer(NodeServices.layer)("l3 update under a managed policy", (it) => {
       logsDir: "/unused",
       databasePath: "/unused",
       serverRuntimeStatePath: "/unused",
-      channel: input.channel,
-      requestedVersion: input.requestedVersion,
-      allowDowngrade: false,
       assumeYes: true,
     }).pipe(
       Effect.flip,
       Effect.provide(
         Layer.mergeAll(
-          ManagedPolicy.layerTest({
-            schemaVersion: 1,
-            organization: "Example Corp",
-            limits: { updates },
-          }),
+          ManagedPolicy.layerTest(
+            input.updates === undefined
+              ? undefined
+              : {
+                  schemaVersion: 1,
+                  organization: "Example Corp",
+                  limits: { updates: input.updates },
+                },
+          ),
           // Refusals happen before the update touches the network, the service, or a process.
           Layer.mock(BootService.BootService, {}),
           Layer.mock(ProcessRunner.ProcessRunner, {}),
           Layer.succeed(HttpClient.HttpClient, httpClient),
         ),
       ),
+      Effect.provideService(HostProcess.Platform, input.platform ?? "linux"),
+      Effect.provideService(HostProcess.Architecture, input.arch ?? "x64"),
     );
 
-  it.effect("refuses to update when updates are off", () =>
+  it.effect("tells hosts without a Linux x64 archive to update manually", () =>
     Effect.gen(function* () {
-      const error = yield* runWithPolicy({ mode: "off" });
-      assert.equal(error.message, "Example Corp manages L3 Code updates.");
-    }),
-  );
-
-  it.effect("refuses nightly releases when the policy disallows them", () =>
-    Effect.gen(function* () {
-      const byChannel = yield* runWithPolicy(
-        { mode: "auto", allowNightly: false },
-        { channel: "nightly" },
-      );
-      const byVersion = yield* runWithPolicy(
-        { mode: "auto", allowNightly: false },
-        { channel: "stable", requestedVersion: "1.2.0-nightly.20261028.1" },
-      );
-      for (const error of [byChannel, byVersion]) {
-        assert.equal(
-          error.message,
-          "Example Corp manages L3 Code updates. Only stable releases can be installed.",
-        );
+      for (const [platform, arch] of [
+        ["darwin", "arm64"],
+        ["linux", "arm64"],
+        ["win32", "x64"],
+      ] as const) {
+        const error = yield* refuse({ platform, arch });
+        assert.include(error.message, "Linux x64 only");
+        assert.include(error.message, "Update it manually");
       }
     }),
   );
 
-  it.effect("looks for updates on the policy's mirror, never the public releases", () =>
+  it.effect("refuses to update when the managed policy turns updates off", () =>
     Effect.gen(function* () {
-      const requested: string[] = [];
-      const error = yield* runWithPolicy(
-        { mode: "auto", feedUrl: "https://updates.example.com/l3code" },
-        { channel: "stable" },
-        HttpClient.make((request) => {
-          requested.push(new URL(request.url).origin);
-          return Effect.succeed(
-            HttpClientResponse.fromWeb(request, new Response("", { status: 404 })),
-          );
-        }),
-      );
-      assert.include(error.message, "from Example Corp's update mirror");
-      assert.deepStrictEqual(requested, ["https://updates.example.com"]);
+      const error = yield* refuse({ updates: { mode: "off" } });
+      assert.equal(error.message, "Example Corp manages L3 Code updates.");
+    }),
+  );
+
+  it.effect("fails when GitHub lists no stable release", () =>
+    Effect.gen(function* () {
+      const error = yield* refuse({}, releaseIndexClient("9.0.0-nightly.20261201.1"));
+      assert.include(error.message, "No published L3 Code release was found");
     }),
   );
 });
@@ -225,32 +176,6 @@ it.layer(NodeServices.layer)("l3 update launcher", (it) => {
       // Replaced, not written through.
       assert.equal(yield* fs.readFileString(oldExe), "");
     }).pipe(Effect.scoped, Effect.provideService(HostProcess.Platform, "linux")),
-  );
-
-  it.effect("repoints a recorded Windows launcher outside PATH", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped();
-      const baseDir = path.join(root, "home");
-      const runtimeDir = path.join(baseDir, "runtime");
-      const launcher = path.join(root, "custom bin", "l3.cmd");
-      const launchedAs = path.join(runtimeDir, "versions", "1.0.0", "l3.exe");
-      const targetEntryPath = path.join(runtimeDir, "versions", "2.0.0", "l3.exe");
-      yield* fs.makeDirectory(runtimeDir, { recursive: true });
-      yield* fs.makeDirectory(path.dirname(launcher), { recursive: true });
-      yield* fs.writeFileString(launcher, `@echo off\r\n"${launchedAs}" %*`);
-      yield* fs.writeFileString(path.join(runtimeDir, "launchers"), `${launcher}\r\n`);
-
-      const repointed = yield* repointLauncher({ launchedAs, baseDir, targetEntryPath });
-
-      assert.equal(Option.getOrUndefined(repointed), launcher);
-      assert.equal(yield* fs.readFileString(launcher), `@echo off\r\n"${targetEntryPath}" %*`);
-    }).pipe(
-      Effect.scoped,
-      Effect.provideService(HostProcess.Platform, "win32"),
-      Effect.provideService(HostProcess.Environment, { PATH: "" }),
-    ),
   );
 
   it.effect.skipIf(HostProcess.Platform.defaultValue() === "win32")(
@@ -468,37 +393,27 @@ it.layer(NodeServices.layer)("l3 update checks the database before switching", (
     stdoutInvalidUtf8: false,
     stderrInvalidUtf8: false,
   });
-  const blockedReason = "This database has migrations that l3@0.1.8 does not know: 79_example.";
+  const blockedReason = "This database has migrations that l3@99.0.0 does not know: 79_example.";
 
   it.effect.each([
     {
-      name: "installs an older target that accepts this database",
-      targetVersion: "0.1.8",
-      launcherProtocol: 3,
+      name: "refuses a newer target the database is too new for",
+      targetVersion: "99.0.0",
+      launcherProtocol: SERVICE_LAUNCHER_PROTOCOL,
       preflight: preflightOutput(
-        JSON.stringify({ status: "ready", version: "0.1.8", launcherProtocol: 3 }),
-      ),
-      failure: undefined,
-    },
-    {
-      name: "refuses an older target the database is too new for",
-      targetVersion: "0.1.8",
-      launcherProtocol: 3,
-      preflight: preflightOutput(
-        JSON.stringify({ status: "blocked", version: "0.1.8", reason: blockedReason }),
+        JSON.stringify({ status: "blocked", version: "99.0.0", reason: blockedReason }),
       ),
       failure: blockedReason,
     },
     {
-      name: "refuses an older target too old to check the database",
-      targetVersion: "0.1.8",
-      launcherProtocol: 3,
+      name: "refuses a target that cannot check the database",
+      targetVersion: "99.0.0",
+      launcherProtocol: SERVICE_LAUNCHER_PROTOCOL,
       preflight: preflightOutput("", 1),
       failure:
-        "l3@0.1.8 could not confirm it supports this database (its check exited with code 1), so l3 did not switch to it.",
+        "l3@99.0.0 could not confirm it supports this database (its check exited with code 1), so l3 did not switch to it.",
     },
     {
-      // Newer builds keep accepting the current launcher protocol, which may drop 3.
       name: "checks a newer target with the current launcher protocol",
       targetVersion: "99.0.0",
       launcherProtocol: SERVICE_LAUNCHER_PROTOCOL,
@@ -521,6 +436,7 @@ it.layer(NodeServices.layer)("l3 update checks the database before switching", (
       yield* fs.makeDirectory(runtime.versionDir, { recursive: true });
       yield* fs.writeFileString(runtime.entryPath, "");
       yield* fs.writeFileString(runtime.sentinelPath, `${targetVersion}\n`);
+      yield* recordCachedProvenance(runtime.versionDir, targetVersion);
       const service = Layer.mock(BootService.BootService, {
         status: Effect.succeed<BootService.BootServiceStatus>({
           supported: true,
@@ -549,9 +465,6 @@ it.layer(NodeServices.layer)("l3 update checks the database before switching", (
         logsDir: baseDir,
         databasePath,
         serverRuntimeStatePath: path.join(baseDir, "server-runtime.json"),
-        channel: undefined,
-        requestedVersion: targetVersion,
-        allowDowngrade: true,
         assumeYes: true,
       }).pipe(
         Effect.exit,
@@ -560,10 +473,7 @@ it.layer(NodeServices.layer)("l3 update checks the database before switching", (
             service,
             Layer.succeed(ProcessRunner.ProcessRunner, runner),
             ManagedPolicy.layerTest(),
-            Layer.succeed(
-              HttpClient.HttpClient,
-              HttpClient.make(() => Effect.die("unexpected release lookup")),
-            ),
+            Layer.succeed(HttpClient.HttpClient, releaseIndexClient(targetVersion)),
             Layer.fresh(TestConsole.layer),
           ),
         ),
@@ -583,15 +493,16 @@ it.layer(NodeServices.layer)("l3 update checks the database before switching", (
       ]);
     }).pipe(
       Effect.provideService(HostProcess.Platform, "linux"),
+      Effect.provideService(HostProcess.Architecture, "x64"),
       Effect.provideService(HostProcess.Environment, { PATH: "" }),
     ),
   );
 
-  it.effect("does not blame GH_TOKEN when a custom release base URL answers 401", () =>
+  it.effect("fails closed when the release publishes no archive for this machine", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "l3-update-mirror-401-" });
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "l3-update-404-" });
       const service = Layer.mock(BootService.BootService, {
         status: Effect.succeed<BootService.BootServiceStatus>({
           supported: true,
@@ -602,14 +513,12 @@ it.layer(NodeServices.layer)("l3 update checks the database before switching", (
         }),
       });
 
+      const hosts: string[] = [];
       const error = yield* runUpdate({
         baseDir,
         logsDir: baseDir,
         databasePath: path.join(baseDir, "userdata", "statev2.sqlite"),
         serverRuntimeStatePath: path.join(baseDir, "server-runtime.json"),
-        channel: undefined,
-        requestedVersion: "99.0.0",
-        allowDowngrade: false,
         assumeYes: true,
       }).pipe(
         Effect.flip,
@@ -621,13 +530,16 @@ it.layer(NodeServices.layer)("l3 update checks the database before switching", (
             Layer.succeed(
               HttpClient.HttpClient,
               HttpClient.make((request) => {
-                assert.isUndefined(request.headers.authorization);
-                return Effect.succeed(
-                  HttpClientResponse.fromWeb(
-                    request,
-                    new Response("Unauthorized", { status: 401 }),
-                  ),
-                );
+                const host = new URL(request.url).host;
+                hosts.push(host);
+                return host === "api.github.com"
+                  ? releaseIndexClient("99.0.0").execute(request)
+                  : Effect.succeed(
+                      HttpClientResponse.fromWeb(
+                        request,
+                        new Response("Not Found", { status: 404 }),
+                      ),
+                    );
               }),
             ),
             Layer.fresh(TestConsole.layer),
@@ -635,13 +547,17 @@ it.layer(NodeServices.layer)("l3 update checks the database before switching", (
         ),
       );
 
-      assert.notInclude(error.message, "GitHub rejected");
+      assert.equal(
+        error.message,
+        "Release v99.0.0 has no Linux x64 archive or no SHA256SUMS entry for it, so l3 was left unchanged. Update manually from https://github.com/luinbytes/l3code/releases.",
+      );
+      // regression: an old mirror setting no longer redirects `l3 update` downloads.
+      assert.deepEqual(hosts, ["api.github.com", "github.com"]);
     }).pipe(
       Effect.provideService(HostProcess.Platform, "linux"),
       Effect.provideService(HostProcess.Architecture, "x64"),
       Effect.provideService(HostProcess.Environment, {
         PATH: "",
-        GH_TOKEN: "gh-secret",
         L3CODE_RELEASE_BASE_URL: "https://mirror.example.com/l3code",
       }),
     ),

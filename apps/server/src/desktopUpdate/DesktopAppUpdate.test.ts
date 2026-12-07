@@ -61,6 +61,7 @@ function report(
 interface HarnessOptions {
   readonly mode?: "web" | "desktop";
   readonly controlFd?: number | undefined;
+  readonly desktopAppUpdate?: boolean;
   readonly reports?: (requestId: string) => readonly DesktopUpdateStatusReport[];
   readonly keepOpen?: boolean;
 }
@@ -77,6 +78,7 @@ const makeHarness = Effect.fn("test.make_desktop_app_update_harness")(function* 
   const config: ServerConfig.ServerConfig["Service"] = {
     ...baseConfig,
     mode: options.mode ?? "desktop",
+    desktopAppUpdate: options.desktopAppUpdate ?? true,
     ...("controlFd" in options
       ? { desktopTelemetryControlFd: options.controlFd }
       : { desktopTelemetryControlFd: 5 }),
@@ -134,6 +136,47 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("desktop app upda
 
       const retry = yield* service.run(() => Effect.void).pipe(Effect.flip);
       expect(retry.reason).not.toBe("A desktop app update is already in progress.");
+    }),
+  );
+
+  it.effect("fails when the desktop app finds no newer build", () =>
+    Effect.gen(function* () {
+      const { service } = yield* makeHarness({
+        reports: (requestId) => [
+          report(requestId, makeState({ status: "up-to-date", currentVersion: "1.2.3" }), {
+            outcome: "up-to-date",
+          }),
+        ],
+      });
+      expect((yield* service.run(() => Effect.void).pipe(Effect.flip)).reason).toBe(
+        "The L3 Code desktop app on this machine is already up to date on 1.2.3.",
+      );
+    }),
+  );
+
+  it.effect.each([
+    { mode: "web" as const, desktopAppUpdate: true },
+    { mode: "desktop" as const, desktopAppUpdate: false },
+  ])("is unavailable unless the desktop app can install updates (%o)", (options) =>
+    Effect.gen(function* () {
+      const { service } = yield* makeHarness(options);
+      expect(service.available).toBe(false);
+      expect((yield* service.run(() => Effect.void).pipe(Effect.flip)).reason).toContain(
+        "cannot drive a desktop update",
+      );
+    }),
+  );
+
+  it.effect.each([
+    { mode: "web" as const, desktopAppUpdate: true },
+    { mode: "desktop" as const, desktopAppUpdate: false },
+  ])("is unavailable unless the desktop app can install updates (%o)", (options) =>
+    Effect.gen(function* () {
+      const { service } = yield* makeHarness(options);
+      expect(service.available).toBe(false);
+      expect((yield* service.run(() => Effect.void).pipe(Effect.flip)).reason).toContain(
+        "cannot drive a desktop update",
+      );
     }),
   );
 
