@@ -173,6 +173,94 @@ describe("exclusions", () => {
   });
 });
 
+describe("fixture repo paths", () => {
+  const fixture = "packages/client-runtime/src/changeRequestLinks.test.ts";
+  const text = [
+    'owner: "pingdotgg", name: "l3code"',
+    'url: "https://github.com/pingdotgg/t3code/pull/7", ref: "pingdotgg/t3code#7"',
+    'other: "pingdotgg/api#7"',
+  ].join("\n");
+
+  it("renames upstream links, refs and a quoted owner in fixture files", () => {
+    expect(rewrite(text, fixture)).toBe(
+      [
+        'owner: "luinbytes", name: "l3code"',
+        'url: "https://github.com/luinbytes/l3code/pull/7", ref: "luinbytes/l3code#7"',
+        'other: "pingdotgg/api#7"',
+      ].join("\n"),
+    );
+  });
+
+  it("keeps upstream links, refs and owners everywhere else", () => {
+    expect(rewrite(text, "packages/client-runtime/src/other.test.ts")).toBe(text);
+  });
+});
+
+describe("deletePaths", () => {
+  it.each([
+    ["infra/relay/src/worker.ts", true],
+    ["apps/web/src/cloud/new-upstream-file.ts", true],
+    [".coderabbit.config.ts", true],
+    ["apps/web/src/cloudy.ts", false],
+    ["apps/server/src/cloud/bootService.ts", false],
+    ["infra", false],
+  ])("%s -> %s", (path, deleted) => {
+    expect(codemod.deletesPath(path)).toBe(deleted);
+  });
+
+  it("only lists paths the rename rules leave unchanged", () => {
+    for (const entry of rules.deletePaths) expect(codemod.rewritePath(entry)).toBe(entry);
+  });
+});
+
+describe("deleteLines", () => {
+  it("drops whole lines naming removed T3 service fields, after the rename", () => {
+    expect(
+      rewrite("a,\n    relayManaged: false,\n  readonly relayManaged: boolean;\nb", "apps/x.ts"),
+    ).toBe("a,\nb");
+    expect(rewrite('{\n  T3CODE_TELEMETRY_ENABLED: "false",\n}', "apps/desktop/x.ts")).toBe("{\n}");
+  });
+
+  it("keeps lines outside a rule's paths and multi-line starts", () => {
+    const legacy = "  relayManaged: Schema.optionalKey(Schema.Literal(true)),";
+    expect(rewrite(legacy, "apps/mobile/src/connection/migration.ts")).toBe(legacy);
+    const script = 'output.L3CODE_TELEMETRY_ENABLED = "false";';
+    expect(rewrite(script, "scripts/dev-runner.ts")).toBe(script);
+    expect(rewrite("relayManaged: compute(", "apps/x.ts")).toBe("relayManaged: compute(");
+  });
+});
+
+describe("imports of deleted paths", () => {
+  it("drops import and export statements whose module is deleted", () => {
+    const source = [
+      'import { a } from "~/cloud/publicConfig";',
+      "import {",
+      "  b,",
+      "  type C,",
+      '} from "../cloud/linkEnvironment.ts";',
+      'import "./mcp/mcpGate";',
+      'export * from "@l3tools/contracts/relay";',
+      'import { d } from "~/state/server";',
+      'import { e } from "@l3tools/contracts";',
+      'import { f } from "./kept.ts";',
+      "",
+    ].join("\n");
+    expect(rewrite(source, "apps/web/src/components/Example.tsx")).toBe(
+      [
+        'import { d } from "~/state/server";',
+        'import { e } from "@l3tools/contracts";',
+        'import { f } from "./kept.ts";',
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("applies the web alias only inside apps/web", () => {
+    const source = 'import { a } from "~/cloud/publicConfig";\n';
+    expect(rewrite(source, "apps/mobile/src/x.ts")).toBe(source);
+  });
+});
+
 describe("domain check", () => {
   it("reports T3 domains outside the allowlist and leaves them unchanged", () => {
     const result = codemod.rewriteContent(
@@ -210,10 +298,16 @@ describe("cli", () => {
     }
     write("modules/t3-terminal/T3Terminal.ts", "export const T3_NAME = 'T3 Code';\n");
     write("image.bin", "t3\0code");
+    write(
+      "apps/web/src/components/clerk/T3ConnectUserProfilePage.tsx",
+      "fetch('https://t3.codes')\n",
+    );
+    write("infra/relay/src/worker.ts", "export {};\n");
     const git = (...args: Array<string>) =>
       NodeChildProcess.execFileSync("git", args, { cwd: root, encoding: "utf8" });
     git("init", "-q");
     git("add", "-A");
+    git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-qm", "upstream");
     const script = NodePath.join(import.meta.dirname, "l3-codemod.ts");
     const run = (...args: Array<string>) =>
       NodeChildProcess.spawnSync(process.execPath, [script, ...args], {
@@ -227,6 +321,10 @@ describe("cli", () => {
     ).toBe("export const L3_NAME = 'L3 Code';\n");
     expect(NodeFS.existsSync(NodePath.join(root, "modules/t3-terminal"))).toBe(false);
     expect(NodeFS.readFileSync(NodePath.join(root, "image.bin"), "utf8")).toBe("t3\0code");
+    // Deleted after the rename to their L3 path, and their T3 domains are not reported.
+    expect(NodeFS.existsSync(NodePath.join(root, "apps"))).toBe(false);
+    expect(NodeFS.existsSync(NodePath.join(root, "infra"))).toBe(false);
+    expect(git("ls-files", "apps", "infra")).toBe("");
     expect(run("--check").status).toBe(0);
 
     write("leak.ts", "fetch('https://relay.t3.codes')\n");

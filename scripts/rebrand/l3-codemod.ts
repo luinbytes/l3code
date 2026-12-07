@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // @effect-diagnostics nodeBuiltinImport:off globalConsole:off - a one-shot repo codemod; synchronous Node APIs keep it small.
-// Renames T3 Code to L3 Code across tracked files: contents first, then paths with `git mv`.
+// Renames T3 Code to L3 Code across tracked files: contents first, then paths with `git mv`,
+// then deletes the L3 paths rules.json lists under deletePaths with `git rm`.
 // Usage: node scripts/rebrand/l3-codemod.ts [--check | --rekey-i18n [--base <rev>]] [--allow-domains] [--root <dir>]
 //   --check       change nothing; exit 1 if a run would change anything.
 //   --allow-domains  still leave T3 domains unchanged, but list them as warnings instead of
@@ -17,12 +18,18 @@ interface Rule {
   readonly pattern: string;
   readonly replacement: string;
   readonly flags?: string;
+  readonly fixtureOnly?: boolean;
 }
 
 export interface RulesFile {
   readonly boundary: string;
   readonly rules: ReadonlyArray<Rule>;
-  readonly protect: ReadonlyArray<{ readonly name: string; readonly pattern: string }>;
+  readonly protect: ReadonlyArray<{
+    readonly name: string;
+    readonly pattern: string;
+    readonly exceptFixtures?: boolean;
+  }>;
+  readonly fixtureRepoPaths: { readonly paths: ReadonlyArray<string> };
   readonly upstreamLinkLine: string;
   readonly upstreamRepo: string;
   readonly hashRun: {
@@ -37,6 +44,17 @@ export interface RulesFile {
   readonly skipContents: ReadonlyArray<string>;
   readonly importPathsOnly: ReadonlyArray<string>;
   readonly addedLinesOnly: ReadonlyArray<string>;
+  readonly deletePaths: ReadonlyArray<string>;
+  readonly dropImportsOfDeletedPaths: {
+    readonly aliases: ReadonlyArray<{
+      readonly prefix: string;
+      readonly to: string;
+      readonly paths?: string;
+    }>;
+  };
+  readonly deleteLines: {
+    readonly rules: ReadonlyArray<{ readonly pattern: string; readonly paths?: string }>;
+  };
 }
 
 export interface Codemod {
@@ -47,6 +65,7 @@ export interface Codemod {
   readonly rewritePath: (path: string) => string;
   readonly skipsPath: (path: string) => boolean;
   readonly skipsContent: (path: string) => boolean;
+  readonly deletesPath: (renamedPath: string) => boolean;
 }
 
 type Range = readonly [start: number, end: number];
@@ -68,7 +87,11 @@ export const createCodemod = (config: RulesFile, allowlist: ReadonlyArray<RegExp
     regex: new RegExp(rule.pattern.replaceAll("{B}", config.boundary), `g${rule.flags ?? ""}`),
     casePreserving: rule.flags?.includes("i") === true,
   }));
-  const protect = config.protect.map((entry) => new RegExp(entry.pattern, "g"));
+  const protect = config.protect.map((entry) => ({
+    regex: new RegExp(entry.pattern, "g"),
+    exceptFixtures: entry.exceptFixtures === true,
+  }));
+  const fixtureRepoPaths = anyOf(config.fixtureRepoPaths.paths);
   const domains = config.domains.map((source) => new RegExp(source, "g"));
   const upstreamLinkLine = new RegExp(config.upstreamLinkLine);
   const upstreamRepo = new RegExp(config.upstreamRepo.replaceAll("/", "\\/"), "gi");
@@ -77,6 +100,22 @@ export const createCodemod = (config: RulesFile, allowlist: ReadonlyArray<RegExp
   const skipContents = anyOf(config.skipContents);
   const importPathsOnly = anyOf(config.importPathsOnly);
   const addedLinesOnly = anyOf(config.addedLinesOnly);
+  // An entry ending in "/" deletes everything under that directory, including files upstream adds later.
+  const deleteDirectories = config.deletePaths.filter((entry) => entry.endsWith("/"));
+  const deleteFiles = new Set(config.deletePaths.filter((entry) => !entry.endsWith("/")));
+  const deleteLineRules = config.deleteLines.rules.map((rule) => ({
+    line: new RegExp(rule.pattern),
+    paths: new RegExp(rule.paths ?? ""),
+  }));
+  // Runs on the renamed text, so patterns use L3 spellings. Not length-preserving, so it runs last.
+  const deleteLines = (path: string, text: string) => {
+    const active = deleteLineRules.filter((rule) => rule.paths.test(path));
+    if (active.length === 0) return text;
+    return text
+      .split("\n")
+      .filter((line) => !active.some((rule) => rule.line.test(line)))
+      .join("\n");
+  };
 
   const count = (value: string, pattern: RegExp) => value.match(pattern)?.length ?? 0;
   const isHashLike = (run: string) =>
@@ -128,8 +167,12 @@ export const createCodemod = (config: RulesFile, allowlist: ReadonlyArray<RegExp
   };
 
   const protectedRanges = (path: string, text: string, domainErrors: Array<string>) => {
+    // In fixture files the upstream repo stands for the fork's own repo, so its links and refs are renamed.
+    const fixture = matchesAny(fixtureRepoPaths, path);
     const ranges: Array<Range> = [];
-    for (const pattern of protect) ranges.push(...rangesOf(text, pattern));
+    for (const entry of protect) {
+      if (!(fixture && entry.exceptFixtures)) ranges.push(...rangesOf(text, entry.regex));
+    }
     for (const match of text.matchAll(hashRun)) {
       if (isHashLike(match[0])) ranges.push([match.index, match.index + match[0].length]);
     }
@@ -138,7 +181,9 @@ export const createCodemod = (config: RulesFile, allowlist: ReadonlyArray<RegExp
       const end = index + 1 < starts.length ? starts[index + 1]! - 1 : text.length;
       const line = text.slice(start, end);
       // Upstream PR, issue and commit links keep pointing at the upstream repo.
-      if (upstreamLinkLine.test(line)) ranges.push(...rangesOf(line, upstreamRepo, start));
+      if (!fixture && upstreamLinkLine.test(line)) {
+        ranges.push(...rangesOf(line, upstreamRepo, start));
+      }
       for (const pattern of domains) {
         const hits = rangesOf(line, pattern, start);
         if (hits.length === 0) continue;
@@ -159,9 +204,11 @@ export const createCodemod = (config: RulesFile, allowlist: ReadonlyArray<RegExp
     text: string,
     editable: ReadonlyArray<Range>,
     blocked: ReadonlyArray<Range>,
+    fixture: boolean,
   ) => {
     let result = text;
     for (const rule of rules) {
+      if (rule.fixtureOnly === true && !fixture) continue;
       result = result.replace(rule.regex, (match: string, ...rest: Array<unknown>) => {
         const offset = rest.find((value) => typeof value === "number") as number;
         const end = offset + match.length;
@@ -180,25 +227,72 @@ export const createCodemod = (config: RulesFile, allowlist: ReadonlyArray<RegExp
     return result;
   };
 
+  const deletesPath = (renamedPath: string) =>
+    deleteFiles.has(renamedPath) ||
+    deleteDirectories.some((directory) => renamedPath.startsWith(directory));
+  const MODULE_SUFFIXES = ["", ".ts", ".tsx", ".mts", ".js", ".mjs", "/index.ts", "/index.tsx"];
+  const importAliases = config.dropImportsOfDeletedPaths.aliases.map((alias) => ({
+    ...alias,
+    paths: new RegExp(alias.paths ?? ""),
+  }));
+  // Whole import/export-from statements, single or multi-line, whose target the deletion pass removes.
+  // Specifiers that are neither relative nor a listed alias are kept.
+  const dropDeletedImports = (renamedPath: string, text: string) => {
+    if (!/\.[cm]?[jt]sx?$/.test(renamedPath)) return text;
+    const directory = NodePath.posix.dirname(renamedPath);
+    const resolve = (specifier: string) => {
+      if (specifier.startsWith("./") || specifier.startsWith("../")) {
+        return NodePath.posix.join(directory, specifier);
+      }
+      const alias = importAliases.find(
+        (entry) => specifier.startsWith(entry.prefix) && entry.paths.test(renamedPath),
+      );
+      return alias && alias.to + specifier.slice(alias.prefix.length);
+    };
+    return text.replace(
+      /^(?:import|export)\b\s*(?:[^;"'`]*?\bfrom\s*)?(["'])([^"'\n]+)\1;?[ \t]*\n/gm,
+      (statement, _quote: string, specifier: string) => {
+        const target = resolve(specifier);
+        if (target === undefined) return statement;
+        return MODULE_SUFFIXES.some((suffix) => deletesPath(target + suffix)) ? "" : statement;
+      },
+    );
+  };
+
+  const rewritePath = (path: string) =>
+    matchesAny(skipPaths, path)
+      ? path
+      : applyRules(path, [[0, path.length]], protectedRanges(path, path, []), false);
+
   return {
     skipsPath: (path) => matchesAny(skipPaths, path),
     skipsContent: (path) => matchesAny(skipPaths, path) || matchesAny(skipContents, path),
+    deletesPath,
     rewriteContent: (path, text) => {
       const domainErrors: Array<string> = [];
       const blocked = protectedRanges(path, text, domainErrors);
-      return { text: applyRules(text, editableRanges(path, text), blocked), domainErrors };
+      const fixture = matchesAny(fixtureRepoPaths, path);
+      const renamed = applyRules(text, editableRanges(path, text), blocked, fixture);
+      if (matchesAny(importPathsOnly, path)) return { text: renamed, domainErrors };
+      const renamedPath = rewritePath(path);
+      return {
+        text: dropDeletedImports(renamedPath, deleteLines(renamedPath, renamed)),
+        domainErrors,
+      };
     },
-    rewritePath: (path) => {
-      if (matchesAny(skipPaths, path)) return path;
-      return applyRules(path, [[0, path.length]], protectedRanges(path, path, []));
-    },
+    rewritePath,
   };
 };
 
+// Lines of before that after no longer has; positional comparison would overcount once lines are deleted.
 const changedLineCount = (before: string, after: string) => {
-  const left = before.split("\n");
-  const right = after.split("\n");
-  return left.filter((line, index) => line !== right[index]).length;
+  const remaining = new Map<string, number>();
+  for (const line of after.split("\n")) remaining.set(line, (remaining.get(line) ?? 0) + 1);
+  return before.split("\n").filter((line) => {
+    const left = remaining.get(line) ?? 0;
+    remaining.set(line, left - 1);
+    return left <= 0;
+  }).length;
 };
 
 export const loadCodemod = (root: string) => {
@@ -311,7 +405,11 @@ const main = () => {
       maxBuffer: 256 * 1024 * 1024,
     });
 
-  const files = git("ls-files", "-z").split("\0").filter(Boolean);
+  const tracked = git("ls-files", "-z").split("\0").filter(Boolean);
+  // Deleted files get no content rewrite, move or domain check.
+  const deletes = tracked.filter((path) => codemod.deletesPath(codemod.rewritePath(path)));
+  const deleted = new Set(deletes);
+  const files = tracked.filter((path) => !deleted.has(path));
   const writes: Array<{ path: string; text: string }> = [];
   const domainErrors: Array<string> = [];
   let changedLines = 0;
@@ -341,12 +439,13 @@ const main = () => {
     if (!allowDomains) process.exit(1);
   }
   console.log(
-    `${writes.length} files, ${changedLines} lines rewritten; ${moves.length} paths moved.`,
+    `${writes.length} files, ${changedLines} lines rewritten; ${moves.length} paths moved; ${deletes.length} paths deleted.`,
   );
   if (check) {
-    if (writes.length > 0 || moves.length > 0) {
+    if (writes.length > 0 || moves.length > 0 || deletes.length > 0) {
       for (const write of writes.slice(0, 50)) console.log(`  content: ${write.path}`);
       for (const move of moves.slice(0, 50)) console.log(`  path: ${move.from} -> ${move.to}`);
+      for (const path of deletes.slice(0, 50)) console.log(`  delete: ${path}`);
       process.exit(1);
     }
     return;
@@ -366,6 +465,13 @@ const main = () => {
       if (!NodeFS.existsSync(absolute) || NodeFS.readdirSync(absolute).length > 0) break;
       NodeFS.rmdirSync(absolute);
     }
+  }
+  if (deletes.length > 0) {
+    NodeChildProcess.execFileSync(
+      "git",
+      ["--literal-pathspecs", "rm", "-q", "--pathspec-from-file=-", "--pathspec-file-nul"],
+      { cwd: root, input: `${deletes.join("\0")}\0` },
+    );
   }
 };
 
