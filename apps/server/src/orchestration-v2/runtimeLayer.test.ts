@@ -4328,7 +4328,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         worktreePath: null,
       });
       const key = { host: "github.com", repository: "luinbytes/l3code", number: 7 };
-      const url = "https://github.com/pingdotgg/t3code/pull/7";
+      const url = "https://github.com/luinbytes/l3code/pull/7";
       const watchOf = Effect.map(
         orchestrator.getThreadShell(threadId),
         (thread) => thread?.pullRequests?.[0]?.watch,
@@ -6404,7 +6404,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         worktreePath: null,
       });
       const key = { host: "github.com", repository: "luinbytes/l3code", number: 7 };
-      const url = "https://github.com/pingdotgg/t3code/pull/7";
+      const url = "https://github.com/luinbytes/l3code/pull/7";
       yield* orchestrator.dispatch({
         type: "thread.pull-request.link",
         commandId: CommandId.make(`pr-watch-wake-link-${mode}`),

@@ -1,3 +1,5 @@
+import { fromLegacyToolName } from "./legacyT3.ts";
+
 export type L3McpToolLogo = "l3-code";
 
 export interface L3McpToolPresentation {
@@ -496,7 +498,8 @@ function resolveL3McpToolName(value: string): string | null {
 
 // ACP tool prefixes vary; match loosely but require a known display-name entry.
 function parseL3McpToolName(value: string): string | null {
-  const label = normalizeL3McpToolLabel(value);
+  // Stored tool calls keep the server and tool names they had before the rename.
+  const label = normalizeL3McpToolLabel(fromLegacyToolName(value));
   const mcpMatch = /^mcp__(?<server>.+?)__(?<tool>.+)$/i.exec(label);
   if (mcpMatch?.groups) {
     const { server, tool } = mcpMatch.groups;

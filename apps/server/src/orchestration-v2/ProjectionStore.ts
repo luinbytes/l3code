@@ -111,6 +111,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 
+import { LEGACY_MCP_APP_OUTPUT_KEY } from "@l3tools/shared/legacyT3";
 import { MCP_APP_OUTPUT_KEY } from "@l3tools/shared/mcpApp";
 import { normalizeProjectPathForComparison } from "@l3tools/shared/path";
 import { TURN_FOLD_CLASSIFICATION_TEXT_MAX_CHARS } from "@l3tools/shared/turnFoldReplies";
@@ -2587,7 +2588,7 @@ function shellFromState(input: {
 // in migration 095, where a tool name counts anywhere after the first toolName. Searching from
 // that first one once avoids rescanning the payload for every nested toolName.
 const INLINE_WORK_OUTPUT = new RegExp(
-  `htmlRender|${MCP_APP_OUTPUT_KEY}|"viewedImagePath"|sentMessage`,
+  `htmlRender|${MCP_APP_OUTPUT_KEY}|${LEGACY_MCP_APP_OUTPUT_KEY}|"viewedImagePath"|sentMessage`,
   "i",
 );
 const TOOL_NAME_PREFIX = /"toolName":"/i;
@@ -8248,6 +8249,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         AND item.type = 'dynamic_tool'
         AND (item.payload_json LIKE '%htmlRender%'
           OR item.payload_json LIKE ${`%${MCP_APP_OUTPUT_KEY}%`}
+          OR item.payload_json LIKE ${`%${LEGACY_MCP_APP_OUTPUT_KEY}%`}
           OR item.payload_json LIKE '%preview_recording_stop%')
         AND ${runOrdinalBetween("item.run_id", from, through)}
     `,

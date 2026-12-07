@@ -16,6 +16,7 @@ import {
   type McpAppReference,
 } from "./mcpApp.ts";
 import { resolveL3McpToolId } from "./l3McpToolPresentation.ts";
+import { LEGACY_MCP_APP_OUTPUT_KEY } from "./legacyT3.ts";
 
 export const SEND_TO_USER_TOOL_NAME = "send_to_user";
 // 4,000 UTF-16 units stay inside MAX_PARSED_BYTES even as 3-byte characters.
@@ -194,7 +195,8 @@ export function compactDynamicToolOutput(
     }
     const htmlRender = readHtmlRenderReference(data.htmlRender);
     if (htmlRender !== undefined) output.htmlRender = htmlRender;
-    const mcpApp = readMcpAppReference(data[MCP_APP_OUTPUT_KEY]);
+    // Stored outputs keep the key they had before the rename.
+    const mcpApp = readMcpAppReference(data[MCP_APP_OUTPUT_KEY] ?? data[LEGACY_MCP_APP_OUTPUT_KEY]);
     if (mcpApp !== undefined) output[MCP_APP_OUTPUT_KEY] = mcpApp;
     const thread = Predicate.isObject(data.thread) ? data.thread : undefined;
     const nestedThreadId = boundedId(thread?.threadId);

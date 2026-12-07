@@ -29,10 +29,10 @@
     "test": "vp test run --config ../../vite.config.ts --dir ."
   },
   "dependencies": {
-    "@muse-code/sdk": "1.4.6",
     "@l3tools/contracts": "workspace:*",
     "@l3tools/provider-core": "workspace:*",
     "@l3tools/shared": "workspace:*",
+    "@muse-code/sdk": "1.4.6",
     "effect": "catalog:"
   },
   "devDependencies": {

@@ -25,6 +25,7 @@ import {
   type ThemeSyntax,
   type ThemeVariants,
 } from "@l3tools/shared/themePalettes";
+import { LEGACY_THEME_ALIASES } from "@l3tools/shared/legacyT3";
 import {
   CONTEXT_CHIP_ACCENTS,
   contextChipColorVariable,
@@ -50,7 +51,7 @@ export const CUSTOM_THEMES_STORAGE_KEY = "l3code:themes:v1";
 export const THEME_FOLLOW_SYSTEM_STORAGE_KEY = "l3code:theme-follow-system";
 export const THEME_APPEARANCE_MODE_STORAGE_KEY = "l3code:theme-appearance-mode";
 export const THEME_HALVES_STORAGE_KEY = "l3code:theme-halves:v1";
-const ENVIRONMENT_THEMES_STORAGE_KEY = "l3code:environment-themes:v1";
+export const ENVIRONMENT_THEMES_STORAGE_KEY = "l3code:environment-themes:v1";
 
 const LEGACY_T3_CHAT_DARK_THEME_ID = "t3-chat-dark";
 
@@ -462,6 +463,7 @@ const LEGACY_THEME_ID_ALIASES: Readonly<Record<string, string>> = {
   "l3-ocean": OCEAN_THEME_ID,
   "l3-ember": EMBER_THEME_ID,
   "l3-iris": IRIS_THEME_ID,
+  ...LEGACY_THEME_ALIASES,
 };
 
 function normalizeThemeId(themeId: string): string {

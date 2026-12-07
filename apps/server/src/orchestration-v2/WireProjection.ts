@@ -19,6 +19,7 @@ import {
   dedupeSubagentBodies,
   dedupeTurnItemBodies,
 } from "@l3tools/shared/orchestrationV2DedupedBodies";
+import { LEGACY_MCP_APP_OUTPUT_KEY } from "@l3tools/shared/legacyT3";
 import { MCP_APP_OUTPUT_KEY, readMcpAppReference } from "@l3tools/shared/mcpApp";
 import {
   commandIndicatesFailure,
@@ -572,8 +573,13 @@ function boundToolOutput(output: unknown): unknown {
   if (typeof output !== "object" || output === null || !("result" in output)) {
     return boundToolResult(output);
   }
+  // Stored outputs keep the key they had before the rename.
   const app =
-    MCP_APP_OUTPUT_KEY in output ? readMcpAppReference(output[MCP_APP_OUTPUT_KEY]) : undefined;
+    MCP_APP_OUTPUT_KEY in output
+      ? readMcpAppReference(output[MCP_APP_OUTPUT_KEY])
+      : LEGACY_MCP_APP_OUTPUT_KEY in output
+        ? readMcpAppReference(output[LEGACY_MCP_APP_OUTPUT_KEY])
+        : undefined;
   if (app === undefined) return boundToolResult(output);
   // The app receives this result, so its image data stays unless it is too large to send.
   const fits = boundDynamicValue(output.result) === output.result;
