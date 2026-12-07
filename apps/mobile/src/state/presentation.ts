@@ -23,6 +23,12 @@ export const { connectedEnvironmentIdsAtom, identitiesAtom: environmentIdentitie
     presentationAtom: environmentPresentations.presentationAtom,
   });
 
+export const connectedServerUpdateChecksAtom = Atom.make((get) => {
+  for (const environmentId of get(connectedEnvironmentIdsAtom)) {
+    get(serverEnvironment.updateStatusAtom(environmentId));
+  }
+}).pipe(Atom.withLabel("mobile:connected-server-update-checks"));
+
 export const threadListEnvironmentsAtom = createThreadListEnvironmentsAtom(
   environmentServerConfigsAtom,
   connectedEnvironmentIdsAtom,

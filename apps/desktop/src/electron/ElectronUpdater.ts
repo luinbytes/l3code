@@ -183,7 +183,10 @@ export type ElectronUpdaterError = typeof ElectronUpdaterError.Type;
 export class ElectronUpdater extends Context.Service<
   ElectronUpdater,
   {
-    readonly setFeedURL: (options: ElectronUpdaterFeedUrl) => Effect.Effect<void>;
+    readonly setFeedURL: (
+      options: ElectronUpdaterFeedUrl,
+      mockConfigPath?: string,
+    ) => Effect.Effect<void>;
     readonly setAutoDownload: (value: boolean) => Effect.Effect<void>;
     readonly setAutoInstallOnAppQuit: (value: boolean) => Effect.Effect<void>;
     readonly setChannel: (channel: string) => Effect.Effect<void>;
@@ -192,9 +195,7 @@ export class ElectronUpdater extends Context.Service<
     readonly setAllowDowngrade: (value: boolean) => Effect.Effect<void>;
     readonly setFullChangelog: (value: boolean) => Effect.Effect<void>;
     readonly setDisableDifferentialDownload: (value: boolean) => Effect.Effect<void>;
-    readonly checkForUpdates: (
-      manualInstall: boolean,
-    ) => Effect.Effect<void, ElectronUpdaterCheckForUpdatesError>;
+    readonly checkForUpdates: Effect.Effect<void, ElectronUpdaterCheckForUpdatesError>;
     readonly downloadUpdate: Effect.Effect<void, ElectronUpdaterDownloadUpdateError>;
     readonly quitAndInstall: (options: {
       readonly isSilent: boolean;
@@ -209,8 +210,10 @@ export class ElectronUpdater extends Context.Service<
 
 /** @public */
 export const make = ElectronUpdater.of({
-  setFeedURL: Effect.fn("ElectronUpdater.setFeedURL")(function (options) {
+  setFeedURL: Effect.fn("ElectronUpdater.setFeedURL")(function (options, mockConfigPath) {
     return Effect.suspend(() => {
+      autoUpdater.forceDevUpdateConfig = mockConfigPath !== undefined;
+      if (mockConfigPath !== undefined) autoUpdater.updateConfigPath = mockConfigPath;
       autoUpdater.setFeedURL(options);
       return Effect.void;
     });
@@ -260,22 +263,10 @@ export const make = ElectronUpdater.of({
       });
     },
   ),
-  checkForUpdates: Effect.fn("ElectronUpdater.checkForUpdates")(function (manualInstall) {
+  checkForUpdates: Effect.suspend(() => {
     const channel = autoUpdater.channel;
     return Effect.tryPromise({
-      try: () => {
-        if (!manualInstall || !(autoUpdater instanceof AppImageUpdater))
-          return autoUpdater.checkForUpdates();
-        // AppImageUpdater skips even metadata without APPIMAGE. The activation check is
-        // synchronous. Packaged apps still read resources/app-update.yml.
-        const previous = autoUpdater.forceDevUpdateConfig;
-        try {
-          autoUpdater.forceDevUpdateConfig = true;
-          return autoUpdater.checkForUpdates();
-        } finally {
-          autoUpdater.forceDevUpdateConfig = previous;
-        }
-      },
+      try: () => autoUpdater.checkForUpdates(),
       catch: (cause) => new ElectronUpdaterCheckForUpdatesError({ channel, cause }),
     }).pipe(Effect.asVoid);
   }),

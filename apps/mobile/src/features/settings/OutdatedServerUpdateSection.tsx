@@ -1,69 +1,97 @@
+import { useAtomValue } from "@effect/atom-react";
+import { managedUpdatesDenial } from "@l3tools/client-runtime/contract-labels";
+import { errorDisplayMessage } from "@l3tools/client-runtime/errors";
+import {
+  isAtomCommandInterrupted,
+  squashAtomCommandFailure,
+} from "@l3tools/client-runtime/state/runtime";
+import {
+  resolveServerUpdateOffer,
+  serverUpdateFailureText,
+} from "@l3tools/client-runtime/state/server";
+import {
+  AuthOrchestrationReadScope,
+  type EnvironmentId,
+  type ServerConfig,
+} from "@l3tools/contracts";
 import { useGT, useMessages } from "gt-react-native";
-import { useAtom, useAtomValue } from "@effect/atom-react";
-import { serverUpdateFailureText } from "@l3tools/client-runtime/state/server";
-import { squashAtomCommandFailure } from "@l3tools/client-runtime/state/runtime";
-import type { EnvironmentId } from "@l3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { View } from "react-native";
-
 import { AppText as Text } from "../../components/ui/AppText";
 import * as Dialog from "../../components/ui/Dialog";
-import {
-  describeOutdatedServer,
-  serverEnvironment,
-  updateOutdatedServer,
-} from "../../state/server";
-import { useAtomCommand } from "../../state/use-atom-command";
 import { ListActionRow as SettingsActionRow } from "../../components/ui/ListActionRow";
+import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
+import { appAtomRegistry } from "../../state/atom-registry";
+import { serverEnvironment } from "../../state/server";
+import { useEnvironmentScope } from "../../state/session";
+import { useAtomCommand } from "../../state/use-atom-command";
 import { SettingsSection } from "./components/SettingsSection";
+import { mobileServerUpdateActions } from "./serverUpdate.logic";
 
 export function OutdatedServerUpdateSection({
   environmentId,
   label,
+  config,
+  connected,
+  outdated,
+  busy,
 }: {
   readonly environmentId: EnvironmentId;
   readonly label: string;
+  readonly config: ServerConfig | null;
+  readonly connected: boolean;
+  readonly outdated: boolean;
+  readonly busy: boolean;
 }) {
   const gt = useGT();
   const messages = useMessages();
-  const describe = useAtomCommand(describeOutdatedServer, { reportFailure: false });
-  const update = useAtomCommand(updateOutdatedServer, { reportFailure: false });
   const state = useAtomValue(serverEnvironment.updateStateAtom(environmentId));
-  const [checkResult, startCheck] = useAtom(environmentReleaseCheckAtom(environmentId));
-  const release = releaseCheckValue(checkResult);
-  const checking = checkResult.waiting;
-  // Starting an update replaces a failed check's message with the update's own state.
-  const [checkErrorDismissed, setCheckErrorDismissed] = useState(false);
-  const error = checkErrorDismissed ? null : releaseCheckError(checkResult);
-  const busy = checking || state.status === "running";
+  const canMaintain = useAtomValue(serverEnvironment.updateServer.permissionAtom(environmentId));
+  const canRead = useEnvironmentScope(environmentId, AuthOrchestrationReadScope);
+  const update = useAtomCommand(serverEnvironment.updateServer, { reportFailure: false });
+  const pending = useRef(false);
+  const [notice, setNotice] = useState<
+    { kind: "updated"; version: string } | { kind: "error"; message: string } | null
+  >(null);
 
-  function check() {
-    if (busy) return;
-    setCheckErrorDismissed(false);
-    startCheck(async () => {
-      const description = await describe(environmentId);
-      if (AsyncResult.isFailure(description)) throw squashAtomCommandFailure(description);
-      return description.value.serverVersion;
-    });
-  }
+  const version = config?.environment.serverVersion;
+  const supported = config?.environment.capabilities.serverUpdateStatus === true;
+  const policy = config?.managedPolicy;
+  const supportUrl = policy?.supportUrl;
+  const denial = managedUpdatesDenial(policy, messages);
+  const canCheck = connected && canRead && supported && denial === undefined;
+  const status = useAtomValue(serverEnvironment.updateStatusAtom(canCheck ? environmentId : null));
+  const offer = resolveServerUpdateOffer(status, version, canMaintain);
+  const actions = mobileServerUpdateActions(offer, state, canCheck, busy || status.waiting);
 
-  function requestUpdate() {
-    const targetVersion = release?.targetVersion;
-    if (busy || !release || !targetVersion) return;
+  function requestUpdate(targetVersion: string) {
     Dialog.alert(
       gt`Update ${{ environment: label }}?`,
-      gt`Install ${{ product: "L3 Code" }} ${{ version: targetVersion }}. ${{ product: "L3 Code" }} restarts on that machine and reconnects. Running threads may be interrupted.`,
+      gt`Install ${{ product: "L3 Code" }} ${{ version: targetVersion }}. The server will restart and reconnect. Running threads may be interrupted.`,
       [
         { text: gt`Cancel`, style: "cancel" },
         {
           text: gt({ context: "verb, install an update" })`Update`,
           onPress: () => {
-            setCheckErrorDismissed(true);
-            void update({
-              environmentId,
-              input: { targetVersion },
-              fromVersion: release.fromVersion,
+            if (
+              pending.current ||
+              !appAtomRegistry.get(serverEnvironment.updateServer.permissionAtom(environmentId))
+            )
+              return;
+            pending.current = true;
+            setNotice(null);
+            void update({ environmentId, input: { targetVersion } }).then((result) => {
+              pending.current = false;
+              if (result._tag === "Success") {
+                setNotice({ kind: "updated", version: result.value.targetVersion });
+              } else if (!isAtomCommandInterrupted(result)) {
+                setNotice({
+                  kind: "error",
+                  message:
+                    errorDisplayMessage(squashAtomCommandFailure(result), messages) ??
+                    gt`Could not update server`,
+                });
+              }
             });
           },
         },
@@ -71,49 +99,91 @@ export function OutdatedServerUpdateSection({
     );
   }
 
+  const description =
+    denial ??
+    (state.status === "running"
+      ? state.stage === "resuming"
+        ? gt`Restarting and reconnecting…`
+        : state.stage === "installing"
+          ? gt`Installing update…`
+          : gt`Downloading update…`
+      : outdated || (connected && !supported)
+        ? gt`Update manually`
+        : !connected || !canRead
+          ? null
+          : offer.kind === "check-error"
+            ? (offer.reason ?? gt`Could not check for updates.`)
+            : offer.kind === "checking"
+              ? gt`Checking for updates…`
+              : offer.kind === "up-to-date"
+                ? gt`You are up to date.`
+                : offer.kind === "no-release"
+                  ? gt`No newer version is available yet.`
+                  : gt`Version ${{ version: offer.version }} is available.`);
+
+  const error =
+    state.status === "failed"
+      ? serverUpdateFailureText(state, messages)
+      : notice?.kind === "error"
+        ? notice.message
+        : null;
   return (
     <SettingsSection title="L3 Code">
       <View className="gap-1 p-4">
         <Text className="text-base text-foreground">
-          {release ? gt`Version ${{ version: release.fromVersion }}` : gt`Update required`}
+          {version ? gt`Version ${{ version }}` : gt`Update required`}
         </Text>
-        <Text className="text-sm text-foreground-muted">
-          {state.status === "running"
-            ? state.stage === "resuming"
-              ? gt`Restarting and reconnecting…`
-              : state.stage === "installing"
-                ? gt`Installing update…`
-                : gt`Downloading update…`
-            : release
-              ? release.targetVersion
-                ? gt`Version ${{ version: release.targetVersion }} is available.`
-                : gt`No newer version is available yet.`
-              : gt`This app needs a newer version of ${{ product: "L3 Code" }} on this machine.`}
-        </Text>
-        {error || state.status === "failed" ? (
+        {policy ? (
+          <Text className="text-sm text-foreground-muted">
+            {gt`Managed by ${{ organization: policy.organization }}`}
+          </Text>
+        ) : null}
+        {description ? <Text className="text-sm text-foreground-muted">{description}</Text> : null}
+        {description && !denial && connected && offer.kind === "manual" ? (
+          <Text selectable className="text-sm text-foreground-muted">
+            {offer.reason ?? gt`Update manually`}
+          </Text>
+        ) : null}
+        {error ? (
           <Text selectable accessibilityRole="alert" className="text-sm text-danger-foreground">
-            {error ?? (state.status === "failed" ? serverUpdateFailureText(state, messages) : null)}
+            {error}
+          </Text>
+        ) : notice?.kind === "updated" ? (
+          <Text className="text-sm text-foreground-muted">
+            {gt`Updated to ${{ version: notice.version }}.`}
           </Text>
         ) : null}
       </View>
-      <SettingsActionRow
-        icon="arrow.clockwise"
-        label={gt`Check for updates`}
-        disabled={busy}
-        loading={checking}
-        onPress={check}
-      />
-      {release?.targetVersion ? (
+      {policy && supportUrl ? (
+        <SettingsActionRow
+          icon="questionmark.bubble"
+          label={gt`Get help from ${{ organization: policy.organization }}`}
+          onPress={() => void tryOpenExternalUrl(supportUrl)}
+        />
+      ) : null}
+      {actions.check ? (
+        <SettingsActionRow
+          icon="arrow.clockwise"
+          label={gt`Check for updates`}
+          disabled={busy || status.waiting}
+          loading={status.waiting}
+          onPress={() => serverEnvironment.refreshUpdateStatus(appAtomRegistry, environmentId)}
+        />
+      ) : null}
+      {actions.install ? (
         <SettingsActionRow
           icon="arrow.up.circle"
           label={
             state.status === "failed"
               ? gt`Retry update`
-              : gt`Update to ${{ version: release.targetVersion }}`
+              : gt`Update to ${{ version: actions.install.version }}`
           }
-          disabled={busy}
+          disabled={actions.install.disabled}
           loading={state.status === "running"}
-          onPress={requestUpdate}
+          onPress={() => {
+            if (actions.install && !actions.install.disabled)
+              requestUpdate(actions.install.version);
+          }}
         />
       ) : null}
     </SettingsSection>
