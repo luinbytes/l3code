@@ -10,7 +10,6 @@ import {
   type TaskFolderError,
   type Project as ProjectRecord,
   type ServerProvider,
-  L3_PROJECT_FILE_NAME,
 } from "@l3tools/contracts";
 import type { Tool } from "effect/ai";
 import * as Digest from "effect/crypto/Digest";
@@ -26,6 +25,7 @@ import * as ThreadLaunch from "../../../orchestration-v2/ThreadLaunchService.ts"
 import * as HandoffImport from "../../../peer/handoff/HandoffImport.ts";
 import * as ThreadMessageIntake from "../../../orchestration-v2/ThreadMessageIntake.ts";
 import * as Claims from "../../../orchestration-v2/AttachmentClaims.ts";
+import { loadL3ProjectFile } from "../../../project/L3ProjectFileLoader.ts";
 import * as Project from "../../../project/ProjectService.ts";
 import * as ProjectCloneTracker from "../../../project/ProjectCloneTracker.ts";
 import { mutateProjectWithClone } from "../../../project/ProjectMutation.ts";
@@ -41,7 +41,6 @@ import {
   resolveProjectSettings,
 } from "@l3tools/shared/projectSettings";
 import { resolveProjectScripts } from "@l3tools/shared/projectScripts";
-import { parseL3ProjectFile } from "@l3tools/shared/l3ProjectFile";
 import {
   providerOptionDescriptors,
   refuseAgentModePick,
@@ -134,19 +133,13 @@ const projectWorktreePath = Effect.fn("mcp.assertProjectWorktree")(function* (
   });
 });
 
-/** The composer falls back to the project's l3.json when no setting picks the mode. */
+/** The composer reads the project file when no setting picks the mode. */
 const projectFileThreadEnvMode = Effect.fn("mcp.projectFileThreadEnvMode")(function* (
   workspaceRoot: string,
 ) {
-  const fileSystem = yield* FileSystem.FileSystem;
-  const contents = yield* fileSystem
-    .readFileString(`${workspaceRoot}/${L3_PROJECT_FILE_NAME}`)
-    .pipe(Effect.orElseSucceed(() => null));
-  return resolveProjectFileBackedSetting(
-    "defaultThreadEnvMode",
-    null,
-    contents === null ? null : parseL3ProjectFile(contents),
-  ).value;
+  const file = yield* loadL3ProjectFile(workspaceRoot);
+  return resolveProjectFileBackedSetting("defaultThreadEnvMode", null, Option.getOrNull(file))
+    .value;
 });
 
 // Anchored to the fatal line: other diagnostics, such as a dubious-ownership refusal, quote the path.

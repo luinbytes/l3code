@@ -46,6 +46,7 @@ import { splitsSurrogatePair } from "@l3tools/shared/assistantCitations";
 import { createLegacyTextEncodingDetector } from "@l3tools/shared/filePreview";
 import { dedupeRemoteBranchesWithLocalMatches, refSearchMatches } from "@l3tools/shared/git";
 import * as HostProcess from "@l3tools/shared/HostProcess";
+import { legacyBranchConfigKey, LEGACY_PROJECT_FILE_NAME } from "@l3tools/shared/legacyT3";
 import { compactTraceAttributes } from "@l3tools/shared/observability";
 import { decodeJsonResult } from "@l3tools/shared/schemaJson";
 import { resolveSpawnCommand, runsGitWithoutConsole } from "@l3tools/shared/shell";
@@ -3690,7 +3691,10 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
           : ([row.slice(0, separator), row.slice(separator + 1)] as const);
       });
       const branchConfig = new Map(configRows.filter(([key]) => isCurrentBranchKey(key)));
-      const configValue = (key: string) => trimAsciiWhitespace(branchConfig.get(key) ?? "");
+      const configValue = (key: string) =>
+        trimAsciiWhitespace(
+          branchConfig.get(key) || branchConfig.get(legacyBranchConfigKey(key) ?? key) || "",
+        );
       const configuredBaseRef = configValue(`${branchPrefix}l3-merge-base-ref`);
       const configuredBase =
         configValue(branchBaseConfigKey(branch ?? "")) ||
@@ -7837,10 +7841,21 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     return { oldContents, newContents };
   });
 
-  const readConfigValue: GitVcsDriver.GitVcsDriver["Service"]["readConfigValue"] = (cwd, key) =>
+  const readConfigKey = (cwd: string, key: string) =>
     runGitStdout("GitVcsDriver.readConfigValue", cwd, ["config", "--get", key], true).pipe(
       Effect.map(trimAsciiWhitespace),
       Effect.map((trimmed) => (trimmed.length > 0 ? trimmed : null)),
+    );
+
+  // Branches cut before the rename keep their merge base under the legacy key.
+  const readConfigValue: GitVcsDriver.GitVcsDriver["Service"]["readConfigValue"] = (cwd, key) =>
+    readConfigKey(cwd, key).pipe(
+      Effect.flatMap((value) => {
+        const legacy = legacyBranchConfigKey(key);
+        return value !== null || legacy === null
+          ? Effect.succeed(value)
+          : readConfigKey(cwd, legacy);
+      }),
     );
 
   // Git never waits for .git/config.lock, and git run outside L3, such as an agent's, can hold it.
@@ -8356,23 +8371,53 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     },
   );
 
-  // A new worktree has no files yet, so l3.json and its pattern file come from the ref itself.
+  const readProjectFileAtRef = Effect.fn("GitVcsDriver.createWorktree.readProjectFileAtRef")(
+    function* (cwd: string, ref: string) {
+      const operation = "GitVcsDriver.createWorktree.readProjectFile";
+      const listing = yield* executeGit(
+        operation,
+        cwd,
+        [
+          "ls-tree",
+          "--full-tree",
+          "--name-only",
+          "-z",
+          ref,
+          "--",
+          L3_PROJECT_FILE_NAME,
+          LEGACY_PROJECT_FILE_NAME,
+        ],
+        { allowNonZeroExit: true },
+      );
+      if (listing.exitCode !== 0) return null;
+      const files = listing.stdout.split("\0");
+      const fileName = [L3_PROJECT_FILE_NAME, LEGACY_PROJECT_FILE_NAME].find((name) =>
+        files.includes(name),
+      );
+      if (fileName === undefined) return null;
+
+      const result = yield* executeGit(operation, cwd, ["show", `${ref}:${fileName}`], {
+        allowNonZeroExit: true,
+      });
+      return result.exitCode === 0 ? { fileName, file: parseL3ProjectFile(result.stdout) } : null;
+    },
+  );
+
+  // A new worktree has no files yet, so the project file and its patterns come from the ref itself.
   const readWorktreeSparsePatterns = Effect.fn("readWorktreeSparsePatterns")(function* (
     cwd: string,
     refName: string,
   ) {
     // `git show` does not read a lone - as the previous checkout either.
     const ref = refName === "-" ? "@{-1}" : refName;
-    const projectFile = yield* executeGit(
-      "GitVcsDriver.createWorktree.readProjectFile",
-      cwd,
-      ["show", `${ref}:${L3_PROJECT_FILE_NAME}`],
-      { allowNonZeroExit: true },
-    );
-    if (projectFile.exitCode !== 0) return null;
-    const file = parseL3ProjectFile(projectFile.stdout);
+    const projectFile = yield* readProjectFileAtRef(cwd, ref);
+    if (projectFile === null) return null;
+    const { file, fileName } = projectFile;
     if (file === null) {
-      yield* Effect.logWarning("l3.json is invalid; checking out the full worktree", { cwd, ref });
+      yield* Effect.logWarning(`${fileName} is invalid; checking out the full worktree`, {
+        cwd,
+        ref,
+      });
       return null;
     }
     if (file.worktreeSparsePatternsPath === undefined) return null;
@@ -8391,7 +8436,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
         operation: "GitVcsDriver.createWorktree",
         command: "git worktree add",
         cwd,
-        detail: `l3.json names the sparse-checkout pattern file "${file.worktreeSparsePatternsPath}", which is not a file in ${refName}.`,
+        detail: `${fileName} names the sparse-checkout pattern file "${file.worktreeSparsePatternsPath}", which is not a file in ${refName}.`,
       });
     }
     return patterns.stdout;
@@ -8554,20 +8599,18 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
           options?.submodules ?? null,
           options?.submodules != null
             ? null
-            : // Read HEAD for the same reason: sparse patterns can leave l3.json out too.
-              yield* executeGit(
-                "GitVcsDriver.createWorktree.readProjectFile",
-                worktreePath,
-                ["show", `HEAD:${L3_PROJECT_FILE_NAME}`],
-                { allowNonZeroExit: true },
-              ).pipe(
+            : // Sparse patterns can leave the project file out of the working tree.
+              yield* readProjectFileAtRef(worktreePath, "HEAD").pipe(
                 Effect.flatMap((result) => {
-                  if (result.exitCode !== 0) return Effect.succeed(null);
-                  const file = parseL3ProjectFile(result.stdout);
+                  if (result === null) return Effect.succeed(null);
+                  const { file, fileName } = result;
                   return file === null
-                    ? Effect.logWarning("l3.json is invalid; initializing submodules recursively", {
-                        worktreePath,
-                      }).pipe(Effect.as(null))
+                    ? Effect.logWarning(
+                        `${fileName} is invalid; initializing submodules recursively`,
+                        {
+                          worktreePath,
+                        },
+                      ).pipe(Effect.as(null))
                     : Effect.succeed(file);
                 }),
                 Effect.orElseSucceed(() => null),

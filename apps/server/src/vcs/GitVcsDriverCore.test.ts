@@ -7,6 +7,7 @@ import * as NodeURL from "node:url";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as HostProcess from "@l3tools/shared/HostProcess";
+import { legacyBranchConfigKey, LEGACY_PROJECT_FILE_NAME } from "@l3tools/shared/legacyT3";
 import { assert, it, describe } from "@effect/vitest";
 import { afterAll, vi } from "vite-plus/test";
 import * as Cause from "effect/Cause";
@@ -7389,7 +7390,7 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
         }),
     );
 
-    it.effect("resolves the submodule mode from the option, then l3.json", () =>
+    it.effect("uses the submodule option or the project file", () =>
       Effect.gen(function* () {
         const fileSystem = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
@@ -7414,12 +7415,13 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
         const worktreesDir = yield* makeTmpDir("git-worktrees-");
 
         const createWithMode = Effect.fn(function* (
+          fileName: string,
           fileMode: WorktreeSubmodules,
           branch: string,
           submodules: WorktreeSubmodules | null = null,
         ) {
-          yield* writeTextFile(cwd, "l3.json", `{ "worktreeSubmodules": "${fileMode}" }`);
-          yield* git(cwd, ["add", "l3.json"]);
+          yield* writeTextFile(cwd, fileName, `{ "worktreeSubmodules": "${fileMode}" }`);
+          yield* git(cwd, ["add", fileName]);
           yield* git(cwd, ["commit", "--allow-empty", "-m", `submodules: ${fileMode}`]);
           const worktreePath = pathService.join(worktreesDir, branch);
           const disabled = yield* Ref.make<"settings" | "l3.json" | false>(false);
@@ -7439,27 +7441,32 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
           };
         });
 
-        assert.deepEqual(yield* createWithMode("recursive", "recursive"), {
+        assert.deepEqual(yield* createWithMode(LEGACY_PROJECT_FILE_NAME, "none", "legacy"), {
+          disabled: "l3.json",
+          inner: false,
+          nested: false,
+        });
+        assert.deepEqual(yield* createWithMode("l3.json", "recursive", "recursive"), {
           disabled: false,
           inner: true,
           nested: true,
         });
-        assert.deepEqual(yield* createWithMode("top-level", "top-level"), {
+        assert.deepEqual(yield* createWithMode("l3.json", "top-level", "top-level"), {
           disabled: false,
           inner: true,
           nested: false,
         });
-        assert.deepEqual(yield* createWithMode("recursive", "setting-none", "none"), {
+        assert.deepEqual(yield* createWithMode("l3.json", "recursive", "setting-none", "none"), {
           disabled: "settings",
           inner: false,
           nested: false,
         });
-        assert.deepEqual(yield* createWithMode("none", "setting-wins", "top-level"), {
+        assert.deepEqual(yield* createWithMode("l3.json", "none", "setting-wins", "top-level"), {
           disabled: false,
           inner: true,
           nested: false,
         });
-        assert.deepEqual(yield* createWithMode("none", "none"), {
+        assert.deepEqual(yield* createWithMode("l3.json", "none", "none"), {
           disabled: "l3.json",
           inner: false,
           nested: false,
@@ -7467,7 +7474,7 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
       }).pipe(withGitFileProtocol),
     );
 
-    it.effect("checks out only the l3.json sparse patterns in a new worktree", () =>
+    it.effect("uses current or legacy sparse patterns for worktrees", () =>
       Effect.gen(function* () {
         const fileSystem = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
@@ -7476,15 +7483,16 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
         yield* writeTextFile(repo, "src/app.ts", "export {};\n");
         yield* writeTextFile(repo, "assets/large.bin", "large\n");
         yield* writeTextFile(repo, "sparse-patterns.txt", "/*\n!/assets/\n");
-        yield* writeTextFile(
-          repo,
-          "l3.json",
-          `{ "worktreeSparsePatternsPath": "./sparse-patterns.txt" }`,
-        );
+        const projectFile = `{ "worktreeSparsePatternsPath": "./sparse-patterns.txt" }`;
+        yield* writeTextFile(repo, LEGACY_PROJECT_FILE_NAME, projectFile);
         yield* git(repo, ["add", "."]);
         yield* git(repo, ["commit", "-m", "sparse patterns"]);
         yield* git(repo, ["checkout", "-q", "-b", "previous"]);
         yield* git(repo, ["checkout", "-q", initialBranch]);
+        yield* writeTextFile(repo, "l3.json", projectFile);
+        yield* writeTextFile(repo, LEGACY_PROJECT_FILE_NAME, "{}");
+        yield* git(repo, ["add", "."]);
+        yield* git(repo, ["commit", "-m", "current project file"]);
         const driver = yield* GitVcsDriver.GitVcsDriver;
         const worktrees = yield* makeTmpDir("git-worktrees-");
         // A project opened at a subdirectory still reads both files from the repository root.
@@ -9151,6 +9159,22 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
             "refs/heads/release/v2",
           );
         }),
+    );
+
+    it.effect("reads a merge base recorded under the legacy keys", () =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTmpDir();
+        yield* initRepoWithCommit(cwd);
+        const driver = yield* GitVcsDriver.GitVcsDriver;
+        for (const [key, value] of [
+          ["branch.feature/y.l3-merge-base", "release/v2"],
+          ["branch.feature/y.l3-merge-base-ref", "refs/heads/release/v2"],
+        ] as const) {
+          yield* git(cwd, ["config", legacyBranchConfigKey(key) ?? key, value]);
+          assert.equal(yield* driver.readConfigValue(cwd, key), value);
+        }
+        assert.equal(yield* driver.readBranchBase(cwd, "feature/y"), "release/v2");
+      }),
     );
 
     it.effect(

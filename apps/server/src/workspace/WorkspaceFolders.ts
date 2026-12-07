@@ -13,9 +13,8 @@ import {
 import { expandHomePath } from "@l3tools/provider-core/server/pathExpansion";
 import { splitsSurrogatePair } from "@l3tools/shared/assistantCitations";
 import * as HostProcess from "@l3tools/shared/HostProcess";
+import { parseL3ProjectFile, PROJECT_FILE_READ_NAMES } from "@l3tools/shared/l3ProjectFile";
 import { fromLenientJson } from "@l3tools/shared/schemaJson";
-import { L3_PROJECT_FILE_NAME } from "@l3tools/contracts";
-import { parseL3ProjectFile } from "@l3tools/shared/l3ProjectFile";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -356,9 +355,9 @@ export const discoverFolders = Effect.fn("WorkspaceFolders.discover")(function* 
   const root = path.resolve(expandHomePath(workspaceRoot.trim(), yield* HostProcess.HomeDirectory));
   const ignored = (
     parseL3ProjectFile(
-      yield* readRegularFile(path.join(root, L3_PROJECT_FILE_NAME)).pipe(
-        Effect.orElseSucceed(() => ""),
-      ),
+      yield* Effect.firstSuccessOf(
+        PROJECT_FILE_READ_NAMES.map((name) => readRegularFile(path.join(root, name))),
+      ).pipe(Effect.orElseSucceed(() => "")),
     )?.ignoreRepositories ?? []
   ).map((entry) => path.resolve(root, entry));
   // Everything the scan could find would be dropped, so skip the walk.
