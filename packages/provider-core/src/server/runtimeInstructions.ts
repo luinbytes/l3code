@@ -3,7 +3,7 @@ import type { AgentFeedbackMode } from "@l3tools/contracts";
 import type { ProviderAdapterV2RuntimePolicy } from "./ProviderAdapter.ts";
 
 /** None while agent feedback is off, so users who never opt in pay no context for it. */
-export const AGENT_FEEDBACK_INSTRUCTIONS = {
+const AGENT_FEEDBACK_INSTRUCTIONS = {
   off: "",
   "on-request": "Use `l3_feedback` only when the user asks you to send L3 feedback.",
   auto: "`l3_feedback` reports are wanted and cheap. Send one, then continue, when a L3 tool or `l3` command fails or gives a wrong result, the user corrects how you use L3 Code, or a L3 capability you looked for is missing. Once per problem; also when the user asks. Only about L3 Code, never the user's code or other tools.",
