@@ -5,7 +5,13 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 
-import { createCodemod, parseAllowlist, rekeyCatalog, type RulesFile } from "./l3-codemod.ts";
+import {
+  createCodemod,
+  parseAllowlist,
+  rekeyCatalog,
+  scanLines,
+  type RulesFile,
+} from "./l3-codemod.ts";
 
 const rules: RulesFile = JSON.parse(
   NodeFS.readFileSync(NodePath.join(import.meta.dirname, "rules.json"), "utf8"),
@@ -204,6 +210,15 @@ describe("deletePaths", () => {
     ["apps/web/src/cloudy.ts", false],
     ["apps/server/src/cloud/bootService.ts", false],
     ["infra", false],
+    // Upstream workflows and actions never reach a sync branch; L3's come back in the stack.
+    [".github/workflows/ci.yml", true],
+    [".github/workflows/new-upstream-workflow.yml", true],
+    [".github/actions/setup-ci-deps/action.yml", true],
+    [".github/actions/new-upstream-action/action.yml", true],
+    [".github/ISSUE_TEMPLATE/via-triage.yml", false],
+    [".github/triage/PLAYBOOK.md", false],
+    [".github/SECURITY.md", false],
+    [".github/scripts/ci-changes.cjs", false],
   ])("%s -> %s", (path, deleted) => {
     expect(codemod.deletesPath(path)).toBe(deleted);
   });
@@ -214,23 +229,97 @@ describe("deletePaths", () => {
 });
 
 describe("deleteLines", () => {
-  it("drops whole lines naming removed T3 service fields, after the rename", () => {
+  const web = "apps/web/src/state/environments.ts";
+  it("drops whole properties and array elements naming removed T3 service fields", () => {
     expect(
-      rewrite("a,\n    relayManaged: false,\n  readonly relayManaged: boolean;\nb", "apps/x.ts"),
-    ).toBe("a,\nb");
-    expect(rewrite('{\n  T3CODE_TELEMETRY_ENABLED: "false",\n}', "apps/desktop/x.ts")).toBe("{\n}");
+      rewrite(
+        "const a = {\n  id,\n  relayManaged: hasRelayRoute(entry),\n  pinned: false,\n};",
+        web,
+      ),
+    ).toBe("const a = {\n  id,\n  pinned: false,\n};");
+    expect(
+      rewrite(
+        'env = {\n  T3CODE_TELEMETRY_ENABLED: "false",\n};\nnames = [\n  "T3CODE_TELEMETRY_ENABLED",\n  "DO_NOT_TRACK",\n];',
+        "apps/desktop/src/shell/DesktopShellEnvironment.ts",
+      ),
+    ).toBe('env = {\n};\nnames = [\n  "DO_NOT_TRACK",\n];');
+    expect(
+      rewrite("Schema.Struct({\n  relayManaged: Schema.optionalKey(Schema.Boolean),\n});", web),
+    ).toBe("Schema.Struct({\n});");
   });
 
-  it("keeps lines outside a rule's paths and multi-line starts", () => {
-    const legacy = "  relayManaged: Schema.optionalKey(Schema.Literal(true)),";
+  it("keeps call arguments, statements, interface members and multi-line values", () => {
+    const telemetry = "apps/desktop/src/shell/DesktopShellEnvironment.test.ts";
+    // Upstream window.test.ts: the first argument of a multi-line assert.deepEqual.
+    const argument = [
+      "assert.deepEqual(",
+      '  yield* relayTelemetryEnabled({}, undefined, { T3CODE_TELEMETRY_ENABLED: "false" }),',
+      "  { beforeDiscovery: null },",
+      ");",
+    ].join("\n");
+    expect(rewrite(argument, telemetry)).toBe(argument.replace("T3CODE", "L3CODE"));
+    const call = 'f(\n  a,\n  "T3CODE_TELEMETRY_ENABLED",\n);';
+    expect(rewrite(call, telemetry)).toBe(call.replace("T3CODE", "L3CODE"));
+    const statement = 'assert.equal(env.T3CODE_TELEMETRY_ENABLED, "false");';
+    expect(rewrite(statement, telemetry)).toBe(statement.replace("T3CODE", "L3CODE"));
+    const member = "interface A {\n  readonly relayManaged: boolean;\n}";
+    expect(rewrite(member, web)).toBe(member);
+    const multiLine = "const a = {\n  relayManaged: compute(\n    x,\n  ),\n};";
+    expect(rewrite(multiLine, web)).toBe(multiLine);
+    const continued = "const a = {\n  b: x ||\n  relayManaged: y,\n};";
+    expect(rewrite(continued, web)).toBe(continued);
+    const inTemplate = "const a = `{\n  relayManaged: false,\n}`;";
+    expect(rewrite(inTemplate, web)).toBe(inTemplate);
+  });
+
+  it("keeps lines whose comma is in a comment or that hold more than one item", () => {
+    const commented = "const a = {\n  relayManaged: true // yes,\n  && ready,\n};";
+    expect(rewrite(commented, web)).toBe(commented);
+    const twoProperties = "const a = {\n  relayManaged: false, keep: true,\n};";
+    expect(rewrite(twoProperties, web)).toBe(twoProperties);
+    const nestedCommas = "const a = {\n  relayManaged: pick(a, b),\n  keep: true,\n};";
+    expect(rewrite(nestedCommas, web)).toBe("const a = {\n  keep: true,\n};");
+  });
+
+  it("keeps lines outside a rule's paths", () => {
+    const legacy = "{\n  relayManaged: Schema.optionalKey(Schema.Literal(true)),\n}";
     expect(rewrite(legacy, "apps/mobile/src/connection/migration.ts")).toBe(legacy);
-    const script = 'output.L3CODE_TELEMETRY_ENABLED = "false";';
-    expect(rewrite(script, "scripts/dev-runner.ts")).toBe(script);
-    expect(rewrite("relayManaged: compute(", "apps/x.ts")).toBe("relayManaged: compute(");
+    const script = '{\n  T3CODE_TELEMETRY_ENABLED: "true",\n}';
+    expect(rewrite(script, "scripts/dev-runner.test.ts")).toBe(script.replace("T3", "L3"));
+  });
+
+  it("deletes nothing after syntax the scanner cannot follow", () => {
+    const broken = "const a = 'unterminated\nconst b = {\n  relayManaged: false,\n};";
+    expect(rewrite(broken, web)).toBe(broken);
+  });
+});
+
+describe("scanLines", () => {
+  it("tracks strings, comments, templates and regex literals", () => {
+    const text = [
+      "const a = /[/{]/g; // {",
+      "const b = `${'{'}",
+      "{`;",
+      "/* {",
+      "*/ const c = [",
+      "  x,",
+      "];",
+    ].join("\n");
+    expect(scanLines(text).map((state) => [state.code, state.stack, state.prev])).toEqual([
+      [true, "", ""],
+      [true, "", ";"],
+      [false, "", "'"],
+      [true, "", ";"],
+      [false, "", ";"],
+      [true, "[", "["],
+      [true, "[", ","],
+      [true, "", ";"],
+    ]);
   });
 });
 
 describe("imports of deleted paths", () => {
+  const component = "apps/web/src/components/Example.tsx";
   it("drops import and export statements whose module is deleted", () => {
     const source = [
       'import { a } from "~/cloud/publicConfig";',
@@ -245,7 +334,7 @@ describe("imports of deleted paths", () => {
       'import { f } from "./kept.ts";',
       "",
     ].join("\n");
-    expect(rewrite(source, "apps/web/src/components/Example.tsx")).toBe(
+    expect(rewrite(source, component)).toBe(
       [
         'import { d } from "~/state/server";',
         'import { e } from "@l3tools/contracts";',
@@ -253,6 +342,90 @@ describe("imports of deleted paths", () => {
         "",
       ].join("\n"),
     );
+  });
+
+  it("keeps an adjacent declaration", () => {
+    const source =
+      'export interface Kept {}\nexport { a } from "~/cloud/publicConfig";\nconst k = 1;\n';
+    expect(rewrite(source, component)).toBe("export interface Kept {}\nconst k = 1;\n");
+  });
+
+  it("drops a side-effect import at the end of the file without a newline", () => {
+    expect(rewrite('import { k } from "./kept";\nimport "./mcp/mcpGate"', component)).toBe(
+      'import { k } from "./kept";\n',
+    );
+  });
+
+  it("drops multi-line re-exports, type-only statements, and keeps comments between them", () => {
+    const source = [
+      "// leading",
+      "export {",
+      "  a, // why",
+      "  type B as C,",
+      '} from "~/cloud/publicConfig";',
+      "/* between */",
+      'import type { D } from "~/cloud/publicConfig";',
+      'import type E from "~/cloud/publicConfig";',
+      'export type { F } from "~/cloud/publicConfig";',
+      'export * as g from "~/cloud/publicConfig";',
+      'import h, * as i from "~/cloud/publicConfig";',
+      'import type from "~/cloud/publicConfig";',
+      "// trailing",
+      "",
+    ].join("\n");
+    expect(rewrite(source, component)).toBe("// leading\n/* between */\n// trailing\n");
+  });
+
+  it("keeps statements it does not recognise or that are not at the top level", () => {
+    const source = [
+      'import data from "~/cloud/data.json" with { type: "json" };',
+      'import { a } from "~/cloud/publicConfig"; export const b = a;',
+      "const fixture = `",
+      'import { c } from "~/cloud/publicConfig";',
+      "`;",
+      "/*",
+      'import { d } from "~/cloud/publicConfig";',
+      "*/",
+      "function f() {",
+      'import { e } from "~/cloud/publicConfig";',
+      "}",
+      "",
+    ].join("\n");
+    expect(rewrite(source, component)).toBe(source);
+  });
+
+  it("keeps a statement followed by an import attributes clause on a later line", () => {
+    const source = [
+      'import data from "~/cloud/data.json"',
+      '  with { type: "json" };',
+      'import other from "~/cloud/data.json"',
+      "/* note */ assert {",
+      '  type: "json",',
+      "};",
+      'import { k } from "./kept";',
+      "",
+    ].join("\n");
+    expect(rewrite(source, component)).toBe(source);
+    expect(rewrite('import { a } from "~/cloud/publicConfig"\nconst withX = 1;\n', component)).toBe(
+      "const withX = 1;\n",
+    );
+  });
+
+  it("keeps import-looking text inside JSX", () => {
+    const source = [
+      "const doc = <pre>",
+      'import { a } from "~/cloud/publicConfig";',
+      "import {",
+      "  b,",
+      '} from "~/cloud/publicConfig";',
+      "</pre>;",
+      "const unbalanced = (<p>",
+      ":)",
+      'import { c } from "~/cloud/publicConfig";',
+      "</p>);",
+      "",
+    ].join("\n");
+    expect(rewrite(source, component)).toBe(source);
   });
 
   it("applies the web alias only inside apps/web", () => {
@@ -277,6 +450,16 @@ describe("domain check", () => {
     expect(
       codemod.rewriteContent("scripts/rebrand/fixture.md", "see t3.codes").domainErrors,
     ).toEqual([]);
+    expect(
+      allowlist.some((pattern) =>
+        pattern.test(
+          'apps/server/src/readAloud.ts:3:const releases = "https://github.com/pingdotgg/audio.cpp/releases";',
+        ),
+      ),
+    ).toBe(true);
+    expect(allowlist.some((pattern) => pattern.test("apps/x.ts:1:pingdotgg/audioXcpp"))).toBe(
+      false,
+    );
     const lookalikes = codemod.rewriteContent("apps/x.ts", "run-t3.sh com.t3tools.composer");
     expect(lookalikes.domainErrors).toEqual([]);
     expect(lookalikes.text).toBe("run-l3.sh com.l3tools.composer");
