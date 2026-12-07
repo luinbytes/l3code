@@ -1,0 +1,1144 @@
+#!/usr/bin/env bash
+# Rebuilds L3 Code on a newer upstream T3 Code commit. See scripts/sync/SYNC.md.
+# Bash 3.2 compatible (macOS): no mapfile, no associative arrays.
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Usage: scripts/sync/sync-upstream.sh [gate|fold|sync|finish] [options]
+
+Commands:
+  gate   Rebuild the stack on its own base (codemod + l3/stack) and require the
+         result to match the main ref, except derived and gate-excluded paths.
+  fold   Run the gate assembly, then commit main's version of every differing
+         path on top of the stack. When main's scripts/rebrand differs from the
+         stack's, the assembly uses main's codemod (rebuilding the codemod
+         commit) and the folded stack must pass the gate with its own rules.
+         Prints the commit and the push command.
+  sync   (default) gate, then rebuild the stack on the upstream ref, check
+         domains, regenerate the lockfile and i18n catalogs, run checks, write
+         a report, and only then create the branch sync/upstream-<date>.
+         An unresolved conflict writes a manifest, saves the partial branch,
+         and exits 3.
+  finish Verify the resolved stack on --branch against the blocked manifest,
+         then run the remaining sync gates and advance the branch to the adopt commit.
+
+Options:
+  --upstream <ref>      upstream ref (default upstream/main)
+  --base <branch>       target branch on origin (default main)
+  --main <ref>          L3 base ref (default origin/<base>, or pinned SHA for finish)
+  --stack <ref>         trusted patch stack ref (default origin/l3/stack)
+  --codemod-from <ref>  take scripts/rebrand from this ref (finish uses the pinned source)
+  --skip-checks         sync/finish: skip typecheck, lint, Knip, i18n, tests and the desktop build
+  --no-fetch            do not fetch origin and upstream
+  --report <file>       sync/finish: report path (default <git dir>/sync-report.md)
+  --manifest <file>     sync/finish: blocked manifest (default <git dir>/sync-manifest.json)
+  --branch <name>       finish: resolved local sync branch, unchecked out
+  --verify-only         finish: verify the stack, base changes and domains without installing
+  --allow-empty <sha>   finish: permit an empty resolution of this stack commit (repeatable)
+  --keep-upstream <path> finish: permit leaving this path upstream (repeatable)
+  --decisions <file>    finish: read keep-upstream decisions with a stack SHA, path and reason
+  --date <YYYYMMDD>     sync: branch date (default today, UTC)
+  -h, --help            show this help
+
+Environment:
+  SYNC_PNPM          install command (default: vp env exec with the pinned node and pnpm,
+                     then pnpm install --no-frozen-lockfile)
+  SYNC_HEAVY_LOCK    lock file serialising the codemod, install, i18n and checks
+                     (default /tmp/l3-heavy.lock), taken with flock or lockf. With
+                     neither tool the script fails unless this is set to "none".
+EOF
+}
+
+CODEMOD_SUBJECT="chore(sync): apply the L3 rebrand codemod"
+DOMAINS='t3\.codes|t3coderelay|t3tools\.com|t3\.sh|t3\.gg|pinglabs|clerk|posthog|phc_|axiom\.co|u\.expo\.dev|registry\.npmjs\.org/t3|pingdotgg'
+DERIVED_EXCLUDES=(
+  ':(top,exclude)pnpm-lock.yaml'
+  ':(top,exclude,glob)apps/web/src/i18n/translations/*.json'
+  ':(top,exclude,glob)apps/mobile/src/i18n/translations/*.json'
+  ':(top,exclude,glob)apps/desktop/src/i18n/translations/*.json'
+)
+REBRAND_FILES="l3-codemod.ts rules.json allowlist.txt"
+
+command_name=sync
+case "${1:-}" in
+  gate | fold | sync | finish)
+    command_name=$1
+    shift
+    ;;
+esac
+
+upstream_ref=upstream/main
+base=main
+main_ref=""
+stack_ref=refs/remotes/origin/l3/stack
+codemod_from=""
+skip_checks=0
+fetch=1
+report=""
+manifest=""
+sync_branch=""
+allow_empty=""
+keep_upstream=()
+decisions_file=""
+verify_only=0
+date_stamp=$(date -u +%Y%m%d)
+
+need_value() {
+  if [[ $# -lt 2 || -z "$2" ]]; then
+    echo "sync-upstream: $1 needs a value" >&2
+    exit 64
+  fi
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --upstream) need_value "$@"; upstream_ref=$2; shift 2 ;;
+    --base) need_value "$@"; base=$2; shift 2 ;;
+    --main) need_value "$@"; main_ref=$2; shift 2 ;;
+    --stack) need_value "$@"; stack_ref=$2; shift 2 ;;
+    --codemod-from) need_value "$@"; codemod_from=$2; shift 2 ;;
+    --skip-checks) skip_checks=1; shift ;;
+    --no-fetch) fetch=0; shift ;;
+    --report) need_value "$@"; report=$2; shift 2 ;;
+    --manifest) need_value "$@"; manifest=$2; shift 2 ;;
+    --branch) need_value "$@"; sync_branch=$2; shift 2 ;;
+    --verify-only) verify_only=1; shift ;;
+    --keep-upstream) need_value "$@"; keep_upstream+=("$2"); shift 2 ;;
+    --decisions) need_value "$@"; decisions_file=$2; shift 2 ;;
+    --allow-empty)
+      need_value "$@"
+      if [[ $command_name != finish || ! "$2" =~ ^[0-9a-f]{40}$ ]]; then
+        echo "sync-upstream: --allow-empty requires finish and a full stack commit SHA" >&2
+        exit 64
+      fi
+      allow_empty="$allow_empty $2"
+      shift 2
+      ;;
+    --date) need_value "$@"; date_stamp=$2; shift 2 ;;
+    -h | --help) usage; exit 0 ;;
+    *) echo "sync-upstream: unknown argument: $1" >&2; usage >&2; exit 64 ;;
+  esac
+done
+
+if [[ $command_name != finish && ( $verify_only -eq 1 || ${#keep_upstream[@]} -gt 0 || -n "$decisions_file" ) ]]; then
+  echo "sync-upstream: --verify-only, --keep-upstream and --decisions are only for finish" >&2
+  exit 64
+fi
+
+if ! [[ "$base" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_./-]*$ ]] || ! git check-ref-format --branch "$base" >/dev/null 2>&1; then
+  echo "sync-upstream: expected a plain branch name for --base" >&2
+  exit 64
+fi
+
+if [[ ! "$date_stamp" =~ ^[0-9]{8}$ ]]; then
+  echo "sync-upstream: --date must be YYYYMMDD" >&2
+  exit 64
+fi
+
+repo=$(git rev-parse --show-toplevel)
+cd "$repo"
+if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
+  echo "sync-upstream: the working tree has uncommitted changes; commit or set them aside first." >&2
+  exit 1
+fi
+git_dir=$(git rev-parse --path-format=absolute --git-common-dir)
+report=${report:-"$git_dir/sync-report.md"}
+manifest=${manifest:-"$git_dir/sync-manifest.json"}
+if [[ "$manifest" != /* ]]; then manifest="$repo/$manifest"; fi
+
+if [[ $command_name == finish ]]; then
+  if [[ ! "$sync_branch" =~ ^sync/upstream-[0-9]{8}$ ]]; then
+    echo "sync-upstream: finish needs --branch sync/upstream-<YYYYMMDD>" >&2
+    exit 64
+  fi
+  date_stamp=${sync_branch#sync/upstream-}
+  fetch=0
+  if ! manifest_refs=$(jq -ers --arg branch "$sync_branch" --arg base "$base" '
+    def sha: type == "string" and test("\\A[0-9a-f]{40}\\z");
+    select(length == 1) | .[0]
+    | select(type == "object" and .schema_version == 1 and .sync_branch == $branch
+             and (if has("base_branch") then .base_branch == $base else true end))
+    | [.upstream_sha, .main_sha, .stack_sha, .codemod_source_sha, .codemod_sha, .last_clean_sha] as $refs
+    | select(all($refs[]; sha) and
+             (.remaining_shas | type == "array" and length > 0 and all(.[]; sha)) and
+             .first_conflicting_sha == .remaining_shas[0])
+    | ($refs | join(" ")), .remaining_shas[]
+  ' "$manifest"); then
+    echo "sync-upstream: invalid manifest for $sync_branch on base $base: $manifest" >&2
+    exit 1
+  fi
+  read -r upstream_ref pinned_main pinned_stack codemod_from new_codemod_commit last_clean_sha \
+    <<<"${manifest_refs%%$'\n'*}"
+  manifest_remaining=${manifest_refs#*$'\n'}
+  main_ref=${main_ref:-$pinned_main}
+elif [[ -n "$sync_branch" ]]; then
+  echo "sync-upstream: --branch is only for finish" >&2
+  exit 64
+else
+  sync_branch="sync/upstream-$date_stamp"
+fi
+main_ref=${main_ref:-refs/remotes/origin/$base}
+
+# Serialise heavy steps with other processes on this machine: flock (Linux), lockf (macOS).
+# Fail closed: running unlocked needs an explicit SYNC_HEAVY_LOCK=none.
+heavy_lock=${SYNC_HEAVY_LOCK:-/tmp/l3-heavy.lock}
+if [[ "$heavy_lock" != none ]] && ! command -v flock >/dev/null 2>&1 && [[ ! -x /usr/bin/lockf ]]; then
+  echo "sync-upstream: neither flock nor /usr/bin/lockf is available to lock heavy steps." >&2
+  echo "  Install flock, or set SYNC_HEAVY_LOCK=none to run them unlocked." >&2
+  exit 1
+fi
+heavy() {
+  if [[ "$heavy_lock" == none ]]; then
+    "$@"
+  elif command -v flock >/dev/null 2>&1; then
+    flock "$heavy_lock" "$@"
+  else
+    /usr/bin/lockf -k "$heavy_lock" "$@"
+  fi
+}
+
+run_assembled() (
+  local directory=$1 name
+  local -a environment=("PATH=$PATH")
+  shift
+  cd "$directory" || exit 1
+  while IFS= read -r name; do
+    case "$name" in
+      HOME | TMPDIR | LANG | LC_* | TERM | CI | GITHUB_ACTIONS | RUNNER_TEMP | NODE_OPTIONS | \
+        PNPM_HOME | VP_HOME | VP_NODE_VERSION | COREPACK_HOME | SYNC_HEAVY_LOCK)
+        environment+=("$name=${!name}")
+        ;;
+    esac
+  done < <(compgen -e)
+  heavy /usr/bin/env -i "${environment[@]}" "$@"
+)
+
+if [[ $fetch -eq 1 ]]; then
+  git fetch --quiet origin
+  git fetch --quiet upstream
+fi
+
+resolve() {
+  git rev-parse --verify --quiet --end-of-options "$1^{commit}" || {
+    echo "sync-upstream: unknown ref $1" >&2
+    exit 1
+  }
+}
+upstream_sha=$(resolve "$upstream_ref")
+main_sha=$(resolve "$main_ref")
+stack_sha=$(resolve "$stack_ref")
+if [[ $command_name == finish ]]; then
+  if [[ "$stack_sha" != "$pinned_stack" ]]; then
+    echo "sync-upstream: the trusted stack ref must match the manifest SHA $pinned_stack" >&2
+    exit 1
+  fi
+  if ! git merge-base --is-ancestor "$pinned_main" "$main_sha"; then
+    echo "sync-upstream: $main_sha must descend from the manifest's main $pinned_main" >&2
+    exit 1
+  fi
+fi
+
+require_target_main() {
+  if ! git merge-base --is-ancestor "$main_sha" "refs/remotes/origin/$base"; then
+    echo "sync-upstream: $main_sha is not on origin/$base" >&2
+    exit 1
+  fi
+}
+if [[ $command_name == sync ]]; then require_target_main; fi
+stack_base=$(git merge-base "$stack_sha" "$upstream_sha")
+
+# load_stack <stack sha>: the codemod commit is the first commit after the stack base; the rest
+# is the patch stack. Sets codemod_commit and stack_commits.
+codemod_commit=""
+stack_commits=""
+load_stack() {
+  local tip=$1 first_parent
+  first_parent=$(git rev-list --reverse --first-parent "$stack_base..$tip")
+  codemod_commit=${first_parent%%$'\n'*}
+  if [[ -z "$codemod_commit" ]] ||
+    [[ "$(git log -1 --format=%s "$codemod_commit")" != "$CODEMOD_SUBJECT"* ]]; then
+    echo "sync-upstream: the first commit of $tip after $stack_base is not a codemod commit" >&2
+    echo "  expected a subject starting \"$CODEMOD_SUBJECT\"" >&2
+    exit 1
+  fi
+  if [[ -n "$(git rev-list --merges "$codemod_commit..$tip")" ]]; then
+    echo "sync-upstream: $tip has merge commits after the codemod commit; keep the stack linear." >&2
+    exit 1
+  fi
+  stack_commits=$(git rev-list --reverse "$codemod_commit..$tip")
+}
+load_stack "$stack_sha"
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/l3-sync.XXXXXX")
+# Worktrees are registered before they are created; cleanup touches only these. The script
+# creates its branch as its last step, so cleanup never deletes a branch.
+worktrees=""
+# shellcheck disable=SC2329 # invoked by the EXIT trap
+cleanup() {
+  local path
+  while IFS= read -r path; do
+    [[ -n "$path" ]] || continue
+    git -C "$repo" worktree remove --force "$path" >/dev/null 2>&1 || rm -rf "$path"
+  done <<<"$worktrees"
+  rm -rf "$work"
+}
+trap cleanup EXIT
+
+# Run git in a temp worktree without the user's hooks or rerere, so nothing resolves or rewrites silently.
+wgit() {
+  local tree=$1
+  shift
+  git -C "$tree" -c core.hooksPath=/dev/null -c rerere.enabled=false "$@"
+}
+
+# new_worktree <name> <commit> [git worktree add options]: sets new_path. Beside the checkout, not in /tmp.
+# Hooks are off: a failing post-checkout hook would otherwise leave a half-made worktree behind.
+new_path=""
+new_worktree() {
+  local name=$1 commit=$2
+  shift 2
+  new_path="$(dirname "$repo")/$(basename "$repo").sync-$$-$name"
+  if [[ -e "$new_path" ]]; then
+    echo "sync-upstream: $new_path already exists" >&2
+    exit 1
+  fi
+  worktrees="$worktrees$new_path"$'\n'
+  git -c core.hooksPath=/dev/null worktree add --quiet "$@" "$new_path" "$commit"
+}
+
+# Allowlist lines as grep patterns, filtered as parseAllowlist in l3-codemod.ts does.
+load_allow_patterns() {
+  sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' "$1" |
+    { grep -v -e '^$' -e '^#' || [[ $? -eq 1 ]]; } >"$work/allow-patterns.txt"
+}
+
+# load_codemod <ref>: copies that ref's scripts/rebrand files into $work/rebrand for run_codemod.
+codemod_source=""
+load_codemod() {
+  local file
+  codemod_source=$(resolve "$1")
+  rm -rf "$work/rebrand"
+  mkdir -p "$work/rebrand"
+  for file in $REBRAND_FILES; do
+    if ! git show "$codemod_source:scripts/rebrand/$file" >"$work/rebrand/$file" 2>/dev/null; then
+      echo "sync-upstream: $codemod_source has no scripts/rebrand/$file; pass --codemod-from <ref>" >&2
+      exit 1
+    fi
+  done
+  load_allow_patterns "$work/rebrand/allowlist.txt"
+}
+load_codemod "${codemod_from:-$stack_ref}"
+
+run_codemod() {
+  local tree=$1 upstream_short=$2
+  if [[ -e "$tree/scripts/rebrand" ]]; then
+    echo "sync-upstream: $tree already has scripts/rebrand; refusing to overwrite it" >&2
+    exit 1
+  fi
+  mkdir -p "$tree/scripts/rebrand"
+  cp "$work/rebrand/"* "$tree/scripts/rebrand/"
+  echo "Running the codemod on upstream $upstream_short..."
+  if ! run_assembled "$tree" node scripts/rebrand/l3-codemod.ts --allow-domains 2>"$work/codemod.log"; then
+    cat "$work/codemod.log" >&2
+    exit 1
+  fi
+  rm -rf "$tree/scripts/rebrand"
+  wgit "$tree" add -A
+  wgit "$tree" commit --quiet --no-verify -m "$CODEMOD_SUBJECT to upstream $upstream_short"
+}
+
+auto_resolved=""
+dropped=""
+conflict_commit=""
+conflict_paths=""
+pick_status=0
+# deleted_by <commit> <path>: succeeds when <commit> itself deletes exactly <path>, renames off.
+deleted_by() {
+  local commit=$1 path=$2 deleted
+  while IFS= read -r -d '' deleted; do
+    [[ "$deleted" == "$path" ]] && return 0
+  done < <(git diff-tree -r -z --no-renames --diff-filter=D --name-only "$commit^" "$commit")
+  return 1
+}
+
+# pick_stack <tree> <allow UD> <commits>: sets pick_status 2 on a conflict it may not resolve.
+# Results go through globals, never the return code, so errexit stays on inside.
+# UD is resolved only when the stack commit deleted that exact path: an upstream rename A->B
+# plus a stack deletion of A also shows as UD on B, and must stop for a human.
+pick_stack() {
+  local tree=$1 allow_ud=$2 commits=$3 commit entry code path unresolved deleted
+  : >"$work/auto-resolved.jsonl"
+  for commit in $commits; do
+    if wgit "$tree" cherry-pick "$commit" >"$work/pick.log" 2>&1; then
+      continue
+    fi
+    if ! wgit "$tree" rev-parse --quiet --verify CHERRY_PICK_HEAD >/dev/null; then
+      cat "$work/pick.log" >&2
+      exit 1
+    fi
+    unresolved=""
+    deleted=""
+    : >"$work/pick-resolved.jsonl"
+    while IFS= read -r -d '' entry; do
+      code=${entry:0:2}
+      path=${entry:3}
+      case "$code" in
+        DD | AU | UD | UA | DU | AA | UU) ;;
+        *) continue ;;
+      esac
+      if [[ "$code" == UD && "$allow_ud" == 1 ]] && deleted_by "$commit" "$path"; then
+        GIT_LITERAL_PATHSPECS=1 wgit "$tree" rm --quiet -- "$path"
+        deleted="$deleted- \`$path\`: deleted by stack commit $(git log -1 --format='%h %s' "$commit"), modified upstream; kept deleted"$'\n'
+        jq -cn --arg sha "$commit" --arg path "$path" '{sha: $sha, path: $path}' >>"$work/pick-resolved.jsonl"
+      else
+        unresolved="$unresolved  $code $path"$'\n'
+      fi
+    done < <(wgit "$tree" status --porcelain=v1 -z --no-renames --untracked-files=no)
+    if [[ -n "$unresolved" ]]; then
+      wgit "$tree" cherry-pick --abort
+      echo "sync-upstream: stack commit $(git log -1 --format='%h %s' "$commit") conflicts:" >&2
+      printf '%s' "$unresolved" >&2
+      conflict_commit=$commit
+      conflict_paths=$unresolved
+      pick_status=2
+      return 0
+    fi
+    if wgit "$tree" diff --cached --quiet HEAD; then
+      wgit "$tree" cherry-pick --skip
+      dropped="$dropped- $(git log -1 --format='%h %s' "$commit")"$'\n'
+    else
+      GIT_EDITOR=true wgit "$tree" cherry-pick --continue >/dev/null
+    fi
+    auto_resolved="$auto_resolved$deleted"
+    cat "$work/pick-resolved.jsonl" >>"$work/auto-resolved.jsonl"
+  done
+  pick_status=0
+}
+
+# Simulate only the remaining picks, keeping the real branch at the last clean pick.
+write_blocked_manifest() {
+  local commit entry code path hunks subject temp diagnostic
+  temp="$manifest.tmp.$$"
+  new_worktree diagnostic "$last_clean_sha" --detach
+  diagnostic=$new_path
+  : >"$work/remaining.jsonl"
+  for commit in $stack_commits; do
+    [[ "$commit" == "$conflict_commit" || -s "$work/remaining.jsonl" ]] || continue
+    : >"$work/conflicts.jsonl"
+    if ! wgit "$diagnostic" cherry-pick --keep-redundant-commits "$commit" >"$work/diagnostic.log" 2>&1; then
+      wgit "$diagnostic" rev-parse --quiet --verify CHERRY_PICK_HEAD >/dev/null || {
+        cat "$work/diagnostic.log" >&2
+        exit 1
+      }
+      wgit "$diagnostic" status --porcelain=v1 -z --no-renames --untracked-files=no >"$work/conflict-status"
+      while IFS= read -r -d '' entry; do
+        code=${entry:0:2}
+        path=${entry:3}
+        case "$code" in
+          DD | AU | UD | UA | DU | AA | UU) ;;
+          *) continue ;;
+        esac
+        hunks=0
+        if [[ -f "$diagnostic/$path" && ! -L "$diagnostic/$path" ]]; then
+          hunks=$(grep -cE '^<+ HEAD(:.*)?$' "$diagnostic/$path") || [[ $? -eq 1 ]]
+        fi
+        jq -cn --arg status "$code" --arg path "$path" --argjson hunks "$hunks" \
+          '{status: $status, path: $path, hunks: $hunks}' >>"$work/conflicts.jsonl"
+        if wgit "$diagnostic" rev-parse --verify --quiet ":3:$path" >/dev/null; then
+          GIT_LITERAL_PATHSPECS=1 wgit "$diagnostic" checkout --theirs -- "$path" >/dev/null
+          GIT_LITERAL_PATHSPECS=1 wgit "$diagnostic" add -- "$path"
+        else
+          GIT_LITERAL_PATHSPECS=1 wgit "$diagnostic" rm --quiet -- "$path"
+        fi
+      done <"$work/conflict-status"
+      [[ -s "$work/conflicts.jsonl" ]] || { cat "$work/diagnostic.log" >&2; exit 1; }
+      if wgit "$diagnostic" diff --cached --quiet HEAD; then
+        wgit "$diagnostic" commit --quiet --allow-empty --no-edit
+      else
+        GIT_EDITOR=true wgit "$diagnostic" cherry-pick --continue >/dev/null
+      fi
+    fi
+    subject=$(git log -1 --format=%s "$commit")
+    jq -cn --arg sha "$commit" --arg subject "$subject" --slurpfile conflicts "$work/conflicts.jsonl" \
+      '{sha: $sha, subject: $subject, conflicts: $conflicts}' >>"$work/remaining.jsonl"
+  done
+  mkdir -p "$(dirname "$manifest")"
+  if ! jq -n --arg upstream "$upstream_sha" --arg main "$main_sha" --arg base "$base" --arg stack_ref "$stack_ref" \
+    --arg stack "$stack_sha" --arg source "$codemod_source" --arg codemod "$new_codemod_commit" \
+    --arg branch "$sync_branch" --arg last_clean "$last_clean_sha" --arg first "$conflict_commit" \
+    --argjson commits_behind "$upstream_count" --slurpfile commits "$work/remaining.jsonl" \
+    --slurpfile auto_resolved_ud "$work/auto-resolved.jsonl" '
+      {
+        schema_version: 1, upstream_sha: $upstream, main_sha: $main, base_branch: $base, stack_ref: $stack_ref,
+        stack_sha: $stack, codemod_source_sha: $source, codemod_sha: $codemod, sync_branch: $branch,
+        last_clean_sha: $last_clean, first_conflicting_sha: $first, commits_behind: $commits_behind,
+        remaining_shas: [$commits[].sha], commits: $commits, auto_resolved_ud: $auto_resolved_ud,
+        totals: {
+          remaining_commits: ($commits | length),
+          conflicted_commits: ([$commits[] | select(.conflicts | length > 0)] | length),
+          conflicted_files: ([$commits[].conflicts[]] | length),
+          hunks: ([$commits[].conflicts[].hunks] | add // 0),
+          auto_resolved_ud: ($auto_resolved_ud | length)
+        }
+      }
+    ' >"$temp" || ! mv -f "$temp" "$manifest"; then
+    rm -f "$temp"
+    echo "sync-upstream: could not write the manifest $manifest" >&2
+    exit 1
+  fi
+  echo "Manifest: $manifest"
+}
+
+# gate-exclude.txt comes from the main ref: one pathspec per line; whole lines starting with # are comments.
+excludes=("${DERIVED_EXCLUDES[@]}")
+while IFS= read -r line; do
+  line=$(printf '%s' "$line" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+  [[ -z "$line" || "$line" == "#"* ]] || excludes+=(":(top,exclude)$line")
+done < <(git show "$main_sha:scripts/sync/gate-exclude.txt" 2>/dev/null || true)
+
+gate_tree=""
+gate_codemod=""
+gate_diff=""
+gate_status=0
+# run_gate [worktree name]: assemble codemod + stack on the stack base and diff it against main.
+# Sets gate_status 0, 1 or 2.
+run_gate() {
+  new_worktree "${1:-gate}" "$stack_base" --detach
+  gate_tree=$new_path
+  run_codemod "$gate_tree" "$(git rev-parse --short "$stack_base")"
+  gate_codemod=$(git -C "$gate_tree" rev-parse HEAD)
+  echo "Picking $(printf '%s\n' "$stack_commits" | grep -c . || true) stack commits onto the stack base..."
+  pick_stack "$gate_tree" 0 "$stack_commits"
+  if [[ $pick_status -ne 0 ]]; then
+    echo "sync-upstream: the stack does not apply to its own base; fix l3/stack." >&2
+    gate_status=$pick_status
+    return 0
+  fi
+  gate_diff=$(git -C "$gate_tree" diff --name-status --no-renames HEAD "$main_sha" -- . "${excludes[@]}")
+  if [[ -n "$gate_diff" ]]; then
+    echo "Tree-match gate FAILED: codemod + $stack_ref differs from $main_ref in these paths:" >&2
+    printf '%s\n' "$gate_diff" >&2
+    echo "$(printf '%s\n' "$gate_diff" | grep -c .) paths differ (A: only on main, D: only in the stack, M: different)." >&2
+    echo "Fold them into l3/stack: scripts/sync/sync-upstream.sh fold, or list intentional drops in scripts/sync/gate-exclude.txt." >&2
+    gate_status=1
+    return 0
+  fi
+  echo "Tree-match gate passed: codemod + $stack_ref reproduces $main_ref."
+  gate_status=0
+}
+
+if [[ "$command_name" == gate ]]; then
+  run_gate
+  exit "$gate_status"
+fi
+
+if [[ "$command_name" == fold ]]; then
+  rules_changed=0
+  for file in $REBRAND_FILES; do
+    if [[ "$(git rev-parse --verify --quiet "$main_sha:scripts/rebrand/$file")" != \
+      "$(git rev-parse --verify --quiet "$stack_sha:scripts/rebrand/$file")" ]]; then
+      rules_changed=1
+    fi
+  done
+  if [[ $rules_changed -eq 1 ]]; then
+    # Rebuild the codemod commit with main's rules; folding their old output as hand edits would hide the change.
+    echo "Main's scripts/rebrand differs from $stack_ref: assembling with main's codemod."
+    load_codemod "$main_sha"
+  fi
+  run_gate
+  if [[ $gate_status -eq 0 ]]; then
+    echo "Nothing to fold." >&2
+    exit 1
+  fi
+  [[ $gate_status -eq 1 ]] || exit "$gate_status"
+  assembled_tree=$(git -C "$gate_tree" rev-parse 'HEAD^{tree}')
+  git -C "$gate_tree" diff -z --name-status --no-renames HEAD "$main_sha" -- . "${excludes[@]}" |
+    while IFS= read -r -d '' code && IFS= read -r -d '' path; do
+      if [[ "$code" == D ]]; then
+        GIT_LITERAL_PATHSPECS=1 wgit "$gate_tree" rm --quiet -- "$path"
+      else
+        GIT_LITERAL_PATHSPECS=1 wgit "$gate_tree" checkout "$main_sha" -- "$path"
+      fi
+    done
+  folded_tree=$(wgit "$gate_tree" write-tree)
+  main_short=$(git rev-parse --short "$main_sha")
+  branch=${stack_ref#refs/remotes/}
+  branch=${branch#origin/}
+  if [[ "$(git rev-parse "$gate_codemod^{tree}")" == "$(git rev-parse "$codemod_commit^{tree}")" ]]; then
+    parent=$stack_sha
+    push="git push origin <sha>:refs/heads/$branch"
+  else
+    # The fresh codemod output differs from the committed one: the fold sits on the rebuilt stack.
+    parent=$(git -C "$gate_tree" rev-parse HEAD)
+    push="git push origin <sha>:refs/heads/$branch --force-with-lease=$branch:$stack_sha"
+    echo "Note: the codemod output changed since $stack_ref was built, so the codemod commit was rebuilt."
+  fi
+  folded=$(git commit-tree "$folded_tree" -p "$parent" -m "chore(sync): fold $main_short into the stack")
+  echo "Fold commit: $folded"
+  if [[ $rules_changed -eq 1 || "$parent" != "$stack_sha" ||
+    "$assembled_tree" != "$(git rev-parse "$stack_sha^{tree}")" ]]; then
+    echo "Verifying that the folded stack reproduces $main_ref with its own committed codemod..."
+    load_stack "$folded"
+    load_codemod "$folded"
+    run_gate verify
+    if [[ $gate_status -ne 0 ]]; then
+      echo "sync-upstream: the folded stack $folded does not pass the gate; not pushing it." >&2
+      exit "$gate_status"
+    fi
+  fi
+  echo "Push it with: ${push/<sha>/$folded}"
+  exit 0
+fi
+
+# Shared by sync and finish.
+upstream_short=$(git rev-parse --short "$upstream_sha")
+upstream_count=$(git rev-list --count "$stack_base..$upstream_sha")
+tree_match="not run"
+picks="not run"
+domain_check="not run"
+typecheck="not run"
+lint="not run"
+knip="not run"
+i18n="not run"
+tests="not run"
+desktop_build="not run"
+derive="not run"
+stack_tip=""
+main_paths_checked=""
+allowlist_diff=""
+domain_hits=""
+i18n_conflicts=""
+empty_resolutions=""
+check_logs=""
+leftover=""
+blocked=0
+
+render_report() {
+  {
+    echo "# Upstream sync $date_stamp"
+    echo
+    echo "- Upstream: \`$upstream_sha\` ($upstream_count commits since the stack base \`$(git rev-parse --short "$stack_base")\`)"
+    echo "- Branch: \`$sync_branch\` into \`$base\` (base commit \`$main_sha\`)"
+    if [[ -n "$stack_tip" ]]; then
+      echo "- New stack tip: \`$stack_tip\`."
+      if [[ "$base" == main ]]; then
+        echo "  After this PR merges, move l3/stack there:"
+        echo
+        echo "  \`\`\`sh"
+        echo "  git push origin $stack_tip:refs/heads/l3/stack --force-with-lease=l3/stack:$stack_sha"
+        echo "  \`\`\`"
+      else
+        echo "  Keep l3/stack at its current tip for this trial base."
+      fi
+    fi
+    echo
+    echo "## Gates"
+    echo
+    echo "| Gate | Result |"
+    echo "| --- | --- |"
+    echo "| Tree match (stack reproduces main) | $tree_match |"
+    echo "| Stack applies to upstream | $picks |"
+    echo "| Domain check | $domain_check |"
+    echo "| Lockfile and i18n catalogs | $derive |"
+    echo "| Typecheck | $typecheck |"
+    echo "| Lint | $lint |"
+    echo "| Knip | $knip |"
+    echo "| i18n check | $i18n |"
+    echo "| Tests | $tests |"
+    echo "| Desktop build | $desktop_build |"
+    echo
+    echo "## Auto-resolved conflicts"
+    echo
+    if [[ -n "$auto_resolved" ]]; then printf '%s' "$auto_resolved"; else echo "None."; fi
+    if [[ -n "$dropped" ]]; then
+      echo
+      echo "## Stack commits dropped as already upstream"
+      echo
+      printf '%s' "$dropped"
+    fi
+    if [[ "$command_name" == finish ]]; then
+      echo
+      render_resolver_decisions
+      echo
+      echo '## Base changes checked during resolution'
+      echo
+      echo "- Pinned main: \`$pinned_main\`"
+      echo "- Adopt onto: \`$main_sha\`"
+      if [[ -n "$main_paths_checked" ]]; then
+        echo
+        echo '```'
+        printf '%s' "$main_paths_checked"
+        echo '```'
+      else
+        echo '- Changed paths checked: none.'
+      fi
+      if [[ -n "$allowlist_diff" ]]; then
+        echo
+        echo '## Allowlist changes made during resolution'
+        echo
+        echo '```diff'
+        printf '%s\n' "$allowlist_diff"
+        echo '```'
+      fi
+    fi
+    if [[ -n "$conflict_commit" ]]; then
+      echo
+      if [[ $blocked -eq 1 ]]; then
+        echo "## Blocked"
+        echo
+        echo "Partial branch at \`$last_clean_sha\`. The manifest records every remaining pick."
+        jq -r '.totals |
+          "\(.remaining_commits) remaining commits, \(.conflicted_commits) with conflicts, \(.conflicted_files) files, \(.hunks) hunks."' "$manifest" || return 1
+      else
+        echo "## Conflict"
+      fi
+      echo
+      echo "Stack commit \`$(git log -1 --format='%h %s' "$conflict_commit")\` does not apply:"
+      echo
+      echo '```'
+      printf '%s' "$conflict_paths"
+      echo '```'
+    fi
+    if [[ -n "$gate_diff" ]]; then
+      echo
+      echo "## Paths that differ from main"
+      echo
+      echo '```'
+      printf '%s\n' "$gate_diff"
+      echo '```'
+    fi
+    if [[ -n "$domain_hits" ]]; then
+      echo
+      echo "## T3 domains left after the stack"
+      echo
+      echo '```'
+      printf '%s\n' "$domain_hits"
+      echo '```'
+    fi
+    if [[ -n "$i18n_conflicts" ]]; then
+      echo
+      echo "## i18n conflicts (main's translation kept; upstream also changed it)"
+      echo
+      echo '```'
+      printf '%s\n' "$i18n_conflicts"
+      echo '```'
+    fi
+    if [[ -n "$leftover" ]]; then
+      echo
+      echo "## Uncommitted changes left after install (not in the PR)"
+      echo
+      echo '```'
+      printf '%s\n' "$leftover"
+      echo '```'
+    fi
+    [[ -z "$check_logs" ]] || printf '\n%s' "$check_logs"
+  }
+}
+
+# Errexit is off in callers' || context, so every step is checked: a short write (disk full) fails.
+write_report() {
+  local content tmp="$report.tmp.$$"
+  content=$(render_report) || return 1
+  mkdir -p "$(dirname "$report")" || return 1
+  if ! printf '%s\n' "$content" >"$tmp" || ! mv -f "$tmp" "$report"; then
+    rm -f "$tmp"
+    return 1
+  fi
+  echo "Report: $report"
+}
+
+exit_with_report() {
+  if [[ $verify_only -eq 0 ]]; then
+    write_report || echo "sync-upstream: could not write the report $report" >&2
+  fi
+  exit "$1"
+}
+
+check_main_changes() {
+  local sha=$1 stage=$2 path display_path expected actual
+  main_paths_checked=""
+  gate_diff=""
+  git diff --name-only --no-renames --ignore-submodules=none -z "$pinned_main" "$main_sha" \
+    -- . "${DERIVED_EXCLUDES[@]}" >"$work/main-paths"
+  while IFS= read -r -d '' path; do
+    printf -v display_path '%q' "$path"
+    main_paths_checked+="$display_path"$'\n'
+    expected=$(git --literal-pathspecs ls-tree --full-tree "$main_sha" -- "$path")
+    actual=$(git --literal-pathspecs ls-tree --full-tree "$sha" -- "$path")
+    if [[ "$expected" != "$actual" ]]; then gate_diff+="$display_path"$'\n'; fi
+  done <"$work/main-paths"
+  if [[ -n "$gate_diff" ]]; then
+    tree_match="fail ($stage)"
+    echo "sync-upstream: these paths changed on main and differ $stage:" >&2
+    printf '%s' "$gate_diff" >&2
+    echo 'Fold those main changes into the stack (or the resolved picks) and re-run.' >&2
+    exit_with_report 1
+  fi
+  tree_match="pass (preflight and base changes $stage)"
+}
+
+load_resolved_allowlist() {
+  local path=scripts/rebrand/allowlist.txt
+  if ! git cat-file blob "$stack_tip:$path" >"$work/resolved-allowlist.txt" 2>/dev/null; then
+    domain_check="fail (missing allowlist)"
+    echo "sync-upstream: resolved stack tip $stack_tip has no $path" >&2
+    exit_with_report 1
+  fi
+  allowlist_diff=$(git diff --no-ext-diff --no-textconv --no-color --text "$codemod_source" "$stack_tip" -- "$path")
+  if [[ -n "$allowlist_diff" ]]; then
+    echo 'Allowlist changes made during resolution'
+    printf '%s\n' "$allowlist_diff"
+  fi
+  load_allow_patterns "$work/resolved-allowlist.txt"
+}
+
+# check_domains <commit> <stage>: no T3 domain may remain in that committed tree outside allowlist.txt.
+# Exits on a hit or a grep error.
+check_domains() {
+  local sha=$1 stage=$2 raw status=0
+  raw=$(git grep -nIE "$DOMAINS" "$sha" -- . ':!.repos' ':!pnpm-lock.yaml' ':!third-party-licenses') || status=$?
+  if [[ $status -gt 1 ]]; then
+    domain_check="fail (git grep error)"
+    echo "sync-upstream: git grep failed with status $status" >&2
+    exit_with_report 1
+  fi
+  domain_hits=""
+  if [[ $status -eq 0 ]]; then
+    # Allowlist patterns are anchored on "path:line:", so drop git grep's "<sha>:" prefix.
+    domain_hits=$(printf '%s\n' "$raw" | sed "s/^$sha://" | grep -vEf "$work/allow-patterns.txt") || status=$?
+    if [[ $status -gt 1 ]]; then
+      domain_check="fail (allowlist pattern error)"
+      echo "sync-upstream: grep failed with status $status on scripts/rebrand/allowlist.txt" >&2
+      exit_with_report 1
+    fi
+  fi
+  if [[ -n "$domain_hits" ]]; then
+    domain_check="fail ($stage)"
+    echo "sync-upstream: T3 domains remain $stage:" >&2
+    printf '%s\n' "$domain_hits" >&2
+    exit_with_report 1
+  fi
+  domain_check=pass
+}
+
+check_result=""
+# run_check <name> <command...>: sets check_result to pass or fail; a failure is reported, not fatal.
+run_check() {
+  local name=$1
+  shift
+  local log="$work/check-$name.log"
+  echo "Running $name: $*"
+  if run_assembled "$tree" "$@" >"$log" 2>&1; then
+    check_result=pass
+  else
+    check_result=fail
+    check_logs="$check_logs<details><summary>$name failed (last 40 lines)</summary>"$'\n\n```\n'"$(tail -n 40 "$log")"$'\n```\n\n</details>\n'
+  fi
+}
+
+finalize_sync() {
+  local node_version package_manager
+  local -a install
+  if [[ -z "${SYNC_PNPM:-}" ]]; then
+    node_version=$(jq -er '.engines.node | strings | select(length > 0)' "$tree/package.json")
+    package_manager=$(jq -er '.packageManager | strings | select(length > 0)' "$tree/package.json")
+    install=(vp env exec --node "$node_version" --package-manager "$package_manager" -- pnpm install --no-frozen-lockfile)
+  else
+    install=(sh -c "$SYNC_PNPM")
+  fi
+  echo "Installing dependencies..."
+  if ! run_assembled "$tree" "${install[@]}"; then
+    derive="fail (install)"
+    exit_with_report 1
+  fi
+  echo "Deriving i18n catalogs..."
+  if ! run_assembled "$tree" node scripts/sync/i18n-derive.ts --base "$new_codemod_commit" \
+    --previous "$codemod_commit" --overlay "$main_sha" --conflicts "$work/i18n-conflicts.txt"; then
+    derive="fail (i18n)"
+    exit_with_report 1
+  fi
+  wgit "$tree" add -- pnpm-lock.yaml apps/web/src/i18n/translations apps/mobile/src/i18n/translations apps/desktop/src/i18n/translations
+  if ! wgit "$tree" diff --cached --quiet; then
+    wgit "$tree" commit --quiet --no-verify -m "chore(sync): regenerate the lockfile and i18n catalogs"
+  fi
+  derive=pass
+  # The checks below run code that could commit; everything after this adopts exactly this commit.
+  candidate=$(git -C "$tree" rev-parse HEAD)
+  i18n_conflicts=$(cat "$work/i18n-conflicts.txt")
+  leftover=$(wgit "$tree" status --porcelain --untracked-files=no)
+  if [[ $command_name == finish ]]; then
+    check_main_changes "$candidate" "after the lockfile and i18n commit"
+  fi
+  check_domains "$candidate" "after the lockfile and i18n commit"
+
+  if [[ $skip_checks -eq 1 ]]; then
+    typecheck=skipped
+    lint=skipped
+    knip=skipped
+    i18n=skipped
+    tests=skipped
+    desktop_build=skipped
+  else
+    run_check typecheck vp run typecheck
+    typecheck=$check_result
+    run_check lint vp run lint
+    lint=$check_result
+    run_check knip vp run knip:check
+    knip=$check_result
+    run_check i18n vp run i18n:check
+    i18n=$check_result
+    run_check tests vp run test
+    tests=$check_result
+    run_check desktop-build vp run build:desktop
+    desktop_build=$check_result
+  fi
+
+  # Adopt: main is the first parent, so the PR merges into main without conflicts and records upstream ancestry.
+  adopt=$(git commit-tree "$candidate^{tree}" -p "$main_sha" -p "$candidate" \
+    -m "chore(sync): adopt upstream $upstream_short")
+  if ! write_report; then
+    echo "sync-upstream: could not write the report $report" >&2
+    exit 1
+  fi
+}
+
+branch_ref="refs/heads/$sync_branch"
+
+require_unchecked_branch() {
+  local worktree_list
+  worktree_list=$(git worktree list --porcelain)
+  if grep -Fxq "branch $branch_ref" <<<"$worktree_list"; then
+    echo "sync-upstream: switch off $sync_branch before running finish" >&2
+    exit 1
+  fi
+}
+
+load_resolver_decisions() {
+  local line=0 action sha path reason
+  : >"$work/resolver-decisions"
+  for path in ${keep_upstream[@]+"${keep_upstream[@]}"}; do
+    printf '*\t%q\t%s\n' "$path" 'via --keep-upstream' >>"$work/resolver-decisions"
+  done
+  [[ -n "$decisions_file" ]] || return 0
+  while read -r action sha path reason || [[ -n "$action" ]]; do
+    line=$((line + 1))
+    [[ -n "$action" && "$action" != \#* ]] || continue
+    if [[ "$action" != keep-upstream || ! "$sha" =~ ^[0-9a-f]{4,40}$ || -z "$path" || -z "$reason" ]] ||
+      ! sha=$(git rev-parse --verify --quiet "$sha^{commit}") ||
+      ! grep -Fxq "$sha" <<<"$manifest_remaining"; then
+      echo "sync-upstream: $decisions_file:$line: expected keep-upstream <remaining stack SHA> <path> <reason>" >&2
+      exit 64
+    fi
+    printf '%s\t%q\t%s\n' "$sha" "$path" "$reason" >>"$work/resolver-decisions"
+  done <"$decisions_file"
+}
+
+render_resolver_decisions() {
+  local sha path reason
+  echo '## Resolver decisions'
+  echo
+  if [[ ! -s "$work/resolver-decisions" && -z "$empty_resolutions" ]]; then
+    echo 'None.'
+  else
+    while IFS=$'\t' read -r sha path reason; do
+      printf '    keep-upstream %s %s %s\n' "$sha" "$path" "$reason"
+    done <"$work/resolver-decisions"
+    [[ ! -s "$work/resolver-decisions" ]] || echo
+    printf '%s' "$empty_resolutions"
+  fi
+  echo
+  echo 'Path coverage is checked here. Hunk-level fidelity is checked by PR review.'
+}
+
+changed_paths() {
+  local path
+  git diff-tree -r --no-renames --ignore-submodules=none --name-only -z "$1" "$2" |
+    while IFS= read -r -d '' path; do printf '%q\n' "$path"; done
+}
+
+resolution_failed=0
+verify_resolution() {
+  local original=$1 resolved=$2 missing
+  changed_paths "$original^" "$original" >"$work/original-paths"
+  changed_paths "$resolved^" "$resolved" >"$work/resolved-paths"
+  if [[ -s "$work/original-paths" && ! -s "$work/resolved-paths" ]]; then
+    if [[ "${allow_empty} " != *" $original "* ]]; then
+      echo "sync-upstream: $resolved is empty for non-empty stack commit $original (use --allow-empty $original if intentional)" >&2
+      cat "$work/original-paths" >&2
+      resolution_failed=1
+    else
+      empty_resolutions="$empty_resolutions- \`$original\` resolved as empty in \`$resolved\`."$'\n'
+    fi
+    return 0
+  fi
+
+  changed_paths "$original" "$resolved" >"$work/different-paths"
+  missing=$(awk -F '\t' -v sha="$original" '
+    FILENAME == ARGV[1] { touched[$0] = 1; next }
+    FILENAME == ARGV[2] { different[$0] = 1; next }
+    FILENAME == ARGV[3] { if ($1 == sha || $1 == "*") kept[$2] = 1; next }
+    $0 in different && !($0 in touched) && !($0 in kept)
+  ' "$work/resolved-paths" "$work/different-paths" "$work/resolver-decisions" "$work/original-paths")
+  if [[ -n "$missing" ]]; then
+    echo "sync-upstream: $resolved leaves these paths from $original untouched and different from the stack:" >&2
+    printf '%s\n' "$missing" >&2
+    resolution_failed=1
+  fi
+}
+
+verify_stack_range() {
+  local kind=$1 original resolved original_subject resolved_subject
+  while IFS= read -r original; do
+    if ! IFS= read -r resolved <&3; then
+      echo "sync-upstream: $sync_branch is missing a $kind commit for $original" >&2
+      exit 1
+    fi
+    original_subject=$(git log -1 --format=%s "$original")
+    resolved_subject=$(git log -1 --format=%s "$resolved")
+    if [[ "$original_subject" != "$resolved_subject" ]]; then
+      echo "sync-upstream: $resolved must retain the subject of $original: $original_subject" >&2
+      exit 1
+    fi
+    if [[ "$kind" == clean ]]; then
+      if [[ "$(git rev-parse "$original^{tree}")" != "$(git rev-parse "$resolved^{tree}")" ]]; then
+        echo "sync-upstream: clean commit $resolved has a different tree from replayed commit $original" >&2
+        exit 1
+      fi
+    else
+      verify_resolution "$original" "$resolved"
+    fi
+  done
+  if IFS= read -r resolved <&3; then
+    echo "sync-upstream: unexpected $kind commit $resolved on $sync_branch" >&2
+    exit 1
+  fi
+}
+
+verify_resolved_stack() {
+  local original first=${manifest_remaining%%$'\n'*} clean=1 replayed_tip
+  : >"$work/original-clean"
+  : >"$work/original-remaining"
+  for original in $stack_commits; do
+    if [[ "$original" == "$first" ]]; then clean=0; fi
+    if [[ $clean -eq 1 ]]; then
+      printf '%s\n' "$original" >>"$work/original-clean"
+    else
+      printf '%s\n' "$original" >>"$work/original-remaining"
+    fi
+  done
+  if [[ "$(cat "$work/original-remaining")" != "$manifest_remaining" ]]; then
+    echo "sync-upstream: the manifest does not describe the remaining suffix of the trusted stack" >&2
+    exit 1
+  fi
+  if [[ "$(git rev-list --parents -n 1 "$new_codemod_commit")" != "$new_codemod_commit $upstream_sha" ]] ||
+    [[ "$(git log -1 --format=%s "$new_codemod_commit")" != "$CODEMOD_SUBJECT"* ]] ||
+    ! git merge-base --is-ancestor "$new_codemod_commit" "$last_clean_sha" ||
+    ! git merge-base --is-ancestor "$last_clean_sha" "$stack_tip" ||
+    [[ -n "$(git rev-list --merges "$new_codemod_commit..$stack_tip")" ]]; then
+    echo "sync-upstream: $sync_branch must extend the manifest's upstream, codemod and last clean pick in order" >&2
+    exit 1
+  fi
+
+  new_worktree verify-prefix "$new_codemod_commit" --detach
+  pick_stack "$new_path" 1 "$(cat "$work/original-clean")"
+  if [[ $pick_status -ne 0 ]]; then
+    echo "sync-upstream: the trusted clean prefix conflicts during replay" >&2
+    exit 1
+  fi
+  replayed_tip=$(wgit "$new_path" rev-parse HEAD)
+  if [[ "$(git rev-parse "$replayed_tip^{tree}")" != "$(git rev-parse "$last_clean_sha^{tree}")" ]]; then
+    echo "sync-upstream: replayed clean prefix does not match the tree at $last_clean_sha" >&2
+    exit 1
+  fi
+  git rev-list --reverse "$new_codemod_commit..$replayed_tip" >"$work/replayed-clean"
+  git rev-list --reverse "$new_codemod_commit..$last_clean_sha" >"$work/resolved-clean"
+  git rev-list --reverse "$last_clean_sha..$stack_tip" >"$work/resolved-remaining"
+  verify_stack_range clean <"$work/replayed-clean" 3<"$work/resolved-clean"
+  verify_stack_range resolved <"$work/original-remaining" 3<"$work/resolved-remaining"
+  [[ $resolution_failed -eq 0 ]] || exit 1
+}
+
+verify_only_stack_tip() {
+  local tip=$1 first second extra parent
+  read -r _ first second extra <<<"$(git rev-list --parents -n 1 "$tip")"
+  if [[ "$first" == "$main_sha" && -n "$second" && -z "$extra" &&
+    "$(git log -1 --format=%s "$tip")" == 'chore(sync): adopt upstream '* ]]; then
+    if [[ "$(git rev-parse "$tip^{tree}")" != "$(git rev-parse "$second^{tree}")" ]]; then
+      echo "sync-upstream: adopt commit $tip must have the assembled tree" >&2
+      exit 1
+    fi
+    tip=$second
+    read -r _ parent extra <<<"$(git rev-list --parents -n 1 "$tip")"
+    if [[ -n "$parent" && -z "$extra" &&
+      "$(git log -1 --format=%s "$tip")" == 'chore(sync): regenerate the lockfile and i18n catalogs' ]] &&
+      git diff-tree -r --quiet --ignore-submodules=none "$parent" "$tip" -- . "${DERIVED_EXCLUDES[@]}"; then
+      tip=$parent
+    fi
+  fi
+  printf '%s\n' "$tip"
+}
+
+if [[ $command_name == finish ]]; then
+  if [[ $verify_only -eq 0 ]]; then require_unchecked_branch; fi
+  stack_tip=$(resolve "$branch_ref")
+  if [[ $verify_only -eq 1 ]]; then stack_tip=$(verify_only_stack_tip "$stack_tip"); fi
+  load_resolver_decisions
+  verify_resolved_stack
+  picks="pass (resolved)"
+  auto_resolved=$(jq -r '.auto_resolved_ud[]? | "- `\(.path)`: deleted by stack commit \(.sha), modified upstream; kept deleted"' "$manifest")
+  check_main_changes "$stack_tip" "after the stack"
+  # Report missing base changes before rejecting a proposed base that is still local.
+  require_target_main
+  load_resolved_allowlist
+  check_domains "$stack_tip" "after the stack"
+  if [[ $verify_only -eq 1 ]]; then
+    echo "sync-upstream: verified resolved stack $stack_tip on $sync_branch"
+    echo "sync-upstream: base changes and domains passed ($pinned_main to $main_sha)"
+    render_resolver_decisions
+    exit 0
+  fi
+  new_worktree finish "$stack_tip" --detach
+  tree=$new_path
+  finalize_sync
+  require_unchecked_branch
+  git update-ref "$branch_ref" "$adopt" "$stack_tip"
+  echo "Branch $sync_branch is at $adopt."
+  exit 0
+fi
+
+if git show-ref --verify --quiet "$branch_ref"; then
+  echo "sync-upstream: branch $sync_branch already exists; delete it or pass --date" >&2
+  exit 1
+fi
+run_gate
+if [[ $gate_status -ne 0 ]]; then
+  tree_match=fail
+  exit_with_report "$gate_status"
+fi
+tree_match=pass
+
+new_worktree sync "$upstream_sha" --detach
+tree=$new_path
+run_codemod "$tree" "$upstream_short"
+new_codemod_commit=$(git -C "$tree" rev-parse HEAD)
+echo "Picking the stack onto upstream $upstream_short..."
+pick_stack "$tree" 1 "$stack_commits"
+if [[ $pick_status -ne 0 ]]; then
+  blocked=1
+  picks=blocked
+  last_clean_sha=$(git -C "$tree" rev-parse HEAD)
+  write_blocked_manifest
+  write_report
+  git branch "$sync_branch" "$last_clean_sha" || exit 1
+  echo "Blocked: branch $sync_branch is at $last_clean_sha."
+  exit 3
+fi
+picks=pass
+stack_tip=$(git -C "$tree" rev-parse HEAD)
+check_domains "$stack_tip" "after the stack"
+finalize_sync
+
+# Fails rather than moves the branch if it appeared meanwhile.
+git branch "$sync_branch" "$adopt" || exit 1
+echo "Branch $sync_branch is at $adopt."

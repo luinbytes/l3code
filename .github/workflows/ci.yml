@@ -1,6 +1,11 @@
 name: CI
 
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    # l3/stack carries the patch stack without its derived pnpm-lock.yaml (see scripts/sync/SYNC.md); it cannot install standalone.
+    branches-ignore: [l3/stack]
+  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
