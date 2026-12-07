@@ -8,9 +8,7 @@ import {
 import { resolveWorktreeL3Home } from "@l3tools/shared/devHome";
 import * as HostProcess from "@l3tools/shared/HostProcess";
 import { formatHostForUrl, isWildcardHost } from "@l3tools/shared/hostClassification";
-import { DEFAULT_SIGNAL_EXPORT } from "@l3tools/shared/observability";
 import { buildPairingAppLink } from "@l3tools/shared/remote";
-import * as OtelEnvironment from "@l3tools/shared/otelEnvironment";
 import {
   buildTailscaleHttpsBaseUrl,
   DEFAULT_TAILSCALE_SERVE_PORT,
@@ -349,13 +347,6 @@ const makePairServerConfig = Effect.fn(function* (input: {
     traceBatchWindowMs: 1_000,
     traceMaxBytes: 10 * 1024 * 1024,
     traceMaxFiles: 10,
-    otlpTracesUrl: undefined,
-    otlpMetricsUrl: undefined,
-    otlpLogsUrl: undefined,
-    otlpTracesExport: DEFAULT_SIGNAL_EXPORT,
-    otlpMetricsExport: DEFAULT_SIGNAL_EXPORT,
-    otlpLogsExport: DEFAULT_SIGNAL_EXPORT,
-    otelEnvironment: OtelEnvironment.none,
     mode: "web",
     port: state.port,
     host: state.host,

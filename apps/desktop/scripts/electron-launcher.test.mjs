@@ -21,7 +21,6 @@ describe("electron development launcher", () => {
       VITE_DEV_SERVER_URL: "http://127.0.0.1:8526",
       L3CODE_PORT: "16566",
       L3CODE_HOME: "/tmp/l3",
-      L3CODE_OTLP_PROTOCOL: "http/protobuf",
     });
 
     assert.include(
@@ -30,7 +29,7 @@ describe("electron development launcher", () => {
     );
     assert.include(
       environmentScript,
-      "if [ -z \"${L3CODE_OTLP_PROTOCOL:-}\" ]; then export L3CODE_OTLP_PROTOCOL='http/protobuf'; fi",
+      "if [ -z \"${L3CODE_HOME:-}\" ]; then export L3CODE_HOME='/tmp/l3'; fi",
     );
     assert.notInclude(environmentScript, "\nexport VITE_DEV_SERVER_URL=");
   });

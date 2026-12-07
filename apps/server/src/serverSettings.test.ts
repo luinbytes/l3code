@@ -465,7 +465,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
 
       yield* serverSettings.updateSettings({
-        observability: { otlpTracesUrl: "http://localhost:4318/v1/traces" },
+        sourceControlWritingStyle: { customInstructions: "Use the imperative mood." },
         textGenerationModelSelection: {
           instanceId: ProviderInstanceId.make("codex"),
           model: DEFAULT_SERVER_SETTINGS.textGenerationModelSelection.model,
@@ -481,14 +481,14 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       });
 
       const next = yield* serverSettings.updateSettings({
-        observability: { otlpMetricsUrl: "http://localhost:4318/v1/metrics" },
+        sourceControlWritingStyle: { followChangeRequestTemplates: false },
         textGenerationModelSelection: {
           options: [{ id: "fastMode", value: false }],
         },
       });
 
-      assert.equal(next.observability.otlpTracesUrl, "http://localhost:4318/v1/traces");
-      assert.equal(next.observability.otlpMetricsUrl, "http://localhost:4318/v1/metrics");
+      assert.equal(next.sourceControlWritingStyle.customInstructions, "Use the imperative mood.");
+      assert.equal(next.sourceControlWritingStyle.followChangeRequestTemplates, false);
       assert.deepEqual(
         next.textGenerationModelSelection,
         createModelSelection(
@@ -514,13 +514,11 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         filePath: config.settingsPath,
         contents: `{ "responseStreamingMode": "turn" }`,
       });
-      yield* serverSettings.updateSettings({
-        observability: { otlpTracesUrl: "http://localhost:4318/v1/traces" },
-      });
+      yield* serverSettings.updateSettings({ enablePreviewTunnel: false });
 
       const saved = yield* decodeServerSettingsJson(yield* fs.readFileString(config.settingsPath));
       assert.equal(saved.responseStreamingMode, "turn");
-      assert.equal(saved.observability.otlpTracesUrl, "http://localhost:4318/v1/traces");
+      assert.equal(saved.enablePreviewTunnel, false);
 
       yield* writeFileStringAtomically({
         filePath: config.settingsPath,
@@ -555,9 +553,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       yield* fs.writeFileString(config.settingsPath, raw);
 
       const error = yield* Effect.flip(
-        serverSettings.updateSettings({
-          observability: { otlpTracesUrl: "http://localhost:4318/v1/traces" },
-        }),
+        serverSettings.updateSettings({ enablePreviewTunnel: false }),
       );
 
       assert.equal(error.operation, "read-file");
@@ -1179,8 +1175,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         JSON.stringify({
           requireConnectDeviceApproval: true,
           githubStarPromptDismissed: true,
-          observability: { otlpTracesUrl: "http://traces", upstreamSampler: "always" },
-          agentFeedback: { upstreamOnly: { depth: 2 } },
+          agentFeedback: { mode: "auto", upstreamOnly: { depth: 2 } },
         }),
       );
       yield* serverSettings.updateSettings({ enablePreviewTunnel: false });
@@ -1190,14 +1185,13 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         requireConnectDeviceApproval: true,
         githubStarPromptDismissed: true,
         enablePreviewTunnel: false,
-        observability: { otlpTracesUrl: "http://traces", upstreamSampler: "always" },
-        agentFeedback: { upstreamOnly: { depth: 2 } },
+        agentFeedback: { mode: "auto", upstreamOnly: { depth: 2 } },
       });
 
       // Clearing a known field still clears it; the upstream app's own field stays.
-      yield* serverSettings.updateSettings({ observability: { otlpTracesUrl: "" } });
+      yield* serverSettings.updateSettings({ agentFeedback: { mode: "off" } });
       const cleared = JSON.parse(yield* fileSystem.readFileString(serverConfig.settingsPath));
-      assert.deepEqual(cleared.observability, { upstreamSampler: "always" });
+      assert.deepEqual(cleared.agentFeedback, { upstreamOnly: { depth: 2 } });
 
       // A default-valued selection is written whole, so its upstream field keeps it decodable.
       const selection = encodeModelSelection(DEFAULT_SERVER_SETTINGS.textGenerationModelSelection);

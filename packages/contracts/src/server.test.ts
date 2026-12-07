@@ -4,7 +4,6 @@ import { describe, expect, it } from "vite-plus/test";
 import { ExecutionEnvironmentDescriptor } from "./environment.ts";
 import {
   applyServerProviderDeltas,
-  OtlpEndpointCheckInput,
   resolveEnvironmentMachineKind,
   ServerConfigProviderStatusDeltasPayload,
   ServerObservability,
@@ -108,20 +107,18 @@ describe("server config forward compatibility", () => {
   });
 });
 
-describe("ServerObservability", () => {
-  const decodeServerObservability = Schema.decodeUnknownSync(ServerObservability);
+const decodeServerObservability = Schema.decodeUnknownSync(ServerObservability);
 
-  it("rejects an unknown endpoint source", () => {
-    expect(() =>
+describe("ServerObservability", () => {
+  it("ignores the OTLP fields older servers still send", () => {
+    expect(
       decodeServerObservability({
         logsDirectoryPath: "/tmp/l3/logs",
         localTracingEnabled: true,
         otlpTracesUrl: "https://collector.example.com/v1/traces",
-        otlpTracesSource: "cli",
         otlpTracesEnabled: true,
-        otlpMetricsEnabled: false,
       }),
-    ).toThrow();
+    ).toEqual({ logsDirectoryPath: "/tmp/l3/logs", localTracingEnabled: true });
   });
 });
 
@@ -153,18 +150,5 @@ describe("resolveEnvironmentMachineKind", () => {
     expect(
       resolveEnvironmentMachineKind({ environment: parsed, settings: decodeSettings({}) }),
     ).toBe("server");
-  });
-});
-
-describe("OtlpEndpointCheckInput", () => {
-  const decode = Schema.decodeUnknownSync(OtlpEndpointCheckInput);
-
-  it("accepts HTTP receivers only", () => {
-    expect(decode({ signal: "traces", url: "https://collector.example.com/v1/traces" }).url).toBe(
-      "https://collector.example.com/v1/traces",
-    );
-    for (const url of ["data:text/plain,ok", "file:///etc/hosts", "collector:4318/v1/traces"]) {
-      expect(() => decode({ signal: "traces", url })).toThrow();
-    }
   });
 });

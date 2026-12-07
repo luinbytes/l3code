@@ -7178,16 +7178,16 @@
   "29ae57a173db626e": "Ingen nyare version är tillgänglig än.",
   "9b6270295aed9be3": ["Version ", ["version"], " är tillgänglig."],
   "785d723afe13e35d": "Sök efter uppdateringar",
-  "c4ae929fdb6fc4e8": "Serveruppdateringar",
   "56a8ce1ec65b9995": ["Uppdaterad till ", ["version"], "."],
-  "4ed36b1c42bbf339": "Kunde inte uppdatera servern",
+  "048f1619c9b7a71d": "Uppdateringen misslyckades",
+  "15166c1be00d83be": "Inte tillgänglig",
   "e7c6cc381ebae7f4": ["Redo att uppdatera till ", ["version"]],
+  "56f4a07d3a111330": "Försök igen",
+  "804af8c456276953": "Appen och de valda servrarna startas om. Pågående trådar kan avbrytas.",
+  "08e2f613dd0a91c6": "Appen startas om. Pågående trådar kan avbrytas.",
+  "f3dd778ba0ee6de4": "Pågående trådar kan avbrytas.",
   "d1e37949be64f38d": "Stäng",
   "4b615738deb70c94": "Uppdatera alla",
-  "08e2f613dd0a91c6": "Appen startas om. Pågående trådar kan avbrytas.",
-  "804af8c456276953": "Appen och de valda servrarna startas om. Pågående trådar kan avbrytas.",
-  "f3dd778ba0ee6de4": "Pågående trådar kan avbrytas.",
-  "7cfdf0500df9d425": "Uppdatera allt",
   "9368db5a1b899018": "Uppdatera allt",
   "62ab89b9564dfb09": "Servrarna startar om och återansluter. Pågående trådar kan avbrytas.",
   "8df5e79b235d946a": ["Genererar om… (", ["count"], ")"],
@@ -7871,7 +7871,6 @@
     ["version"],
     " har laddats ned. Klicka för att starta om och installera."
   ],
-  "048f1619c9b7a71d": "Uppdateringen misslyckades",
   "da7dbb06eb0521bc": "Uppdaterad",
   "1d45e88138b4a837": "Uppdatering redo att laddas ned",
   "f44a122983fb1952": "Uppdatering redo att installeras",
@@ -9814,7 +9813,6 @@
   "e3738ef0423ddfe7": "Återställ till standard",
   "6db1a671fe0d556c": "Datorns belastning",
   "a249c54a2e2de3b4": "Processor",
-  "15166c1be00d83be": "Inte tillgänglig",
   "9086c514bf648d6b": [
     [
       "count",
@@ -10881,10 +10879,11 @@
   "231ebd12f91c2ba1": "Försök igen nu",
   "79be67c8885af022": "Återanslut",
   "8ebd39a6456ca0d9": "Uppdaterar servern",
+  "4ed36b1c42bbf339": "Kunde inte uppdatera servern",
   "8d70ceebf4477833": "Versionskonflikt",
   "68898ceffcc969e0": "Uppdatering tillgänglig.",
-  "56f4a07d3a111330": "Försök igen",
   "34c0716e0a543b58": "Stäng uppdateringsmeddelandet",
+  "c4ae929fdb6fc4e8": "Serveruppdateringar",
   "9d743826a077a1dd": "Koppla från server",
   "ae38902a1e844e8a": "Det gick inte att byta utcheckning",
   "47858a23ae75e538": "Utcheckningen byttes, men tråden kunde inte uppdateras",
@@ -18709,58 +18708,6 @@
   "a899361f5deb3476": "Alla lokala filer",
   "8c92f29a2b29adb5": "Ej committade ändringar",
   "deb572d6e83f3818": "Redigerade spårade filer",
-  "d359c0e820b71a1f": "Slutpunkt för spårningar",
-  "e3c9ceb7fbf1f7e7": "Slutpunkt för mätvärden",
-  "92331a279d905231": "Slutpunkt för loggar",
-  "a6fb4a7a5e002875": "Angiven av miljön",
-  "f0381bc9a7b934d9": "Angiven av skrivbordsappen",
-  "af08214326726066": "Av",
-  "c27287920a7628e6": ["Ansluten · ", ["ms"], " ms"],
-  "a93110dedc086b1c": ["Avvisad · HTTP ", ["status"]],
-  "1471c1a627424816": "Tidsgränsen överskreds",
-  "ae8232a856c7a755": "OpenTelemetry-export",
-  "56658a30ce5e5c0a": "Välj en miljö för att konfigurera dess telemetriexport.",
-  "94c6908fba9b107a": "Sparat. Starta om servern för att tillämpa.",
-  "9025be40db4cc87f": [
-    "Den här anslutningen saknar behörighet att ändra inställningar på ",
-    ["environment"],
-    "."
-  ],
-  "cf24fc99165c6b36": "Ange en HTTP- eller HTTPS-slutpunkt, eller lämna tomt för att inaktivera export.",
-  "87fb0a5eaba4f3c3": ["Körs: ", ["url"]],
-  "e5de18ea241cee1e": "Körning: inaktiverad",
-  "6d0831556a517821": "Skicka spårningar, mätvärden och loggar till en OTLP HTTP-mottagare. Starta om servern för att tillämpa. Miljövariabler åsidosätter de här inställningarna.",
-  "f7c3ae7a79ede728": "Testa",
-  "32714b603fb8d007": [
-    "Körs: ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " från",
-    " ",
-    {
-      "t": "code",
-      "i": 2,
-      "c": {
-        "i": 3,
-        "v": "v"
-      }
-    }
-  ],
-  "8fb3727695864f33": [
-    "Körning: inaktiverad från",
-    " ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "v": "v"
-      }
-    }
-  ],
-  "97585565390197f6": "Kasta",
   "9d751177d2dfe094": "Anslut",
   "1be0173cb31a7f78": "Använd den",
   "55691ca2a2110600": "Trådtitlar och annan genererad text",
@@ -18846,6 +18793,7 @@
     " svarade. Det fungerar."
   ],
   "74718b8533319acb": "Följer modellen för textgenerering",
+  "f7c3ae7a79ede728": "Testa",
   "b2ae5ae37b088f1b": "Inga modeller matchar.",
   "726e44c1a56e4a44": "Bakgrund",
   "89d6e86f80c8fc6b": "Verktygsfältets bakgrund",
@@ -19628,7 +19576,6 @@
   "53950e7deed2d40e": "cli terminal skal sökväg installera kommandorad",
   "85f5f7c3376675f8": "Välkomstsida",
   "52cc0414cbdbfbcf": "introduktion konfiguration första start kom igång agenter importera projekt",
-  "4a235d1b7925d25e": "OTel OTLP telemetri export slutpunkter loggar spår mätvärden Grafana",
   "ed563ada609c0b4a": "loggar spår processer resurshistorik fel spans cpu minne",
   "151694c78cda6562": "rapport bugg problem l3 team skicka återkoppling agenter verktyg automatiskt när jag ber om det",
   "5201b8c26ff58c79": "kortkommandon snabbtangenter kommandon tangentbindningar json",
@@ -19959,6 +19906,7 @@
   ],
   "bf51e139bf7b5f36": "Kunde inte ladda ned uppdateringen",
   "f2b9f0ec0a0cdd88": "Kunde inte starta nedladdningen av uppdateringen",
+  "7cfdf0500df9d425": "Uppdatera allt",
   "59872434619c8cae": [["tooltip"], ": ", ["detail"]],
   "27800417c1db21cd": "Versionsinformation för uppdateringen",
   "9dd53d8800e2c835": "Intel-version på Apple Silicon",

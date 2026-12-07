@@ -7979,16 +7979,16 @@
   "29ae57a173db626e": "Nowsza wersja nie jest jeszcze dostępna.",
   "9b6270295aed9be3": ["Wersja ", ["version"], " jest dostępna."],
   "785d723afe13e35d": "Sprawdź aktualizacje",
-  "c4ae929fdb6fc4e8": "Aktualizacje serwerów",
   "56a8ce1ec65b9995": ["Zaktualizowano do ", ["version"], "."],
-  "4ed36b1c42bbf339": "Nie udało się zaktualizować serwera",
+  "048f1619c9b7a71d": "Aktualizacja nie powiodła się",
+  "15166c1be00d83be": "Niedostępne",
   "e7c6cc381ebae7f4": ["Gotowy do aktualizacji do ", ["version"]],
+  "56f4a07d3a111330": "Ponów",
+  "804af8c456276953": "Aplikacja i wybrane serwery uruchomią się ponownie. Działające wątki mogą zostać przerwane.",
+  "08e2f613dd0a91c6": "Aplikacja uruchomi się ponownie. Działające wątki mogą zostać przerwane.",
+  "f3dd778ba0ee6de4": "Działające wątki mogą zostać przerwane.",
   "d1e37949be64f38d": "Zamknij",
   "4b615738deb70c94": "Zaktualizuj wszystkie",
-  "08e2f613dd0a91c6": "Aplikacja uruchomi się ponownie. Działające wątki mogą zostać przerwane.",
-  "804af8c456276953": "Aplikacja i wybrane serwery uruchomią się ponownie. Działające wątki mogą zostać przerwane.",
-  "f3dd778ba0ee6de4": "Działające wątki mogą zostać przerwane.",
-  "7cfdf0500df9d425": "Zaktualizuj wszystko",
   "9368db5a1b899018": "Zaktualizuj wszystko",
   "62ab89b9564dfb09": "Serwery uruchomią się ponownie i wznowią połączenie. Działające wątki mogą zostać przerwane.",
   "8df5e79b235d946a": ["Ponowne generowanie… (", ["count"], ")"],
@@ -8799,7 +8799,6 @@
     ["version"],
     " pobrana. Kliknij, aby ponownie uruchomić i zainstalować."
   ],
-  "048f1619c9b7a71d": "Aktualizacja nie powiodła się",
   "da7dbb06eb0521bc": "Aktualne",
   "1d45e88138b4a837": "Aktualizacja gotowa do pobrania",
   "f44a122983fb1952": "Aktualizacja gotowa do instalacji",
@@ -10811,7 +10810,6 @@
   "e3738ef0423ddfe7": "Przywróć domyślne",
   "6db1a671fe0d556c": "Obciążenie maszyny",
   "a249c54a2e2de3b4": "CPU",
-  "15166c1be00d83be": "Niedostępne",
   "9086c514bf648d6b": [
     [
       "count",
@@ -11937,10 +11935,11 @@
   "231ebd12f91c2ba1": "Ponów teraz",
   "79be67c8885af022": "Połącz ponownie",
   "8ebd39a6456ca0d9": "Aktualizowanie serwera",
+  "4ed36b1c42bbf339": "Nie udało się zaktualizować serwera",
   "8d70ceebf4477833": "Niezgodność wersji",
   "68898ceffcc969e0": "Dostępna aktualizacja.",
-  "56f4a07d3a111330": "Ponów",
   "34c0716e0a543b58": "Zamknij powiadomienie o aktualizacji",
+  "c4ae929fdb6fc4e8": "Aktualizacje serwerów",
   "9d743826a077a1dd": "Rozłącz serwer",
   "ae38902a1e844e8a": "Nie udało się przełączyć checkoutu",
   "47858a23ae75e538": "Checkout przełączony, ale nie udało się zaktualizować wątku",
@@ -20233,58 +20232,6 @@
   "a899361f5deb3476": "Dowolne lokalne pliki",
   "8c92f29a2b29adb5": "Niezacommitowane zmiany",
   "deb572d6e83f3818": "Edytowane pliki śledzone",
-  "d359c0e820b71a1f": "Punkt końcowy trace'ów",
-  "e3c9ceb7fbf1f7e7": "Punkt końcowy metryk",
-  "92331a279d905231": "Punkt końcowy logów",
-  "a6fb4a7a5e002875": "Ustawione przez środowisko",
-  "f0381bc9a7b934d9": "Ustawione przez aplikację na pulpit",
-  "af08214326726066": "Wył.",
-  "c27287920a7628e6": ["Połączono · ", ["ms"], " ms"],
-  "a93110dedc086b1c": ["Odrzucono · HTTP ", ["status"]],
-  "1471c1a627424816": "Przekroczono limit czasu",
-  "ae8232a856c7a755": "Eksport OpenTelemetry",
-  "56658a30ce5e5c0a": "Wybierz jedno środowisko, aby skonfigurować jego eksporty telemetrii.",
-  "94c6908fba9b107a": "Zapisano. Uruchom serwer ponownie, aby zastosować.",
-  "9025be40db4cc87f": [
-    "To połączenie nie ma uprawnień do zmiany ustawień na ",
-    ["environment"],
-    "."
-  ],
-  "cf24fc99165c6b36": "Podaj punkt końcowy HTTP lub HTTPS albo zostaw puste, aby wyłączyć eksport.",
-  "87fb0a5eaba4f3c3": ["Działa: ", ["url"]],
-  "e5de18ea241cee1e": "Działa: wyłączone",
-  "6d0831556a517821": "Wysyła trace'y, metryki i logi do odbiornika OTLP HTTP. Uruchom serwer ponownie, aby zastosować. Zmienne środowiskowe nadpisują te ustawienia.",
-  "f7c3ae7a79ede728": "Testuj",
-  "32714b603fb8d007": [
-    "Działa: ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " z",
-    " ",
-    {
-      "t": "code",
-      "i": 2,
-      "c": {
-        "i": 3,
-        "v": "v"
-      }
-    }
-  ],
-  "8fb3727695864f33": [
-    "Działa: wyłączone z",
-    " ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "v": "v"
-      }
-    }
-  ],
-  "97585565390197f6": "Odrzuć",
   "9d751177d2dfe094": "Połącz",
   "1be0173cb31a7f78": "Użyj tego",
   "55691ca2a2110600": "Tytuły wątków i inny generowany tekst",
@@ -20393,6 +20340,7 @@
     " odpowiedziało. Działa."
   ],
   "74718b8533319acb": "Podąża za modelem generowania tekstu",
+  "f7c3ae7a79ede728": "Testuj",
   "b2ae5ae37b088f1b": "Brak pasujących modeli.",
   "726e44c1a56e4a44": "Tło",
   "89d6e86f80c8fc6b": "Tło paska narzędzi",
@@ -21186,7 +21134,6 @@
   "53950e7deed2d40e": "cli terminal shell ścieżka instalacja wiersz poleceń",
   "85f5f7c3376675f8": "Strona powitalna",
   "52cc0414cbdbfbcf": "onboarding konfiguracja pierwsze uruchomienie zaczynamy agenci import projekty",
-  "4a235d1b7925d25e": "OTel OTLP telemetria eksport punkty końcowe logi trace'y metryki Grafana",
   "ed563ada609c0b4a": "logi trace'y procesy historia zasobów awarie spany cpu pamięć",
   "151694c78cda6562": "zgłoś błąd problem zespół l3 wyślij opinię agenci narzędzia automatycznie kiedy poproszę",
   "5201b8c26ff58c79": "skróty klawiszowe skróty komendy powiązania json",
@@ -21592,6 +21539,7 @@
   ],
   "bf51e139bf7b5f36": "Nie udało się pobrać aktualizacji",
   "f2b9f0ec0a0cdd88": "Nie udało się rozpocząć pobierania aktualizacji",
+  "7cfdf0500df9d425": "Zaktualizuj wszystko",
   "59872434619c8cae": [["tooltip"], ": ", ["detail"]],
   "27800417c1db21cd": "Informacje o wydaniu aktualizacji",
   "9dd53d8800e2c835": "Wersja Intel na Apple Silicon",
