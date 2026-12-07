@@ -5,9 +5,9 @@ Server observability has two outputs: pretty stdout logs and a local NDJSON trac
 Whether stdout is persisted depends on the launcher:
 
 - Terminal (`l3`, `vp run dev`): not persisted.
-- Boot service (launchd or systemd): stdout and stderr append to `<logs>/boot-service.log`.
+- Boot service (launchd, systemd, or Windows Task Scheduler): stdout and stderr append to `<logs>/boot-service.log`. On Windows, Task Scheduler passes `--log-file` to the launcher.
 - SSH-managed launch: `~/.l3/ssh-launch/<state>/server.log`.
-- Desktop: buffered child output is written to `<desktop logs>/server-child.log` only when the backend fails.
+- Desktop: buffered child output is written only when the backend fails: `<desktop logs>/server-child.log` for the primary backend, or `server-child-<sanitized-instance-id>.log` for secondary backends such as WSL.
 
 ## Local traces and event-loop stalls
 
