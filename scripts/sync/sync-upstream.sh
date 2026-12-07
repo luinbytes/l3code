@@ -25,14 +25,16 @@ Commands:
 
 Options:
   --upstream <ref>      upstream ref (default upstream/main)
-  --main <ref>          L3 main ref (default origin/main, or pinned SHA for finish)
-  --stack <ref>         patch stack ref (default origin/l3/stack, or pinned SHA for finish)
+  --base <branch>       target branch on origin (default main)
+  --main <ref>          L3 base ref (default origin/<base>, or pinned SHA for finish)
+  --stack <ref>         trusted patch stack ref (default origin/l3/stack)
   --codemod-from <ref>  take scripts/rebrand from this ref (default: the stack ref)
   --skip-checks         sync/finish: skip typecheck, tests and the desktop build
   --no-fetch            do not fetch origin and upstream
   --report <file>       sync/finish: report path (default <git dir>/sync-report.md)
   --manifest <file>     sync/finish: blocked manifest (default <git dir>/sync-manifest.json)
   --branch <name>       finish: resolved local sync branch, unchecked out
+  --allow-empty <sha>   finish: permit an empty resolution of this stack commit (repeatable)
   --date <YYYYMMDD>     sync: branch date (default today, UTC)
   -h, --help            show this help
 
@@ -64,16 +66,16 @@ case "${1:-}" in
 esac
 
 upstream_ref=upstream/main
-main_ref=origin/main
-stack_ref=origin/l3/stack
+base=main
+main_ref=""
+stack_ref=refs/remotes/origin/l3/stack
 codemod_from=""
 skip_checks=0
 fetch=1
 report=""
 manifest=""
 sync_branch=""
-main_given=0
-stack_given=0
+allow_empty=""
 date_stamp=$(date -u +%Y%m%d)
 
 need_value() {
@@ -86,19 +88,34 @@ need_value() {
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --upstream) need_value "$@"; upstream_ref=$2; shift 2 ;;
-    --main) need_value "$@"; main_ref=$2; main_given=1; shift 2 ;;
-    --stack) need_value "$@"; stack_ref=$2; stack_given=1; shift 2 ;;
+    --base) need_value "$@"; base=$2; shift 2 ;;
+    --main) need_value "$@"; main_ref=$2; shift 2 ;;
+    --stack) need_value "$@"; stack_ref=$2; shift 2 ;;
     --codemod-from) need_value "$@"; codemod_from=$2; shift 2 ;;
     --skip-checks) skip_checks=1; shift ;;
     --no-fetch) fetch=0; shift ;;
     --report) need_value "$@"; report=$2; shift 2 ;;
     --manifest) need_value "$@"; manifest=$2; shift 2 ;;
     --branch) need_value "$@"; sync_branch=$2; shift 2 ;;
+    --allow-empty)
+      need_value "$@"
+      if [[ $command_name != finish || ! "$2" =~ ^[0-9a-f]{40}$ ]]; then
+        echo "sync-upstream: --allow-empty requires finish and a full stack commit SHA" >&2
+        exit 64
+      fi
+      allow_empty="$allow_empty $2"
+      shift 2
+      ;;
     --date) need_value "$@"; date_stamp=$2; shift 2 ;;
     -h | --help) usage; exit 0 ;;
     *) echo "sync-upstream: unknown argument: $1" >&2; usage >&2; exit 64 ;;
   esac
 done
+
+if ! [[ "$base" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_./-]*$ ]] || ! git check-ref-format --branch "$base" >/dev/null 2>&1; then
+  echo "sync-upstream: expected a plain branch name for --base" >&2
+  exit 64
+fi
 
 if [[ ! "$date_stamp" =~ ^[0-9]{8}$ ]]; then
   echo "sync-upstream: --date must be YYYYMMDD" >&2
@@ -114,6 +131,7 @@ fi
 git_dir=$(git rev-parse --path-format=absolute --git-common-dir)
 report=${report:-"$git_dir/sync-report.md"}
 manifest=${manifest:-"$git_dir/sync-manifest.json"}
+if [[ "$manifest" != /* ]]; then manifest="$repo/$manifest"; fi
 
 if [[ $command_name == finish ]]; then
   if [[ ! "$sync_branch" =~ ^sync/upstream-[0-9]{8}$ ]]; then
@@ -122,21 +140,31 @@ if [[ $command_name == finish ]]; then
   fi
   date_stamp=${sync_branch#sync/upstream-}
   fetch=0
-  manifest_refs=$(jq -er --arg branch "$sync_branch" '
-    select(.schema_version == 1 and .sync_branch == $branch)
-    | [.upstream_sha, .main_sha, .stack_sha, .codemod_source_sha, .codemod_sha, .last_clean_sha]
-    | select(all(.[]; type == "string" and test("^[0-9a-f]{40}$")))
-    | join(" ")
-  ' "$manifest")
-  read -r upstream_ref pinned_main pinned_stack codemod_from new_codemod_commit last_clean_sha <<<"$manifest_refs"
-  [[ $main_given -eq 1 ]] || main_ref=$pinned_main
-  [[ $stack_given -eq 1 ]] || stack_ref=$pinned_stack
+  if ! manifest_refs=$(jq -ers --arg branch "$sync_branch" --arg base "$base" '
+    def sha: type == "string" and test("\\A[0-9a-f]{40}\\z");
+    select(length == 1) | .[0]
+    | select(type == "object" and .schema_version == 1 and .sync_branch == $branch
+             and (if has("base_branch") then .base_branch == $base else true end))
+    | [.upstream_sha, .main_sha, .stack_sha, .codemod_source_sha, .codemod_sha, .last_clean_sha] as $refs
+    | select(all($refs[]; sha) and
+             (.remaining_shas | type == "array" and length > 0 and all(.[]; sha)) and
+             .first_conflicting_sha == .remaining_shas[0])
+    | ($refs | join(" ")), .remaining_shas[]
+  ' "$manifest"); then
+    echo "sync-upstream: invalid manifest for $sync_branch on base $base: $manifest" >&2
+    exit 1
+  fi
+  read -r upstream_ref pinned_main pinned_stack codemod_from new_codemod_commit last_clean_sha \
+    <<<"${manifest_refs%%$'\n'*}"
+  manifest_remaining=${manifest_refs#*$'\n'}
+  main_ref=${main_ref:-$pinned_main}
 elif [[ -n "$sync_branch" ]]; then
   echo "sync-upstream: --branch is only for finish" >&2
   exit 64
 else
   sync_branch="sync/upstream-$date_stamp"
 fi
+main_ref=${main_ref:-refs/remotes/origin/$base}
 
 # Serialise heavy steps with other processes on this machine: flock (Linux), lockf (macOS).
 # Fail closed: running unlocked needs an explicit SYNC_HEAVY_LOCK=none.
@@ -156,6 +184,18 @@ heavy() {
   fi
 }
 
+run_assembled() (
+  local directory=$1 name
+  shift
+  cd "$directory" || exit 1
+  while IFS= read -r name; do
+    case "$name" in
+      *_TOKEN | *_SECRET | SYNC_GIT_AUTH) unset -v "$name" || exit 1 ;;
+    esac
+  done < <(compgen -e)
+  heavy "$@"
+)
+
 if [[ $fetch -eq 1 ]]; then
   git fetch --quiet origin
   git fetch --quiet upstream
@@ -171,7 +211,12 @@ upstream_sha=$(resolve "$upstream_ref")
 main_sha=$(resolve "$main_ref")
 stack_sha=$(resolve "$stack_ref")
 if [[ $command_name == finish && ( "$main_sha" != "$pinned_main" || "$stack_sha" != "$pinned_stack" ) ]]; then
-  echo "sync-upstream: --main and --stack must match the pinned manifest SHAs" >&2
+  echo "sync-upstream: the base and trusted stack refs must match the manifest SHAs (stack: $pinned_stack)" >&2
+  exit 1
+fi
+if [[ $command_name == sync || $command_name == finish ]] &&
+  ! git merge-base --is-ancestor "$main_sha" "refs/remotes/origin/$base"; then
+  echo "sync-upstream: $main_sha is not on origin/$base" >&2
   exit 1
 fi
 stack_base=$(git merge-base "$stack_sha" "$upstream_sha")
@@ -263,7 +308,7 @@ run_codemod() {
   mkdir -p "$tree/scripts/rebrand"
   cp "$work/rebrand/"* "$tree/scripts/rebrand/"
   echo "Running the codemod on upstream $upstream_short..."
-  if ! (cd "$tree" && heavy node scripts/rebrand/l3-codemod.ts --allow-domains 2>"$work/codemod.log"); then
+  if ! run_assembled "$tree" node scripts/rebrand/l3-codemod.ts --allow-domains 2>"$work/codemod.log"; then
     cat "$work/codemod.log" >&2
     exit 1
   fi
@@ -388,13 +433,13 @@ write_blocked_manifest() {
       '{sha: $sha, subject: $subject, conflicts: $conflicts}' >>"$work/remaining.jsonl"
   done
   mkdir -p "$(dirname "$manifest")"
-  if ! jq -n --arg upstream "$upstream_sha" --arg main "$main_sha" --arg stack_ref "$stack_ref" \
+  if ! jq -n --arg upstream "$upstream_sha" --arg main "$main_sha" --arg base "$base" --arg stack_ref "$stack_ref" \
     --arg stack "$stack_sha" --arg source "$codemod_source" --arg codemod "$new_codemod_commit" \
     --arg branch "$sync_branch" --arg last_clean "$last_clean_sha" --arg first "$conflict_commit" \
     --argjson commits_behind "$upstream_count" --slurpfile commits "$work/remaining.jsonl" \
     --slurpfile auto_resolved_ud "$work/auto-resolved.jsonl" '
       {
-        schema_version: 1, upstream_sha: $upstream, main_sha: $main, stack_ref: $stack_ref,
+        schema_version: 1, upstream_sha: $upstream, main_sha: $main, base_branch: $base, stack_ref: $stack_ref,
         stack_sha: $stack, codemod_source_sha: $source, codemod_sha: $codemod, sync_branch: $branch,
         last_clean_sha: $last_clean, first_conflicting_sha: $first, commits_behind: $commits_behind,
         remaining_shas: [$commits[].sha], commits: $commits, auto_resolved_ud: $auto_resolved_ud,
@@ -487,7 +532,8 @@ if [[ "$command_name" == fold ]]; then
     done
   folded_tree=$(wgit "$gate_tree" write-tree)
   main_short=$(git rev-parse --short "$main_sha")
-  branch=${stack_ref#origin/}
+  branch=${stack_ref#refs/remotes/}
+  branch=${branch#origin/}
   if [[ "$(git rev-parse "$gate_codemod^{tree}")" == "$(git rev-parse "$codemod_commit^{tree}")" ]]; then
     parent=$stack_sha
     push="git push origin <sha>:refs/heads/$branch"
@@ -527,6 +573,7 @@ derive="not run"
 stack_tip=""
 domain_hits=""
 i18n_conflicts=""
+empty_resolutions=""
 check_logs=""
 leftover=""
 blocked=0
@@ -536,7 +583,7 @@ render_report() {
     echo "# Upstream sync $date_stamp"
     echo
     echo "- Upstream: \`$upstream_sha\` ($upstream_count commits since the stack base \`$(git rev-parse --short "$stack_base")\`)"
-    echo "- Branch: \`$sync_branch\`"
+    echo "- Branch: \`$sync_branch\` into \`$base\` (base commit \`$main_sha\`)"
     if [[ -n "$stack_tip" ]]; then
       echo "- New stack tip: \`$stack_tip\`. After this PR merges, move l3/stack there:"
       echo
@@ -565,6 +612,12 @@ render_report() {
       echo "## Stack commits dropped as already upstream"
       echo
       printf '%s' "$dropped"
+    fi
+    if [[ -n "$empty_resolutions" ]]; then
+      echo
+      echo "## Explicitly allowed empty resolutions"
+      echo
+      printf '%s' "$empty_resolutions"
     fi
     if [[ -n "$conflict_commit" ]]; then
       echo
@@ -673,7 +726,7 @@ run_check() {
   shift
   local log="$work/check-$name.log"
   echo "Running $name: $*"
-  if (cd "$tree" && heavy "$@") >"$log" 2>&1; then
+  if run_assembled "$tree" "$@" >"$log" 2>&1; then
     check_result=pass
   else
     check_result=fail
@@ -682,21 +735,25 @@ run_check() {
 }
 
 finalize_sync() {
+  local node_version package_manager
+  local -a install
   check_domains "$stack_tip" "after the stack"
 
   if [[ -z "${SYNC_PNPM:-}" ]]; then
-    node_version=$(cd "$tree" && node -p 'require("./package.json").engines.node')
-    package_manager=$(cd "$tree" && node -p 'require("./package.json").packageManager')
-    SYNC_PNPM="vp env exec --node $node_version --package-manager $package_manager -- pnpm install --no-frozen-lockfile"
+    node_version=$(jq -er '.engines.node | strings | select(length > 0)' "$tree/package.json")
+    package_manager=$(jq -er '.packageManager | strings | select(length > 0)' "$tree/package.json")
+    install=(vp env exec --node "$node_version" --package-manager "$package_manager" -- pnpm install --no-frozen-lockfile)
+  else
+    install=(sh -c "$SYNC_PNPM")
   fi
-  echo "Installing: $SYNC_PNPM"
-  if ! (cd "$tree" && heavy sh -c "$SYNC_PNPM"); then
+  echo "Installing dependencies..."
+  if ! run_assembled "$tree" "${install[@]}"; then
     derive="fail (install)"
     exit_with_report 1
   fi
   echo "Deriving i18n catalogs..."
-  if ! (cd "$tree" && heavy node scripts/sync/i18n-derive.ts --base "$new_codemod_commit" \
-    --previous "$codemod_commit" --overlay "$main_sha" --conflicts "$work/i18n-conflicts.txt"); then
+  if ! run_assembled "$tree" node scripts/sync/i18n-derive.ts --base "$new_codemod_commit" \
+    --previous "$codemod_commit" --overlay "$main_sha" --conflicts "$work/i18n-conflicts.txt"; then
     derive="fail (i18n)"
     exit_with_report 1
   fi
@@ -744,18 +801,86 @@ require_unchecked_branch() {
   fi
 }
 
-verify_resolved_stack() {
-  local commit pending="" subjects="" expected="" actual="" manifest_shas first
-  manifest_shas=$(jq -er '.remaining_shas | select(all(.[]; test("^[0-9a-f]{40}$"))) | .[]' "$manifest")
-  first=$(jq -er '.first_conflicting_sha' "$manifest")
-  for commit in $stack_commits; do
-    [[ "$commit" == "$first" || -n "$pending" ]] || continue
-    pending="$pending$commit"$'\n'
-    subjects="$subjects$(git log -1 --format=%s "$commit")"$'\n'
+patch_id() {
+  git diff-tree -r --no-commit-id --no-renames --no-ext-diff --no-textconv --ignore-submodules=none \
+    --binary --unified=3 "$1^" "$1" | git patch-id --stable
+}
+
+changed_paths() {
+  git -c core.quotePath=true diff-tree -r --no-renames --ignore-submodules=none --name-only "$1" "$2"
+}
+
+verify_resolution() {
+  local original=$1 resolved=$2 missing
+  changed_paths "$original^" "$original" >"$work/original-paths"
+  changed_paths "$resolved^" "$resolved" >"$work/resolved-paths"
+  if [[ -s "$work/original-paths" && ! -s "$work/resolved-paths" ]]; then
+    if [[ "${allow_empty} " != *" $original "* ]]; then
+      echo "sync-upstream: $resolved is empty for non-empty stack commit $original (use --allow-empty $original if intentional)" >&2
+      cat "$work/original-paths" >&2
+      exit 1
+    fi
+    empty_resolutions="$empty_resolutions- \`$original\` resolved as empty in \`$resolved\`."$'\n'
+  fi
+
+  # Git's quoted path output gives awk a reversible, single-line key even for paths containing newlines.
+  changed_paths "$original" "$resolved" >"$work/different-paths"
+  missing=$(awk '
+    FILENAME == ARGV[1] { touched[$0] = 1; next }
+    FILENAME == ARGV[2] { different[$0] = 1; next }
+    $0 in different && !($0 in touched)
+  ' "$work/resolved-paths" "$work/different-paths" "$work/original-paths")
+  if [[ -n "$missing" ]]; then
+    echo "sync-upstream: $resolved leaves these paths from $original untouched and different from the stack:" >&2
+    printf '%s\n' "$missing" >&2
+    exit 1
+  fi
+}
+
+verify_stack_range() {
+  local kind=$1 original resolved original_subject resolved_subject original_patch resolved_patch
+  while IFS= read -r original; do
+    if ! IFS= read -r resolved <&3; then
+      echo "sync-upstream: $sync_branch is missing a $kind commit for $original" >&2
+      exit 1
+    fi
+    original_subject=$(git log -1 --format=%s "$original")
+    resolved_subject=$(git log -1 --format=%s "$resolved")
+    if [[ "$original_subject" != "$resolved_subject" ]]; then
+      echo "sync-upstream: $resolved must retain the subject of $original: $original_subject" >&2
+      exit 1
+    fi
+    if [[ "$kind" == clean ]]; then
+      original_patch=$(patch_id "$original")
+      resolved_patch=$(patch_id "$resolved")
+      if [[ "$original_patch" != "$resolved_patch" ]]; then
+        echo "sync-upstream: clean commit $resolved has a different patch ID from $original" >&2
+        exit 1
+      fi
+    else
+      verify_resolution "$original" "$resolved"
+    fi
   done
-  expected=${pending%$'\n'}
-  if [[ "$expected" != "$manifest_shas" ]]; then
-    echo "sync-upstream: the manifest does not describe the remaining suffix of the pinned stack" >&2
+  if IFS= read -r resolved <&3; then
+    echo "sync-upstream: unexpected $kind commit $resolved on $sync_branch" >&2
+    exit 1
+  fi
+}
+
+verify_resolved_stack() {
+  local original first=${manifest_remaining%%$'\n'*} clean=1
+  : >"$work/original-clean"
+  : >"$work/original-remaining"
+  for original in $stack_commits; do
+    if [[ "$original" == "$first" ]]; then clean=0; fi
+    if [[ $clean -eq 1 ]]; then
+      printf '%s\n' "$original" >>"$work/original-clean"
+    else
+      printf '%s\n' "$original" >>"$work/original-remaining"
+    fi
+  done
+  if [[ "$(cat "$work/original-remaining")" != "$manifest_remaining" ]]; then
+    echo "sync-upstream: the manifest does not describe the remaining suffix of the trusted stack" >&2
     exit 1
   fi
   if [[ "$(git rev-list --parents -n 1 "$new_codemod_commit")" != "$new_codemod_commit $upstream_sha" ]] ||
@@ -766,12 +891,11 @@ verify_resolved_stack() {
     echo "sync-upstream: $sync_branch must extend the manifest's upstream, codemod and last clean pick in order" >&2
     exit 1
   fi
-  actual=$(git log --reverse --format=%s "$last_clean_sha..$stack_tip")
-  if [[ "$actual" != "${subjects%$'\n'}" ]]; then
-    echo "sync-upstream: $sync_branch must contain one commit per remaining stack commit in order, with the original subjects" >&2
-    diff -u <(printf '%s\n' "${subjects%$'\n'}") <(printf '%s\n' "$actual") >&2
-    exit 1
-  fi
+
+  git rev-list --reverse "$new_codemod_commit..$last_clean_sha" >"$work/resolved-clean"
+  git rev-list --reverse "$last_clean_sha..$stack_tip" >"$work/resolved-remaining"
+  verify_stack_range clean <"$work/original-clean" 3<"$work/resolved-clean"
+  verify_stack_range resolved <"$work/original-remaining" 3<"$work/resolved-remaining"
 }
 
 if [[ $command_name == finish ]]; then

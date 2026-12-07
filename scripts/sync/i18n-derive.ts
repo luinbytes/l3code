@@ -1,16 +1,16 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off - a one-shot sync step; synchronous Node APIs keep it small.
-// Regenerates the GT catalogs of an assembled upstream sync and restores their translations.
-// Usage: node scripts/sync/i18n-derive.ts --base <rev> --previous <rev> --overlay <rev>
-//          [--conflicts <file>] [--root <dir>] [--skip-generate]
-//   --base       the new codemod commit; its locale catalogs are keyed by the hash of the T3 English.
-//   --previous   the stack's codemod commit (the last sync's upstream); the merge base per key.
-//   --overlay    the main ref; supplies L3-only translations and fork corrections.
-//   --conflicts  write one "<catalog> <key>" line per key both sides changed (main's value kept).
 // Run from the assembled tree root after dependencies are installed.
-import * as NodeChildProcess from "node:child_process";
-import * as NodeFS from "node:fs";
-import * as NodePath from "node:path";
+import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Console from "effect/Console";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import { Command, Flag } from "effect/cli";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import { loadCodemod, rekeyCatalog } from "../rebrand/l3-codemod.ts";
 
@@ -95,100 +95,195 @@ export const deriveLocale = (input: {
   return { ...result, carried: upstream.carried };
 };
 
-const git = (root: string, args: Array<string>) =>
-  NodeChildProcess.execFileSync("git", args, {
-    cwd: root,
-    encoding: "utf8",
-    maxBuffer: 256 * 1024 * 1024,
-    stdio: ["ignore", "pipe", "pipe"],
-  });
+class DeriveCommandError extends Schema.TaggedError<
+  DeriveCommandError,
+  { readonly brand: unique symbol }
+>()("DeriveCommandError", {
+  command: Schema.String,
+  cwd: Schema.String,
+  exitCode: Schema.Number,
+  stderr: Schema.String,
+}) {
+  override get message(): string {
+    return `${this.command} failed in ${this.cwd} (exit ${this.exitCode}) ${this.stderr.trim()}`;
+  }
+}
 
-const main = () => {
-  const args = process.argv.slice(2);
-  const option = (name: string) => {
-    const index = args.indexOf(name);
-    return index === -1 ? undefined : args[index + 1];
-  };
-  if (args.includes("--help") || args.includes("-h")) {
-    console.log(
-      "Usage: node scripts/sync/i18n-derive.ts --base <rev> --previous <rev> --overlay <rev> [--conflicts <file>] [--root <dir>] [--skip-generate]",
+class DeriveCodemodError extends Schema.TaggedError<
+  DeriveCodemodError,
+  { readonly brand: unique symbol }
+>()("DeriveCodemodError", {
+  root: Schema.String,
+  cause: Schema.Defect(),
+}) {
+  override get message(): string {
+    return `Unable to load the rebrand rules from ${this.root}`;
+  }
+}
+
+const CatalogJson = Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown), {
+  space: 2,
+});
+const decodeCatalog = Schema.decodeUnknownEffect(CatalogJson);
+const encodeCatalog = Schema.encodeEffect(CatalogJson);
+
+const git = Effect.fn("i18nDerive.git")(function* (cwd: string, args: Array<string>) {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const child = yield* spawner.spawn(ChildProcess.make("git", args, { cwd, stdin: "ignore" }));
+  const [stdout, stderr, exitCode] = yield* Effect.all(
+    [
+      Stream.mkString(Stream.decodeText(child.stdout)),
+      Stream.mkString(Stream.decodeText(child.stderr)),
+      child.exitCode,
+    ],
+    { concurrency: "unbounded" },
+  );
+  if (exitCode !== 0) {
+    return yield* new DeriveCommandError({
+      command: `git ${args.join(" ")}`,
+      cwd,
+      exitCode,
+      stderr,
+    });
+  }
+  return stdout;
+}, Effect.scoped);
+
+export const deriveCatalogs = Effect.fn("i18nDerive.deriveCatalogs")(function* (input: {
+  readonly root: string;
+  readonly base: string;
+  readonly previous: string;
+  readonly overlay: string;
+  readonly conflictsFile?: string | undefined;
+  readonly skipGenerate: boolean;
+}) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const root = path.resolve(input.root);
+  const resolve = (rev: string) =>
+    git(root, ["rev-parse", "--verify", "--end-of-options", `${rev}^{commit}`]).pipe(
+      Effect.map((stdout) => stdout.trim()),
     );
-    return;
-  }
-  const baseRev = option("--base");
-  const previousRev = option("--previous");
-  const overlayRev = option("--overlay");
-  const conflictsFile = option("--conflicts");
-  if (baseRev === undefined || previousRev === undefined || overlayRev === undefined) {
-    console.error("i18n-derive: --base, --previous and --overlay are required");
-    process.exit(2);
-  }
-  const root = NodePath.resolve(option("--root") ?? process.cwd());
-  // An unknown revision throws here, so a failed lookup below can only mean an absent path.
-  const resolve = (rev: string) => git(root, ["rev-parse", "--verify", `${rev}^{commit}`]).trim();
-  const base = resolve(baseRev);
-  const previousSha = resolve(previousRev);
-  const overlaySha = resolve(overlayRev);
+  const base = yield* resolve(input.base);
+  const previous = yield* resolve(input.previous);
+  const overlay = yield* resolve(input.overlay);
 
-  if (!args.includes("--skip-generate")) {
+  if (!input.skipGenerate) {
     for (const app of APPS) {
-      console.log(`${app}: vp run i18n:generate`);
-      NodeChildProcess.execFileSync("vp", ["run", "i18n:generate"], {
-        cwd: NodePath.join(root, app),
-        stdio: "inherit",
-      });
+      yield* Console.log(`${app}: vp run i18n:generate`);
+      const cwd = path.join(root, app);
+      const exitCode = yield* spawner.exitCode(
+        ChildProcess.make("vp", ["run", "i18n:generate"], {
+          cwd,
+          stdin: "inherit",
+          stdout: "inherit",
+          stderr: "inherit",
+        }),
+      );
+      if (exitCode !== 0) {
+        return yield* new DeriveCommandError({
+          command: "vp run i18n:generate",
+          cwd,
+          exitCode,
+          stderr: "",
+        });
+      }
     }
   }
 
-  const codemod = loadCodemod(root);
-  const show = (sha: string, path: string): Catalog => {
-    try {
-      git(root, ["cat-file", "-e", `${sha}:${path}`]);
-    } catch {
-      return {};
-    }
-    return JSON.parse(git(root, ["show", `${sha}:${path}`])) as Catalog;
-  };
-  const read = (path: string) =>
-    JSON.parse(NodeFS.readFileSync(NodePath.join(root, path), "utf8")) as Catalog;
+  const codemod = yield* Effect.try({
+    try: () => loadCodemod(root),
+    catch: (cause) => new DeriveCodemodError({ root, cause }),
+  });
+  const show = Effect.fn("i18nDerive.show")(function* (sha: string, relative: string) {
+    const entry = yield* git(root, ["--literal-pathspecs", "ls-tree", "-z", sha, "--", relative]);
+    if (entry.length === 0) return {};
+    return yield* git(root, ["show", `${sha}:${relative}`]).pipe(Effect.flatMap(decodeCatalog));
+  });
+  const read = (relative: string) =>
+    fs.readFileString(path.join(root, relative)).pipe(Effect.flatMap(decodeCatalog));
 
   const conflicts: Array<string> = [];
   for (const app of APPS) {
     const directory = `${app}/src/i18n/translations`;
-    const snapshot = (sha: string, path: string): Snapshot => ({
-      english: show(sha, `${directory}/en.json`),
-      locale: show(sha, path),
-    });
-    const english = read(`${directory}/en.json`);
-    const locales = NodeFS.readdirSync(NodePath.join(root, directory)).filter(
-      (name) => name.endsWith(".json") && name !== "en.json",
-    );
-    for (const name of locales) {
-      const path = `${directory}/${name}`;
+    const englishPath = `${directory}/en.json`;
+    const english = yield* read(englishPath);
+    const baseEnglish = yield* show(base, englishPath);
+    const previousEnglish = yield* show(previous, englishPath);
+    const overlayEnglish = yield* show(overlay, englishPath);
+    const names = yield* fs.readDirectory(path.join(root, directory));
+    for (const name of names) {
+      if (!name.endsWith(".json") || name === "en.json") continue;
+      const relative = `${directory}/${name}`;
       const result = deriveLocale({
         english,
-        generated: read(path),
-        base: snapshot(base, path),
-        previous: snapshot(previousSha, path),
-        main: snapshot(overlaySha, path),
-        rename: (text) => codemod.rewriteContent(path, text).text,
+        generated: yield* read(relative),
+        base: { english: baseEnglish, locale: yield* show(base, relative) },
+        previous: { english: previousEnglish, locale: yield* show(previous, relative) },
+        main: { english: overlayEnglish, locale: yield* show(overlay, relative) },
+        rename: (text) => codemod.rewriteContent(relative, text).text,
       });
       for (const key of result.conflicts) {
-        conflicts.push(`${path} ${key}`);
-        console.log(`${path}: conflict on ${key}; kept main's translation`);
+        conflicts.push(`${relative} ${key}`);
+        yield* Console.log(`${relative}: conflict on ${key}; kept main's translation`);
       }
-      NodeFS.writeFileSync(
-        NodePath.join(root, path),
-        `${JSON.stringify(result.locale, null, 2)}\n`,
-      );
-      console.log(
-        `${path}: ${result.carried} carried, ${result.overlaid} from main (${result.conflicts.length} conflicts), ${result.seeded} still seeded`,
+      const serialized = yield* encodeCatalog(result.locale);
+      yield* fs.writeFileString(path.join(root, relative), `${serialized}\n`);
+      yield* Console.log(
+        `${relative}: ${result.carried} carried, ${result.overlaid} from main (${result.conflicts.length} conflicts), ${result.seeded} still seeded`,
       );
     }
   }
-  if (conflictsFile !== undefined) {
-    NodeFS.writeFileSync(conflictsFile, conflicts.map((line) => `${line}\n`).join(""));
+  if (input.conflictsFile !== undefined) {
+    yield* fs.writeFileString(input.conflictsFile, conflicts.map((line) => `${line}\n`).join(""));
   }
-};
+});
 
-if (import.meta.main) main();
+const command = Command.make(
+  "i18n-derive",
+  {
+    base: Flag.String("base").pipe(
+      Flag.withSchema(Schema.NonEmptyString),
+      Flag.withDescription("New codemod commit whose catalogs are keyed by the upstream English."),
+    ),
+    previous: Flag.String("previous").pipe(
+      Flag.withSchema(Schema.NonEmptyString),
+      Flag.withDescription("Stack's previous codemod commit, used as the per-key merge base."),
+    ),
+    overlay: Flag.String("overlay").pipe(
+      Flag.withSchema(Schema.NonEmptyString),
+      Flag.withDescription("L3 base ref that supplies fork translations and corrections."),
+    ),
+    conflicts: Flag.String("conflicts").pipe(
+      Flag.withDescription("Write the catalog path and key for each conflicting translation."),
+      Flag.optional,
+    ),
+    root: Flag.String("root").pipe(
+      Flag.withDescription("Assembled checkout directory."),
+      Flag.withDefault("."),
+    ),
+    skipGenerate: Flag.Boolean("skip-generate").pipe(
+      Flag.withDescription("Use the catalogs already generated in the assembled checkout."),
+      Flag.withDefault(false),
+    ),
+  },
+  ({ base, previous, overlay, conflicts, root, skipGenerate }) =>
+    deriveCatalogs({
+      base,
+      previous,
+      overlay,
+      conflictsFile: Option.getOrUndefined(conflicts),
+      root,
+      skipGenerate,
+    }),
+).pipe(
+  Command.withDescription("Regenerate assembled sync catalogs and restore their translations."),
+);
+
+if (import.meta.main) {
+  Command.run(command, { version: "0.0.0" }).pipe(
+    Effect.provide(NodeServices.layer),
+    NodeRuntime.runMain,
+  );
+}

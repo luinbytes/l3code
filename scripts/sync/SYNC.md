@@ -2,7 +2,7 @@
 
 ## Model
 
-`upstream/main` stays pristine. The branch `l3/stack` holds an upstream commit (the stack base), then one codemod commit (`chore(sync): apply the L3 rebrand codemod ...`), then the hand-written L3 patch stack. A sync takes a newer upstream commit, runs the codemod from `scripts/rebrand/`, cherry-picks the stack onto it, regenerates derived files, runs the gates and opens a PR into `main`. The PR's last commit has `main` as its first parent, so it merges without conflicts and records upstream ancestry.
+`upstream/main` stays pristine. The branch `l3/stack` holds an upstream commit (the stack base), then one codemod commit (`chore(sync): apply the L3 rebrand codemod ...`), then the hand-written L3 patch stack. A sync takes a newer upstream commit, runs the codemod from `scripts/rebrand/`, cherry-picks the stack onto it, regenerates derived files, runs the gates and opens a PR into the base branch. The PR's last commit has the selected base commit as its first parent, so it merges without conflicts and records upstream ancestry.
 
 ## Run it
 
@@ -13,6 +13,8 @@ scripts/sync/sync-upstream.sh sync --skip-checks # full sync, without typecheck/
 ```
 
 Run these commands from a clean checkout. Assembly runs in detached worktrees beside the checkout. `sync` writes a report to `<git dir>/sync-report.md` and creates `sync/upstream-<YYYYMMDD>` as its last step. It refuses to replace an existing branch. Use `--help` for ref and path options.
+
+The base branch defaults to `main`. For a trial sync targeting an unmerged branch, pass `--base task/l3-sync-foundation` to `sync`, `finish` and `publish.sh`. The selected L3 base commit must be on the corresponding remote-tracking branch.
 
 The codemod takes about 40 seconds per run. `sync` runs it twice. Codemod runs, installs, i18n derivation, and checks take the lock `/tmp/l3-heavy.lock` with `flock` or macOS `lockf`. Override the path with `SYNC_HEAVY_LOCK`. Running without either tool requires `SYNC_HEAVY_LOCK=none`.
 
@@ -26,7 +28,7 @@ The codemod takes about 40 seconds per run. `sync` runs it twice. Codemod runs, 
 CI runs `sync` every three days and on demand in [the sync workflow](../../.github/workflows/sync-upstream.yml).
 
 - `assemble` runs upstream code with read-only permissions and no secrets. On exit 0 or 3 it uploads the branch bundle and report. Exit 3 also uploads the manifest.
-- `publish` runs `scripts/sync/publish.sh` from trusted `main`. It verifies that the bundle holds exactly the sync branch. For exit 0 it checks the adopt commit's parents and subject before opening a PR. For exit 3 it checks the partial tip and upstream/codemod ancestry before opening or updating a `sync-blocked` issue. The workflow marks the run failed after the blocked issue is published.
+- `publish` runs `scripts/sync/publish.sh` from trusted `main`. It verifies that the bundle holds exactly the sync branch. For exit 0 it checks the adopt commit's parents and subject before opening a PR. For exit 3 it checks the partial tip and upstream/codemod ancestry. It refuses to push if any workflow or composite action path differs from the trusted base commit. It updates an open issue only when the publishing account owns it and its body contains the marker for that partial tip. The workflow marks the run failed after the blocked issue is published.
 
 Set the CI secret `SYNC_TOKEN` to a token for `luinbytes` with write access to repository contents, pull requests, and issues. Local publishes use the active GitHub CLI credential or `GH_TOKEN` and check the account before writing. For a blocked run, `VERCEL_TOKEN` enables the optional Board notification. Set `VERCEL_BOARD_URL` to target a specific Board. To use the local Vercel CLI login, pass `--board`. Pass `--no-board` to skip the post. `--dry-run` prints the proposed commands and issue body without making external calls.
 
@@ -34,14 +36,14 @@ The first push requires an empty remote ref. If the push worked but opening the 
 
 ## Resolve a blocked sync
 
-The `sync-blocked` issue names upstream, the partial branch, and the first conflicting stack commit. It lists the status and conflict hunk count for each affected path, plus the full manifest. If the listing exceeds GitHub's issue limit, the issue gives per-commit totals and links to the workflow artifact. Later conflicts are estimates from a detached replay using the stack's side or deleting the path when the stack has no version. A zero hunk count can mean a binary or modify/delete conflict.
+The `sync-blocked` issue names the target base, upstream, the partial branch and the first conflicting stack commit. It lists the status and conflict hunk count for each affected path, plus the full manifest. Larger listings use per-commit counts or overall totals with a reference to the manifest. When only overall totals fit, the resolver command reads the pick list from the saved manifest. Later conflicts are estimates from a detached replay using the stack's side or deleting the path when the stack has no version. A zero hunk count can mean a binary or modify/delete conflict.
 
 1. Start a resolver thread in a separate checkout of the fork. Save the issue's manifest to an absolute path, or download `manifest.json` from the workflow. Use the issue's commands to fetch the partial branch and pinned stack. Verify the checked-out tip against `last_clean_sha`.
 2. Cherry-pick the issue's remaining SHAs in order with `git cherry-pick --keep-redundant-commits`. Resolve conflicts, stage the result, and continue. If Git refuses an empty resolution, run `git commit --allow-empty --no-edit` and continue any remaining picks. Keep every original commit subject.
-3. Switch off the sync branch to trusted `main`. Run `scripts/sync/sync-upstream.sh finish --branch <branch> --manifest <file>`. Use `--report <file>` to choose the report path. The manifest pins main and the stack. If you pass `--main` or `--stack`, their SHAs must match those pins.
-4. Run `scripts/sync/publish.sh --branch <branch> --manifest <file>`. If you chose a report path in step 3, pass it again. Close the issue after the PR opens. Lu approves and merges the PR.
+3. Switch to the trusted base checkout. With publishing credentials absent from the environment, run `scripts/sync/sync-upstream.sh finish --branch <branch> --manifest <file>`. Finish checks the manifest against `origin/l3/stack` by default. If that ref moved since assembly, verify the original stack tip independently and pass it with `--stack <ref>`. Use `--report <file>` to choose the report path.
+4. From the trusted checkout, run `scripts/sync/publish.sh --branch <branch> --manifest <file>` with publishing credentials. If you chose a report path in step 3, pass it again. Close the issue after the PR opens. Lu approves and merges the PR.
 
-`finish` requires the manifest's codemod commit directly on upstream. It verifies the original stack suffix and compares its ordered subjects to the linear commits after the last clean pick. A conflict resolution can change the patch ID, so keep the subject and one commit per pick. The shared sync steps run from a detached worktree. They check domains, regenerate the lockfile and i18n catalogs, scan the candidate again, and run checks. The local branch advances to the adopt commit after the report is written.
+`finish` requires one commit per original stack commit in order, with its original subject. It compares the patch IDs of the clean picks. Each resolved commit must touch every path changed by the original or already have the stack's version of that path. For a deliberately empty resolution of a non-empty commit, pass `--allow-empty <original-sha>`. Finish records the exception in the report and still checks every path. The shared sync steps run from a detached worktree and remove exported `*_TOKEN`, `*_SECRET` and `SYNC_GIT_AUTH` variables before running assembled code. The local branch advances to the adopt commit after the report is written.
 
 ## Gates
 

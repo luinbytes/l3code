@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vite-plus/test";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
 
-import { deriveLocale, overlayCatalog } from "./i18n-derive.ts";
+import { deriveCatalogs, deriveLocale, overlayCatalog } from "./i18n-derive.ts";
 
 describe("overlayCatalog", () => {
   const english = {
@@ -123,4 +125,16 @@ describe("deriveLocale", () => {
     expect(result.carried).toBe(1);
     expect(result.conflicts).toEqual([]);
   });
+});
+
+it.layer(NodeServices.layer)("deriveCatalogs", (it) => {
+  it.effect("fails when a snapshot revision cannot be resolved", () =>
+    Effect.gen(function* () {
+      const previous = "refs/l3-sync-test/absent snapshot";
+      const error = yield* Effect.flip(
+        deriveCatalogs({ root: ".", base: "HEAD", previous, overlay: "HEAD", skipGenerate: true }),
+      );
+      expect(error.message).toContain(previous);
+    }),
+  );
 });
