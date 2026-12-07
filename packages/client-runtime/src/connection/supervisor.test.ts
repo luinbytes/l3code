@@ -19,7 +19,6 @@ import * as Ref from "effect/Ref";
 import * as References from "effect/References";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import * as Clock from "effect/Clock";
 import * as TestClock from "effect/testing/TestClock";
 
 import type { WsRpcProtocolClient } from "../rpc/protocol.ts";
