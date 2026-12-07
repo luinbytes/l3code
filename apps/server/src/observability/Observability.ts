@@ -1,5 +1,5 @@
 import * as HttpObservability from "@l3tools/shared/httpObservability";
-import { makeLocalFileTracer, makeTraceSink } from "@l3tools/shared/observability";
+import { makeLocalFileTracer } from "@l3tools/shared/observability";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as LogLevel from "effect/LogLevel";
@@ -10,7 +10,6 @@ import * as Statement from "effect/sql/Statement";
 import * as ServerConfig from "../config.ts";
 import * as ResourceAttribution from "../resourceTelemetry/ResourceAttribution.ts";
 import * as ServerLogger from "../serverLogger.ts";
-import * as BrowserTraceCollector from "./BrowserTraceCollector.ts";
 import * as HeapAttribution from "./HeapAttribution.ts";
 
 export const layer = Layer.unwrap(
@@ -28,7 +27,7 @@ export const layer = Layer.unwrap(
 
     const layerTracer = Layer.unwrap(
       Effect.gen(function* () {
-        const sink = yield* makeTraceSink({
+        const tracer = yield* makeLocalFileTracer({
           filePath: config.serverTracePath,
           maxBytes: config.traceMaxBytes,
           maxFiles: config.traceMaxFiles,
@@ -41,14 +40,6 @@ export const layer = Layer.unwrap(
               count: stats.count,
               durationMs: stats.durationMs,
             }),
-        });
-
-        const tracer = yield* makeLocalFileTracer({
-          filePath: config.serverTracePath,
-          maxBytes: config.traceMaxBytes,
-          maxFiles: config.traceMaxFiles,
-          batchWindowMs: config.traceBatchWindowMs,
-          sink,
           sampleRoutineSpans:
             config.traceTimingEnabled &&
             LogLevel.isGreaterThanOrEqualTo(config.traceMinLevel, "Info"),
@@ -57,10 +48,7 @@ export const layer = Layer.unwrap(
         const heapAttribution = yield* HeapAttribution.make(tracer);
         yield* heapAttribution.run;
 
-        return Layer.mergeAll(
-          Layer.succeed(Tracer.Tracer, heapAttribution.tracer),
-          BrowserTraceCollector.layer(sink),
-        );
+        return Layer.succeed(Tracer.Tracer, heapAttribution.tracer);
       }),
     );
 

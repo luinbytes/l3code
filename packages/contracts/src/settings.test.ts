@@ -494,7 +494,7 @@ describe("ServerSettings project overrides across versions", () => {
   it("loads a settings file that still holds the retired OTLP endpoints", () => {
     const settings = decodeServerSettings({
       environmentIcon: "laptop",
-      observability: { otlpTracesUrl: "http://localhost:4318/v1/traces" },
+      observability: { otlpTracesUrl: "http://localhost:4318" },
     });
 
     expect(settings.environmentIcon).toBe("laptop");
