@@ -399,6 +399,9 @@ export const isProviderTextGenerationCapable = (snapshot: ServerProvider): boole
 export const ServerObservability = Schema.Struct({
   logsDirectoryPath: TrimmedNonEmptyString,
   localTracingEnabled: Schema.Boolean,
+  // Clients older than the OTLP export removal require these keys; servers always send false.
+  otlpTracesEnabled: Schema.optional(Schema.Boolean),
+  otlpMetricsEnabled: Schema.optional(Schema.Boolean),
 });
 export type ServerObservability = typeof ServerObservability.Type;
 

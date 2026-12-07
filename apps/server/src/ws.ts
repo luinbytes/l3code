@@ -1858,6 +1858,8 @@ export const layerWsRpc = (
           observability: {
             logsDirectoryPath: config.logsDir,
             localTracingEnabled: true,
+            otlpTracesEnabled: false,
+            otlpMetricsEnabled: false,
           },
           settings,
           ...(serverSettings.managedPolicy === undefined

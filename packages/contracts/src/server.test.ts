@@ -108,17 +108,44 @@ describe("server config forward compatibility", () => {
 });
 
 const decodeServerObservability = Schema.decodeUnknownSync(ServerObservability);
+const encodeServerObservability = Schema.encodeSync(ServerObservability);
+const decodeOldClientObservability = Schema.decodeUnknownSync(
+  Schema.Struct({
+    logsDirectoryPath: Schema.String,
+    localTracingEnabled: Schema.Boolean,
+    otlpTracesEnabled: Schema.Boolean,
+    otlpMetricsEnabled: Schema.Boolean,
+  }),
+);
 
 describe("ServerObservability", () => {
-  it("ignores the OTLP fields older servers still send", () => {
+  it("decodes the OTLP fields older servers still send", () => {
     expect(
       decodeServerObservability({
         logsDirectoryPath: "/tmp/l3/logs",
         localTracingEnabled: true,
-        otlpTracesUrl: "https://collector.example.com/v1/traces",
+        otlpTracesUrl: "https://collector.example.com",
         otlpTracesEnabled: true,
       }),
-    ).toEqual({ logsDirectoryPath: "/tmp/l3/logs", localTracingEnabled: true });
+    ).toEqual({
+      logsDirectoryPath: "/tmp/l3/logs",
+      localTracingEnabled: true,
+      otlpTracesEnabled: true,
+    });
+  });
+
+  it("encodes the OTLP flags clients from before their removal require", () => {
+    const encoded = encodeServerObservability({
+      logsDirectoryPath: "/tmp/l3/logs",
+      localTracingEnabled: true,
+      otlpTracesEnabled: false,
+      otlpMetricsEnabled: false,
+    });
+
+    expect(decodeOldClientObservability(encoded)).toMatchObject({
+      otlpTracesEnabled: false,
+      otlpMetricsEnabled: false,
+    });
   });
 });
 

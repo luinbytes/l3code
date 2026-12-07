@@ -1,6 +1,13 @@
 # Observability
 
-Server observability has two outputs: pretty stdout logs (not persisted locally, except SSH-managed launches at `~/.l3/ssh-launch/<state>/server.log`) and a local NDJSON trace file (always on).
+Server observability has two outputs: pretty stdout logs and a local NDJSON trace file (always on).
+
+Whether stdout is persisted depends on the launcher:
+
+- Terminal (`l3`, `vp run dev`): not persisted.
+- Boot service (launchd or systemd): stdout and stderr append to `<logs>/boot-service.log`.
+- SSH-managed launch: `~/.l3/ssh-launch/<state>/server.log`.
+- Desktop: buffered child output is written to `<desktop logs>/server-child.log` only when the backend fails.
 
 ## Local traces and event-loop stalls
 

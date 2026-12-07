@@ -1355,6 +1355,11 @@ it.effect.each([
         discovery === "direct-cached" ? endpoints : bound,
       );
       assert.isFalse(snapshot.config.settings.defaultAutoPull);
+      // Clients from before the OTLP export removal fail the session without these keys.
+      assert.include(snapshot.config.observability, {
+        otlpTracesEnabled: false,
+        otlpMetricsEnabled: false,
+      });
       assert.deepEqual(snapshot.config.keybindings, omitKeybindings ? [] : initialKeybindings);
       const duringDiscovery = yield* settings.updateSettings({ defaultAutoPull: true });
       const duringAck = yield* keybindings.upsertKeybindingRule({
