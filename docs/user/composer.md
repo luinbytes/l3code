@@ -53,7 +53,7 @@ Slash commands (such as `/compact` or `/context`) wait for the current turn to f
 
 ## Queue messages offline on mobile
 
-Mobile keeps local copies of draft attachments so you can preview them and queue messages offline. Uploads resume on reconnect, and drafts/queued messages survive app restarts and L3 Connect sign-out (restored when signing back into the same account).
+Mobile keeps local copies of draft attachments so you can preview them and queue messages offline. Uploads resume on reconnect, and drafts/queued messages survive app restarts.
 
 ## Custom models and defaults
 
@@ -148,6 +148,10 @@ of a copy elsewhere and choose **Use existing**. Local models use the GPU throug
 and Linux, and run on macOS, Windows, and Linux with glibc 2.28 or newer.
 
 On mobile, **Background playback** allows speech to continue while the app is in the background.
+
+## Improve a prompt
+
+Click the pen button beside the microphone to have a model rewrite your draft into a clearer prompt. The rewrite replaces the draft's text but is not sent; attachments and context chips stay. If you type while it runs, your edits win. Choose the model in **Settings → Threads → Prompt improvement model**. The rewrite runs with tools turned off, so Muse Code, ACP Registry agents, and OpenCode 1.x can't do it.
 
 ## Voice input
 

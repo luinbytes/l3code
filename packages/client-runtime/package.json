@@ -56,6 +56,10 @@
       "types": "./src/savedViews.ts",
       "default": "./src/savedViews.ts"
     },
+    "./prompt-improvement": {
+      "types": "./src/promptImprovement.ts",
+      "default": "./src/promptImprovement.ts"
+    },
     "./composerThreadItems": {
       "types": "./src/composerThreadItems.ts",
       "default": "./src/composerThreadItems.ts"
@@ -180,10 +184,6 @@
       "types": "./src/authorization/index.ts",
       "default": "./src/authorization/index.ts"
     },
-    "./connect-device-notices": {
-      "types": "./src/connectDeviceNotices.ts",
-      "default": "./src/connectDeviceNotices.ts"
-    },
     "./host-pressure-dismissals": {
       "types": "./src/hostPressureDismissals.ts",
       "default": "./src/hostPressureDismissals.ts"
@@ -251,10 +251,6 @@
     "./l3ToolSummary": {
       "types": "./src/l3ToolSummary.ts",
       "default": "./src/l3ToolSummary.ts"
-    },
-    "./relay": {
-      "types": "./src/relay/index.ts",
-      "default": "./src/relay/index.ts"
     },
     "./state/revisionedQuery": {
       "types": "./src/state/revisionedQuery.ts",
@@ -368,10 +364,6 @@
       "types": "./src/state/environmentHttpAuth.ts",
       "default": "./src/state/environmentHttpAuth.ts"
     },
-    "./state/connectMcpApproval": {
-      "types": "./src/state/connectMcpApproval.ts",
-      "default": "./src/state/connectMcpApproval.ts"
-    },
     "./state/peerPairingCode": {
       "types": "./src/state/peerPairingCode.ts",
       "default": "./src/state/peerPairingCode.ts"
@@ -400,10 +392,6 @@
       "types": "./src/state/projectGrouping.ts",
       "default": "./src/state/projectGrouping.ts"
     },
-    "./state/relay": {
-      "types": "./src/state/relayDiscovery.ts",
-      "default": "./src/state/relayDiscovery.ts"
-    },
     "./state/review": {
       "types": "./src/state/review.ts",
       "default": "./src/state/review.ts"
@@ -423,10 +411,6 @@
     "./state/server": {
       "types": "./src/state/server.ts",
       "default": "./src/state/server.ts"
-    },
-    "./state/outdatedServerUpdate": {
-      "types": "./src/state/outdatedServerUpdate.ts",
-      "default": "./src/state/outdatedServerUpdate.ts"
     },
     "./state/session": {
       "types": "./src/state/session.ts",
@@ -798,7 +782,6 @@
     "test": "vp test run"
   },
   "dependencies": {
-    "@pierre/diffs": "catalog:",
     "@l3tools/contracts": "workspace:*",
     "@l3tools/issue-tracker-linear": "workspace:*",
     "@l3tools/provider-acp-registry": "workspace:*",
@@ -813,6 +796,7 @@
     "@l3tools/shared": "workspace:*",
     "@l3tools/source-control-core": "workspace:*",
     "@l3tools/source-control-definitions": "workspace:*",
+    "@pierre/diffs": "catalog:",
     "@zip.js/zip.js": "2.25.0",
     "effect": "catalog:",
     "emojibase-data": "18.0.0",

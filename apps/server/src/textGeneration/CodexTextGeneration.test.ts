@@ -31,6 +31,7 @@ import { makeProcessProbe, processProbeSource } from "../testUtils/processProbe.
 import * as TextGeneration from "./TextGeneration.ts";
 import * as TextGenerators from "./TextGenerators.ts";
 import { makeCodexTextGeneration } from "./CodexTextGeneration.ts";
+import { CODEX_TOOL_FREE_ARGS } from "../provider/codexLaunchArgs.ts";
 import { writeFakeCli } from "@l3tools/provider-testing/fakeCli";
 const decodeCodexSettings = Schema.decodeSync(CodexSettings);
 
@@ -341,6 +342,62 @@ it.layer(layerCodexTextGenerationTest)("CodexTextGeneration", (it) => {
     ),
   );
 
+  it.effect("improves a prompt with tools off, after launch args that could turn them on", () =>
+    withFakeCodexEnv(
+      {
+        output: JSON.stringify({ prompt: "Fix the login bug." }),
+        launchArgs:
+          "--enable shell_tool -c features.shell_tool=true --enable=multi_agent_v2 -c features.hooks=true",
+        forbidArg: "features.hooks=true",
+        requireArg: `--config features.apps=false ${CODEX_TOOL_FREE_ARGS.join(" ")} --ephemeral`,
+      },
+      (textGeneration) =>
+        Effect.gen(function* () {
+          const result = yield* textGeneration.generateImprovedPrompt({
+            cwd: process.cwd(),
+            prompt: "fix login",
+            modelSelection: DEFAULT_TEST_MODEL_SELECTION,
+          });
+          expect(result.prompt).toBe("Fix the login bug.");
+        }),
+    ),
+  );
+
+  it.effect("refuses to improve a prompt when Codex cannot list its MCP servers", () =>
+    withFakeCodexEnv(
+      { output: JSON.stringify({ prompt: "Fix the login bug." }), mcpServers: 2 },
+      (textGeneration) =>
+        Effect.gen(function* () {
+          const error = yield* textGeneration
+            .generateImprovedPrompt({
+              cwd: process.cwd(),
+              prompt: "fix login",
+              modelSelection: DEFAULT_TEST_MODEL_SELECTION,
+            })
+            .pipe(Effect.flip);
+          expect(error.detail).toContain("could not list its MCP servers");
+        }),
+    ),
+  );
+
+  it.effect("leaves tools to the sandbox for other text generation", () =>
+    withFakeCodexEnv(
+      {
+        output: JSON.stringify({ title: "Remove default shapes" }),
+        forbidArg: "features.shell_tool=false",
+      },
+      (textGeneration) =>
+        Effect.gen(function* () {
+          const result = yield* textGeneration.generateThreadTitle({
+            cwd: process.cwd(),
+            message: "Remove default shapes from characters",
+            modelSelection: DEFAULT_TEST_MODEL_SELECTION,
+          });
+          expect(result.title).toBe("Remove default shapes");
+        }),
+    ),
+  );
+
   it.effect.each([
     { cliVersion: "0.166.0", expected: true },
     { cliVersion: "0.149.0", expected: false },
@@ -571,6 +628,7 @@ it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (prima
           generateBranchName: () => Effect.die("unused"),
           generateReviewGuide: () => Effect.die("unused"),
           generateTranscriptionPostProcessing: () => Effect.die("unused"),
+          generateImprovedPrompt: () => Effect.die("unused"),
           generateThreadTitle: (input) =>
             Effect.sync(() => {
               calls.push(input.modelSelection);
@@ -682,6 +740,7 @@ it.effect(
           generateBranchName: () => Effect.die("unused"),
           generateThreadTitle: () => Effect.die("unused"),
           generateTranscriptionPostProcessing: () => Effect.die("unused"),
+          generateImprovedPrompt: () => Effect.die("unused"),
           generateReviewGuide: (input) =>
             Effect.sync(() => {
               calls.push(input.modelSelection);

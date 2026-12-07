@@ -317,6 +317,7 @@ function createTextGeneration(
     generateReviewGuide: () => Effect.succeed({ stops: [] }),
     generateTranscriptionPostProcessing: () =>
       Effect.succeed({ transcription: "processed transcript" }),
+    generateImprovedPrompt: () => Effect.succeed({ prompt: "improved prompt" }),
     ...overrides,
   };
 
@@ -368,6 +369,7 @@ function createTextGeneration(
     generateReviewGuide: (input) => implementation.generateReviewGuide(input),
     generateTranscriptionPostProcessing: (input) =>
       implementation.generateTranscriptionPostProcessing(input),
+    generateImprovedPrompt: (input) => implementation.generateImprovedPrompt(input),
   };
 }
 
@@ -4427,21 +4429,21 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         yield* runGit(repoDir, ["push", "origin", "main"]);
         yield* configureVisibleRemoteUrlWithLocalRewrite(
           repoDir,
-          "pingdotgg",
+          "luinbytes",
           companionUrl,
           companionDir,
         );
         yield* runGit(repoDir, [
           "config",
-          "remote.pingdotgg.fetch",
-          "+refs/heads/*:refs/remotes/pingdotgg/*",
+          "remote.luinbytes.fetch",
+          "+refs/heads/*:refs/remotes/luinbytes/*",
         ]);
         yield* runGit(repoDir, ["checkout", "-b", "l3/private-fix"]);
         NodeFS.writeFileSync(NodePath.join(repoDir, "private.txt"), "private\n");
         yield* runGit(repoDir, ["add", "private.txt"]);
         yield* runGit(repoDir, ["commit", "-m", "Private fix"]);
-        yield* runGit(repoDir, ["push", "-u", "pingdotgg", "l3/private-fix"]);
-        const url = "https://source.tanstack.com/@pingdotgg/t3code/pull/42";
+        yield* runGit(repoDir, ["push", "-u", "luinbytes", "l3/private-fix"]);
+        const url = "https://source.tanstack.com/@luinbytes/l3code/pull/42";
         const source = createFakeSourceControlProvider({
           kind: "tanstack-source",
           prListOtherwise: [
@@ -4454,7 +4456,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
               state: "open",
               isCrossRepository: true,
               headRepositoryNameWithOwner: "luinbytes/l3code.private",
-              headRepositoryOwnerLogin: "pingdotgg",
+              headRepositoryOwnerLogin: "luinbytes",
             },
           ],
         });
