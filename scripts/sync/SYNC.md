@@ -7,14 +7,14 @@
 ## Run it
 
 ```sh
-scripts/sync/sync-upstream.sh gate              # does l3/stack still reproduce main?
-scripts/sync/sync-upstream.sh fold              # commit main's missing changes onto the stack
+scripts/sync/sync-upstream.sh gate              # does l3/stack still reproduce nightly?
+scripts/sync/sync-upstream.sh fold              # commit nightly's missing changes onto the stack
 scripts/sync/sync-upstream.sh sync --skip-checks # skip the six checks listed under Gates
 ```
 
 Run these commands from a clean checkout. Assembly runs in detached worktrees beside the checkout. `sync` writes a report to `<git dir>/sync-report.md` and creates `sync/upstream-<YYYYMMDD>` as its last step. It refuses to replace an existing branch. Use `--help` for ref and path options.
 
-The base branch defaults to `main`. For a trial sync targeting an unmerged branch, pass `--base task/l3-sync-foundation` to `sync`, `finish` and `publish.sh`. The selected L3 base commit must be on the corresponding remote-tracking branch.
+The base branch defaults to `nightly`. For a local trial sync targeting another branch, pass `--base <branch>` to `gate`, `sync`, `finish`, or `publish.sh`. `--main <ref>` pins the L3 base commit. The default is `origin/<base>` or the manifest's pinned commit for `finish`.
 
 The codemod takes about 40 seconds per run. `sync` runs it twice. Codemod runs, installs, i18n derivation, and checks take the lock `/tmp/l3-heavy.lock` with `flock` or macOS `lockf`. Override the path with `SYNC_HEAVY_LOCK`. Running without either tool requires `SYNC_HEAVY_LOCK=none`.
 
@@ -25,7 +25,7 @@ The codemod takes about 40 seconds per run. `sync` runs it twice. Codemod runs, 
 | 2    | The stack fails to apply to its own base. Repair `l3/stack` before retrying.                                                              |
 | 3    | The upstream replay hit a conflict. The branch points to the last clean pick and the manifest defaults to `<git dir>/sync-manifest.json`. |
 
-CI runs `sync` every three days and on demand in [the sync workflow](../../.github/workflows/sync-upstream.yml).
+CI runs `sync` at 05:17 UTC on every third day of the month and on demand in [the sync workflow](../../.github/workflows/sync-upstream.yml). Sync PRs target `nightly`. After they merge and CI passes, they can ship in the next [nightly promotion](../../docs/operations/03_release.md#promote-nightly).
 
 - `assemble` runs upstream code with read-only permissions and no secrets. On exit 0 or 3 it uploads the branch bundle and report. Exit 3 also uploads the manifest.
 - `publish` runs `scripts/sync/publish.sh` from trusted `main`. It verifies that the bundle holds exactly the sync branch. For exit 0 it checks the adopt commit's parents and subject before opening a PR. For exit 3 it checks the partial tip and upstream/codemod ancestry. Every workflow and composite action path present on the partial branch must match the trusted base byte for byte. Paths that have yet to be restored may be absent. It updates an open issue only when the publishing account owns it and its body contains the marker for that partial tip. The workflow marks the run failed after the blocked issue is published.
@@ -47,7 +47,7 @@ The `sync-blocked` issue names the target base, upstream, the partial branch and
 
 Use `--decisions <file>` to keep a path upstream for a specific commit. Each line takes `keep-upstream <stack-sha> <path> <reason>`. The SHA can be abbreviated if it is unambiguous. Repeat `--keep-upstream <path>` to keep paths upstream across the remaining stack, including paths with whitespace. Pass `--allow-empty <full-original-sha>` for a deliberately empty resolution of a non-empty commit. This exempts the entire commit from path checks. The report lists these exceptions under **Resolver decisions**.
 
-If the target base moved during resolution, pass `--main <ref>` with its current commit. It must descend from the manifest's pinned main and be on `origin/<base>`. Both the resolved stack tip and the final candidate must match that commit for every path changed since the pinned main, including deletions. The lockfile and generated i18n catalogs are excluded. Fold any missing base changes into the stack or the resolved picks. The report lists both base commits and the paths checked.
+If the target base moved during resolution, pass `--main <ref>` with its current commit. It must descend from the manifest's pinned base and be on `origin/<base>`. Both the resolved stack tip and the final candidate must match that commit for every path changed since the pinned base, including deletions. The lockfile and generated i18n catalogs are excluded. Fold any missing base changes into the stack or the resolved picks. The report lists both base commits and the paths checked.
 
 The domain check uses `scripts/rebrand/allowlist.txt` from the resolved stack tip. The file must exist. Changes from the pinned codemod source's allowlist are printed and included in the report.
 
@@ -57,7 +57,7 @@ Assembled code runs from a detached worktree with `env -i` and an allowlist for 
 
 ## Gates
 
-- **Tree match.** Codemod plus `l3/stack` on the stack base must equal `main`, except derived files and `scripts/sync/gate-exclude.txt`. A failure lists each differing path: `A` only on main, `D` only in the stack, `M` different. It means a change on main is not in the stack, or codemod rules changed without rebuilding the codemod commit.
+- **Tree match.** Codemod plus `l3/stack` on the stack base must equal `nightly` or the selected base, except derived files and `scripts/sync/gate-exclude.txt`. A failure lists differing paths. `A` is only on the base, `D` is only in the stack, and `M` is different. Fold missing base changes or rebuild the codemod commit if its rules changed.
 - **Stack applies.** Only one conflict is auto-resolved: a stack commit deletes a file upstream modified (status `UD`), and `git diff-tree --no-renames --diff-filter=D` on that stack commit lists that exact path. It stays deleted and the report lists it. Any other upstream conflict, including `UD` on an upstream rename target, produces the blocked branch and manifest with exit 3.
 - **Domain check.** After the stack, and again after the lockfile and i18n commit, no T3 domain may remain outside `scripts/rebrand/allowlist.txt`. It scans the committed tree (`git grep <sha>`), and the adopt commit is built on exactly that scanned commit. A grep error fails the sync.
 - **Typecheck, lint, Knip, i18n check, tests, desktop build.** `sync` and `finish` run these in order and report each result with a log tail on failure. Failures are non-blocking. `--skip-checks` skips all six.
@@ -66,13 +66,13 @@ Assembled code runs from a detached worktree with `env -i` and an allowlist for 
 
 Every hand-written L3 change that the codemod does not produce must reach `l3/stack`: cherry-pick it there after its PR merges, or run `fold` before the next sync. Otherwise the tree-match gate fails.
 
-Rename changes go in `scripts/rebrand/rules.json` and `allowlist.txt`, never as hand edits of renamed output. After changing the rules, rebuild the codemod commit: when main's `scripts/rebrand` differs from the stack's, `fold` assembles with main's codemod, replays the stack, adds the fold commit, and re-runs the gate on the result with its own committed rules. Whenever the regenerated codemod commit's tree differs from the stack's, the fold sits on the rebuilt stack. Only when that passes does it print the push, with `--force-with-lease` when history was rewritten.
+Rename changes go in `scripts/rebrand/rules.json` and `allowlist.txt`, never as hand edits of renamed output. After changing the rules, rebuild the codemod commit. When the base's `scripts/rebrand` differs from the stack's, `fold` assembles with the base's codemod, replays the stack, adds the fold commit, and re-runs the gate on the result with its own committed rules. Whenever the regenerated codemod commit's tree differs from the stack's, the fold sits on the rebuilt stack. Only when that passes does it print the push, with `--force-with-lease` when history was rewritten.
 
 To drop a path on purpose, mark it in AUDIT.md and add its pathspec to `scripts/sync/gate-exclude.txt`.
 
 ## After a sync PR merges
 
-After a sync PR merges into `main`, move `l3/stack` to the stack tip named in the PR body. Keep `l3/stack` at its current tip after trial-base merges.
+After a sync PR merges into `nightly`, move `l3/stack` to the stack tip named in the PR body. Keep `l3/stack` at its current tip after trial-base merges.
 
 ```sh
 git push origin <stack tip sha>:refs/heads/l3/stack --force-with-lease=l3/stack:<old tip>
@@ -83,7 +83,7 @@ git push origin <stack tip sha>:refs/heads/l3/stack --force-with-lease=l3/stack:
 Never in the stack and never tree-gated (`:(top,exclude)pnpm-lock.yaml` and `:(top,exclude,glob)apps/<app>/src/i18n/translations/*.json` for exactly `web`, `mobile` and `desktop`):
 
 - `pnpm-lock.yaml`: `pnpm install --no-frozen-lockfile` (`SYNC_PNPM` overrides the command).
-- `apps/{web,mobile,desktop}/src/i18n/translations/*.json`: `scripts/sync/i18n-derive.ts` runs `gt generate` in each app, carries each translation from the codemod commit's T3-English hash to the new L3-English hash, then merges each key three ways: upstream, `main` and the stack's previous codemod commit as the base, each rekeyed from its own `en.json`, so a `main` correction follows its key when the English hash moves. The side that changed from the base wins, even when it changed back to the English seed, so fork-only corrections survive. Without a deciding base, a side holding the seed or lacking the key yields. When both changed and differ, `main` wins and the report lists the key as an i18n conflict.
+- `apps/{web,mobile,desktop}/src/i18n/translations/*.json`: `scripts/sync/i18n-derive.ts` runs `gt generate` in each app, carries each translation from the codemod commit's T3-English hash to the new L3-English hash, then merges each key three ways: upstream, the L3 base, and the stack's previous codemod commit as the base, each rekeyed from its own `en.json`, so an L3 correction follows its key when the English hash moves. The side that changed from the base wins, even when it changed back to the English seed, so fork-only corrections survive. Without a deciding base, a side holding the seed or lacking the key yields. When both changed and differ, the L3 base wins and the report lists the key as an i18n conflict.
 
 ## Follow-ups
 
