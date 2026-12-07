@@ -169,6 +169,7 @@ import { useDictationShortcut } from "../../speech/useDictationShortcut";
 import { useDictationSubmissionShortcut } from "../../speech/useDictationSubmissionShortcut";
 import { useEnvironmentSpeechInput } from "../../speech/useEnvironmentSpeechInput";
 import { ComposerSpeechButton, ComposerSpeechRecordingPill } from "./ComposerSpeechButton";
+import { ComposerImprovePromptButton } from "./ComposerImprovePromptButton";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import { shortcutLabelForCommand, type ShortcutMatchContext } from "../../keybindings";
 import {
@@ -4167,6 +4168,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       },
     },
   );
+  const improvePromptDisabled = dictationDisabled || prompt.trim().length === 0;
   return (
     <form
       ref={composerFormRef}
@@ -4661,6 +4663,21 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     keepFullHistory={props.keepFullHistory}
                     onToggleKeepFullHistory={props.onToggleKeepFullHistory}
                   >
+                    {/* A pending question's answer is not the thread draft this rewrites. */}
+                    {voiceInputActive || activePendingProgress ? null : (
+                      <ComposerImprovePromptButton
+                        key={composerDraftTargetKey}
+                        environmentId={environmentId}
+                        disabled={improvePromptDisabled}
+                        draftTarget={composerDraftTarget}
+                        onImproved={(original, improved) =>
+                          promptRef.current === original &&
+                          applyPromptReplacementStable(0, original.length, improved, {
+                            expectedText: original,
+                          })
+                        }
+                      />
+                    )}
                     {speechInput.available ? (
                       <>
                         <ComposerSpeechRecordingPill
