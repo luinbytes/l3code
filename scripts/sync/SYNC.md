@@ -47,7 +47,11 @@ The `sync-blocked` issue names the target base, upstream, the partial branch and
 
 Use `--decisions <file>` to keep a path upstream for a specific commit. Each line takes `keep-upstream <stack-sha> <path> <reason>`. The SHA can be abbreviated if it is unambiguous. Repeat `--keep-upstream <path>` to keep paths upstream across the remaining stack, including paths with whitespace. Pass `--allow-empty <full-original-sha>` for a deliberately empty resolution of a non-empty commit. This exempts the entire commit from path checks. The report lists these exceptions under **Resolver decisions**.
 
-Add `--verify-only` to print the stack verification result and resolver decisions without running install, derivation or checks, writing a report file or advancing the branch. It also accepts an existing adopt commit and verifies the resolved stack beneath it. A normal `finish` advances the local branch after writing the report.
+If the target base moved during resolution, pass `--main <ref>` with its current commit. It must descend from the manifest's pinned main and be on `origin/<base>`. Both the resolved stack tip and the final candidate must match that commit for every path changed since the pinned main, including deletions. The lockfile and generated i18n catalogs are excluded. Fold any missing base changes into the stack or the resolved picks. The report lists both base commits and the paths checked.
+
+The domain check uses `scripts/rebrand/allowlist.txt` from the resolved stack tip. The file must exist. Changes from the pinned codemod source's allowlist are printed and included in the report.
+
+Add `--verify-only` to check the resolved stack, base changes and domains, and print resolver decisions. This skips install, derivation and build checks and leaves the report file and branch alone. It also accepts an existing adopt commit and verifies the resolved stack beneath it. A normal `finish` advances the local branch after writing the report.
 
 Assembled code runs from a detached worktree with `env -i` and an allowlist for the shell, toolchain, CI and lock settings. Locally, omitting `SSH_AUTH_SOCK` removes the environment pointer, but a discoverable agent socket and credential files in `HOME` remain reachable. Run `finish` from a credential-free account for full isolation. CI runs assembly in a separate read-only job without publishing credentials.
 
