@@ -865,7 +865,7 @@ export const make = Effect.gen(function* () {
   const reconcileLock = yield* Semaphore.make(1);
   let appliedPlatformRegistrations: ReadonlyArray<PlatformConnectionRegistration> | undefined;
   // Untraced: platforms repeat unchanged registrations every few seconds, and a
-  // span per poll would make idle clients export traces continuously.
+  // span per poll would make idle clients record traces continuously.
   const reconcilePlatform = Effect.fnUntraced(function* (
     platformRegistrations: ReadonlyArray<PlatformConnectionRegistration>,
   ) {
