@@ -7115,16 +7115,16 @@
   "29ae57a173db626e": "No newer version is available yet.",
   "9b6270295aed9be3": ["Version ", ["version"], " is available."],
   "785d723afe13e35d": "Check for updates",
-  "c4ae929fdb6fc4e8": "Server updates",
   "56a8ce1ec65b9995": ["Updated to ", ["version"], "."],
-  "4ed36b1c42bbf339": "Could not update server",
+  "048f1619c9b7a71d": "Update failed",
+  "15166c1be00d83be": "Unavailable",
   "e7c6cc381ebae7f4": ["Ready to update to ", ["version"]],
+  "56f4a07d3a111330": "Retry",
+  "804af8c456276953": "The app and selected servers will restart. Running threads may be interrupted.",
+  "08e2f613dd0a91c6": "The app will restart. Running threads may be interrupted.",
+  "f3dd778ba0ee6de4": "Running threads may be interrupted.",
   "d1e37949be64f38d": "Close",
   "4b615738deb70c94": "Update all",
-  "08e2f613dd0a91c6": "The app will restart. Running threads may be interrupted.",
-  "804af8c456276953": "The app and selected servers will restart. Running threads may be interrupted.",
-  "f3dd778ba0ee6de4": "Running threads may be interrupted.",
-  "7cfdf0500df9d425": "Update everything",
   "9368db5a1b899018": "Update everything",
   "62ab89b9564dfb09": "The servers will restart and reconnect. Running threads may be interrupted.",
   "8df5e79b235d946a": ["Regenerating… (", ["count"], ")"],
@@ -7789,7 +7789,6 @@
   "0290bf8141e1211f": ["Install failed for ", ["version"], ". Click to retry."],
   "4028a06ca7011326": "Update ready downloaded. Click to restart and install.",
   "37c66d57c4c2cc2d": ["Update ", ["version"], " downloaded. Click to restart and install."],
-  "048f1619c9b7a71d": "Update failed",
   "da7dbb06eb0521bc": "Up to date",
   "1d45e88138b4a837": "Update ready to download",
   "f44a122983fb1952": "Update ready to install",
@@ -9706,7 +9705,6 @@
   "e3738ef0423ddfe7": "Reset to default",
   "6db1a671fe0d556c": "Machine load",
   "a249c54a2e2de3b4": "CPU",
-  "15166c1be00d83be": "Unavailable",
   "9086c514bf648d6b": [
     [
       "count",
@@ -10757,10 +10755,11 @@
   "231ebd12f91c2ba1": "Retry now",
   "79be67c8885af022": "Reconnect",
   "8ebd39a6456ca0d9": "Updating server",
+  "4ed36b1c42bbf339": "Could not update server",
   "8d70ceebf4477833": "Version mismatch",
   "68898ceffcc969e0": "Update available.",
-  "56f4a07d3a111330": "Retry",
   "34c0716e0a543b58": "Dismiss update notice",
+  "c4ae929fdb6fc4e8": "Server updates",
   "9d743826a077a1dd": "Disconnect server",
   "ae38902a1e844e8a": "Failed to switch checkout",
   "47858a23ae75e538": "Checkout switched, but the thread could not be updated",
@@ -18601,58 +18600,6 @@
   "a899361f5deb3476": "Any local files",
   "8c92f29a2b29adb5": "Uncommitted changes",
   "deb572d6e83f3818": "Edited tracked files",
-  "d359c0e820b71a1f": "Traces endpoint",
-  "e3c9ceb7fbf1f7e7": "Metrics endpoint",
-  "92331a279d905231": "Logs endpoint",
-  "a6fb4a7a5e002875": "Set by environment",
-  "f0381bc9a7b934d9": "Set by desktop",
-  "af08214326726066": "Off",
-  "c27287920a7628e6": ["Connected · ", ["ms"], " ms"],
-  "a93110dedc086b1c": ["Rejected · HTTP ", ["status"]],
-  "1471c1a627424816": "Timed out",
-  "ae8232a856c7a755": "OpenTelemetry export",
-  "56658a30ce5e5c0a": "Choose one environment to configure its telemetry exports.",
-  "94c6908fba9b107a": "Saved. Restart the server to apply.",
-  "9025be40db4cc87f": [
-    "This connection lacks permission to change settings on ",
-    ["environment"],
-    "."
-  ],
-  "cf24fc99165c6b36": "Enter an HTTP or HTTPS endpoint, or leave empty to disable export.",
-  "87fb0a5eaba4f3c3": ["Running: ", ["url"]],
-  "e5de18ea241cee1e": "Running: Disabled",
-  "6d0831556a517821": "Send traces, metrics, and logs to an OTLP HTTP receiver. Restart the server to apply. Environment variables override these settings.",
-  "f7c3ae7a79ede728": "Test",
-  "32714b603fb8d007": [
-    "Running: ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " from",
-    " ",
-    {
-      "t": "code",
-      "i": 2,
-      "c": {
-        "i": 3,
-        "v": "v"
-      }
-    }
-  ],
-  "8fb3727695864f33": [
-    "Running: Disabled from",
-    " ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "v": "v"
-      }
-    }
-  ],
-  "97585565390197f6": "Discard",
   "9d751177d2dfe094": "Connect",
   "1be0173cb31a7f78": "Use it",
   "55691ca2a2110600": "Thread titles and other generated text",
@@ -18735,6 +18682,7 @@
     " answered. It works."
   ],
   "74718b8533319acb": "Follows the text generation model",
+  "f7c3ae7a79ede728": "Test",
   "b2ae5ae37b088f1b": "No models match.",
   "726e44c1a56e4a44": "Background",
   "89d6e86f80c8fc6b": "Toolbar background",
@@ -19497,7 +19445,6 @@
   "53950e7deed2d40e": "cli terminal shell path install command line",
   "85f5f7c3376675f8": "Welcome page",
   "52cc0414cbdbfbcf": "onboarding setup first run getting started agents import projects",
-  "4a235d1b7925d25e": "OTel OTLP telemetry export endpoints logs traces metrics Grafana",
   "ed563ada609c0b4a": "logs traces processes resource history failures spans cpu memory",
   "151694c78cda6562": "report bug problem l3 team send feedback agents tools automatic when i ask",
   "5201b8c26ff58c79": "keyboard shortcuts hotkeys commands bindings json",
@@ -19822,6 +19769,7 @@
   ],
   "bf51e139bf7b5f36": "Could not download update",
   "f2b9f0ec0a0cdd88": "Could not start update download",
+  "7cfdf0500df9d425": "Update everything",
   "59872434619c8cae": [["tooltip"], ": ", ["detail"]],
   "27800417c1db21cd": "Update release notes",
   "9dd53d8800e2c835": "Intel build on Apple Silicon",
