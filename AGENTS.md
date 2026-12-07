@@ -86,9 +86,19 @@ See [00_development.md](docs/operations/00_development.md) for setup, ports, see
 
 `evals/` checks how real models behave with L3 Code's model-facing text: agent instructions, MCP tool descriptions and schemas, and generated titles. Before changing that text, read [evals/README.md](evals/README.md) and run the evals it names. When fixing a model behavior bug, add a case that fails before the fix.
 
+## Branches, sync, and releases
+
+- **Branches.** `nightly` is the integration branch. Target it for every PR, including features, fixes, agent swarm work, and upstream syncs. `main` is the release branch and receives changes only through promotion from `nightly`. Lu decides when to merge.
+- **Releases.** Every three days, promotion from `nightly` to `main` triggers a build that publishes an automatically versioned GitHub Release with a Linux AppImage and `SHA256SUMS`. The built-in updater reads these releases. Linux updates automatically. macOS and Windows only get a manual download link.
+- **Upstream sync.** L3 Code syncs from `pingdotgg/t3code` using the [rebrand codemod](scripts/rebrand/) and the hand-written patch stack on `l3/stack`. Fold every hand-written L3 change into `l3/stack` with `scripts/sync/sync-upstream.sh fold`. The tree-match gate fails if the stack misses a change. See the [upstream sync guide](scripts/sync/SYNC.md).
+- **Sync conflicts.** The upstream sync Action runs every three days and targets `nightly` for its PRs. A conflict blocks the run and opens a `sync-blocked` issue. The resolver fixes the conflict, then runs `finish` for lint, Knip, `i18n:check`, typecheck, and tests.
+- **CI.** [CI](.github/workflows/ci.yml) splits `check` and `test-web` because CPU starvation on a shared runner made Chromium browser tests flaky. `l3/stack` omits the derived `pnpm-lock.yaml`. Pushes to `l3/stack` skip CI via `branches-ignore`.
+
 ## Pull requests
 
 - Never make a PR unless the developer explicitly asks you to do so.
+- Open PRs ready for review. Keep each PR to one problem. Name the exact head SHA in reviews and reports.
+- Keep commits and PRs free of AI or model attribution, `Co-Authored-By` trailers, and generated-by lines.
 - `origin` is not always GitHub. Check `git remote get-url origin` before your first forge command and use that forge's CLI and skill. See [Forge mirror](docs/operations/00_development.md#forge-mirror-optional).
 - Conventional commit titles, plain language: `fix(web): new threads no longer spike CPU`.
 - Body: the problem in a sentence or two, then how you fixed it.
