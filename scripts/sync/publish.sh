@@ -6,7 +6,7 @@ usage() {
 Usage: scripts/sync/publish.sh [options]
 
   --branch <name>        sync/upstream-<YYYYMMDD> (defaults to the manifest branch)
-  --base <branch>        target branch on origin (default main)
+  --base <branch>        target branch on origin (default nightly)
   --main-sha <sha>       expected base commit (defaults to the manifest or origin/<base>)
   --upstream-sha <sha>   expected upstream commit for a blocked bundle
   --bundle <file>        read the branch from this bundle instead of the local ref
@@ -26,7 +26,7 @@ die() {
 }
 
 branch=""
-base=main
+base=nightly
 main_sha=""
 upstream_sha=""
 bundle=""
@@ -127,11 +127,11 @@ fi
 
 [[ "$branch" =~ ^sync/upstream-[0-9]{8}$ ]] || die "expected --branch sync/upstream-<YYYYMMDD>"
 main_sha=${main_sha:-$(git rev-parse --verify "$base_ref^{commit}")}
-[[ "$main_sha" =~ ^[0-9a-f]{40}$ ]] || die "unexpected main SHA: $main_sha"
+[[ "$main_sha" =~ ^[0-9a-f]{40}$ ]] || die "unexpected base SHA: $main_sha"
 if [[ $blocked -eq 1 ]]; then
-  [[ "$main_sha" == "$manifest_main" ]] || die "main must match the manifest for --blocked"
+  [[ "$main_sha" == "$manifest_main" ]] || die "the base must match the manifest for --blocked"
 elif [[ -n "$manifest" ]]; then
-  git merge-base --is-ancestor "$manifest_main" "$main_sha" || die "$main_sha must descend from manifest main $manifest_main"
+  git merge-base --is-ancestor "$manifest_main" "$main_sha" || die "$main_sha must descend from manifest base $manifest_main"
 fi
 git merge-base --is-ancestor "$main_sha" "$base_ref" || die "$main_sha is not on origin/$base"
 
@@ -167,7 +167,7 @@ else
   read -r _ first second extra <<<"$(git rev-list --parents -n 1 "$tip")"
   if [[ "$first" != "$main_sha" || -z "$second" || -n "$extra" ||
     "$(git log -1 --format=%s "$tip")" != "chore(sync): adopt upstream"* ]]; then
-    die "$ref must be an adopt commit with main $main_sha as the first of its two parents"
+    die "$ref must be an adopt commit with base $main_sha as the first of its two parents"
   fi
   if [[ -n "$blocked_sha" ]]; then
     git merge-base --is-ancestor "$blocked_sha" "$second" || die "the adopt candidate must extend $blocked_sha"

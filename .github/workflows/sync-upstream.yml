@@ -5,6 +5,9 @@ on:
     - cron: "17 5 */3 * *"
   workflow_dispatch:
 
+env:
+  BASE_BRANCH: nightly
+
 permissions:
   contents: read
 
@@ -26,19 +29,20 @@ jobs:
       upstream_sha: ${{ steps.refs.outputs.upstream_sha }}
       outcome: ${{ steps.sync.outputs.outcome }}
     steps:
-      - name: Checkout main with full history
+      - name: Check out the sync base with full history
         id: refs
         # Anonymous fetch of the public repo: no credential is persisted for later steps.
         run: |
+          git check-ref-format "refs/heads/$BASE_BRANCH"
           git init --quiet
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
           git remote add upstream https://github.com/pingdotgg/t3code.git
           git sparse-checkout set --no-cone '/*' '!/.repos/'
           git fetch --quiet --no-tags origin \
-            +refs/heads/main:refs/remotes/origin/main \
+            "+refs/heads/$BASE_BRANCH:refs/remotes/origin/$BASE_BRANCH" \
             +refs/heads/l3/stack:refs/remotes/origin/l3/stack
           git fetch --quiet --no-tags upstream +refs/heads/main:refs/remotes/upstream/main
-          git checkout --quiet --detach origin/main
+          git checkout --quiet --detach "refs/remotes/origin/$BASE_BRANCH"
           git config user.name luinbytes
           git config user.email 42706009+luinbytes@users.noreply.github.com
           branch="sync/upstream-$(date -u +%Y%m%d)"
@@ -50,7 +54,7 @@ jobs:
           # Recorded before any assembled code runs; publish checks the bundle against it.
           {
             echo "branch=$branch"
-            echo "main_sha=$(git rev-parse origin/main)"
+            echo "main_sha=$(git rev-parse HEAD)"
             echo "upstream_sha=$(git rev-parse upstream/main)"
           } >> "$GITHUB_OUTPUT"
       - uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
@@ -75,7 +79,8 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/sync"
           status=0
-          scripts/sync/sync-upstream.sh sync --no-fetch --date "${BRANCH#sync/upstream-}" \
+          scripts/sync/sync-upstream.sh sync --no-fetch --base "$BASE_BRANCH" --main "$MAIN_SHA" \
+            --date "${BRANCH#sync/upstream-}" \
             --report "$RUNNER_TEMP/sync/sync-report.md" \
             --manifest "$RUNNER_TEMP/sync/manifest.json" || status=$?
           if [[ -f "$RUNNER_TEMP/sync/sync-report.md" ]]; then
@@ -107,16 +112,16 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
-      contents: write
-      pull-requests: write
-      issues: write
+      actions: read
     steps:
       - name: Check out trusted main
         run: |
+          git check-ref-format "refs/heads/$BASE_BRANCH"
           git init --quiet
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
           git sparse-checkout set --no-cone '/*' '!/.repos/'
-          git fetch --quiet --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          git fetch --quiet --no-tags origin +refs/heads/main:refs/remotes/origin/main \
+            "+refs/heads/$BASE_BRANCH:refs/remotes/origin/$BASE_BRANCH"
           git checkout --quiet --detach origin/main
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -143,7 +148,7 @@ jobs:
           VERCEL_BOARD_URL: ${{ secrets.VERCEL_BOARD_URL }}
         run: |
           : "${GH_TOKEN:?Set SYNC_TOKEN to a token for luinbytes}"
-          args=(--branch "$BRANCH" --main-sha "$MAIN_SHA" --bundle "$RUNNER_TEMP/sync/sync.bundle" \
+          args=(--branch "$BRANCH" --base "$BASE_BRANCH" --main-sha "$MAIN_SHA" --bundle "$RUNNER_TEMP/sync/sync.bundle" \
             --report "$RUNNER_TEMP/sync/sync-report.md")
           if [[ "$OUTCOME" == blocked ]]; then
             args+=(--blocked --upstream-sha "$UPSTREAM_SHA" --manifest "$RUNNER_TEMP/sync/manifest.json")

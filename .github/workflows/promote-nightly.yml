@@ -1,0 +1,97 @@
+name: Promote nightly
+
+on:
+  schedule:
+    - cron: "17 9 */3 * *"
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, edited, ready_for_review]
+
+permissions:
+  actions: read
+  checks: read
+  contents: read
+
+jobs:
+  promotion-source:
+    if: github.repository == 'luinbytes/l3code' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      sha: ${{ steps.nightly.outputs.sha }}
+    steps:
+      - name: Verify the nightly commit passed CI
+        id: nightly
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_HEAD: ${{ github.event.pull_request.head.ref }}
+          PR_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          PR_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          repo="repos/$GITHUB_REPOSITORY"
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            if [[ "$PR_HEAD" != nightly || "$PR_REPO" != "$GITHUB_REPOSITORY" ]]; then
+              echo '::error::Only the same-repository nightly branch can be promoted to main.'
+              exit 1
+            fi
+            sha="$PR_SHA"
+          else
+            sha=$(gh api "$repo/git/ref/heads/nightly" --jq .object.sha)
+            ahead=$(gh api "$repo/compare/main...$sha?per_page=1" --jq .ahead_by)
+            if [[ "$ahead" == 0 ]]; then
+              echo 'Nightly has no new commits to promote.'
+              exit 0
+            fi
+          fi
+          run=$(gh api --method GET "$repo/actions/workflows/ci.yml/runs" \
+            -f branch=nightly -f event=push -f "head_sha=$sha" -F per_page=1 \
+            --jq '.workflow_runs[0] // {}')
+          if [[ "$(jq -r .conclusion <<< "$run")" != success ]]; then
+            if [[ "$GITHUB_EVENT_NAME" != pull_request ]]; then
+              echo "Nightly CI for $sha has not passed. Skipping this promotion."
+              exit 0
+            fi
+            run_id=$(jq -r '.id // empty' <<< "$run")
+            if [[ -z "$run_id" ]]; then
+              echo "::error::No nightly push CI run for $sha. Rerun this check after CI passes."
+              exit 1
+            fi
+            gh run watch "$run_id" --repo "$GITHUB_REPOSITORY" --exit-status
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+  promote:
+    needs: promotion-source
+    if: github.event_name != 'pull_request' && needs.promotion-source.outputs.sha != ''
+    runs-on: ubuntu-24.04
+    permissions: {}
+    concurrency:
+      group: promote-nightly
+    steps:
+      - name: Open or queue the promotion pull request
+        env:
+          GH_TOKEN: ${{ secrets.PROMOTION_TOKEN }}
+          NIGHTLY_SHA: ${{ needs.promotion-source.outputs.sha }}
+        run: |
+          : "${GH_TOKEN:?Set PROMOTION_TOKEN to a token for luinbytes}"
+          test "$(gh api user --jq .login)" = luinbytes
+          repo="repos/$GITHUB_REPOSITORY"
+          sha=$(gh api "$repo/git/ref/heads/nightly" --jq .object.sha)
+          if [[ "$sha" != "$NIGHTLY_SHA" ]]; then
+            echo 'Nightly advanced during verification. Skipping this promotion.'
+            exit 0
+          fi
+          ahead=$(gh api "$repo/compare/main...$sha?per_page=1" --jq .ahead_by)
+          if [[ "$ahead" == 0 ]]; then
+            echo 'Nightly has no new commits to promote.'
+            exit 0
+          fi
+          pr=$(gh api --method GET "$repo/pulls" -f state=open -f base=main \
+            -f "head=$GITHUB_REPOSITORY_OWNER:nightly" --jq '.[0].number // empty')
+          if [[ -z "$pr" ]]; then
+            pr=$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head nightly \
+              --title 'chore(release): promote nightly' \
+              --body 'Promote nightly to main after the required checks pass.')
+          fi
+          gh pr merge "$pr" --repo "$GITHUB_REPOSITORY" --auto --merge --match-head-commit "$NIGHTLY_SHA"
