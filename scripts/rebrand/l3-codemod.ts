@@ -284,10 +284,15 @@ export const createCodemod = (config: RulesFile, allowlist: ReadonlyArray<RegExp
   };
 };
 
+// Lines of before that after no longer has; positional comparison would overcount once lines are deleted.
 const changedLineCount = (before: string, after: string) => {
-  const left = before.split("\n");
-  const right = after.split("\n");
-  return left.filter((line, index) => line !== right[index]).length;
+  const remaining = new Map<string, number>();
+  for (const line of after.split("\n")) remaining.set(line, (remaining.get(line) ?? 0) + 1);
+  return before.split("\n").filter((line) => {
+    const left = remaining.get(line) ?? 0;
+    remaining.set(line, left - 1);
+    return left <= 0;
+  }).length;
 };
 
 export const loadCodemod = (root: string) => {
