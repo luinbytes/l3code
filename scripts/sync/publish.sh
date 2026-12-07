@@ -120,14 +120,19 @@ if [[ -n "$manifest" ]]; then
   branch=${branch:-$manifest_branch}
   upstream_sha=${upstream_sha:-$manifest_upstream}
   main_sha=${main_sha:-$manifest_main}
-  [[ "$branch" == "$manifest_branch" && "$upstream_sha" == "$manifest_upstream" && "$main_sha" == "$manifest_main" ]] ||
-    die "the branch, upstream and main must match the manifest"
+  [[ "$branch" == "$manifest_branch" && "$upstream_sha" == "$manifest_upstream" ]] ||
+    die "the branch and upstream must match the manifest"
   [[ "$manifest_base" == - || "$manifest_base" == "$base" ]] || die "--base must match the manifest's base branch"
 fi
 
 [[ "$branch" =~ ^sync/upstream-[0-9]{8}$ ]] || die "expected --branch sync/upstream-<YYYYMMDD>"
 main_sha=${main_sha:-$(git rev-parse --verify "$base_ref^{commit}")}
 [[ "$main_sha" =~ ^[0-9a-f]{40}$ ]] || die "unexpected main SHA: $main_sha"
+if [[ $blocked -eq 1 ]]; then
+  [[ "$main_sha" == "$manifest_main" ]] || die "main must match the manifest for --blocked"
+elif [[ -n "$manifest" ]]; then
+  git merge-base --is-ancestor "$manifest_main" "$main_sha" || die "$main_sha must descend from manifest main $manifest_main"
+fi
 git merge-base --is-ancestor "$main_sha" "$base_ref" || die "$main_sha is not on origin/$base"
 
 ref="refs/heads/$branch"
