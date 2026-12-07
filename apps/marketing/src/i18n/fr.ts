@@ -19,11 +19,11 @@ export const fr: Messages = {
     description: "L3 Code. Le poste de pilotage open source pour agents de codage.",
     heroTitle: ["Le poste de pilotage", "open source", "pour agents de codage."],
     heroSub:
-      "Orchestrez Claude Code, Codex, Antigravity, OpenCode, Grok Build depuis une seule interface. Utilisez votre propre abonnement. Forkez tout le projet.",
+      "Orchestrez Claude Code, Codex, Antigravity, OpenCode, Grok Build et Muse Code depuis une seule interface. Utilisez votre propre abonnement. Forkez tout le projet.",
     sourceLink: "Volez notre code (légalement)",
     harnessTitle: "Apportez votre abonnement",
     harnessBody:
-      "L3 Code ne revend pas de tokens. Branchez Claude Code, Codex, Antigravity, OpenCode ou Grok Build avec les identifiants que vous avez déjà. Nous les orchestrons, vous gardez votre abonnement.",
+      "L3 Code ne revend pas de tokens. Branchez Claude Code, Codex, Antigravity, OpenCode, Grok Build ou Muse Code avec les identifiants que vous avez déjà. Nous les orchestrons, vous gardez votre abonnement.",
     googleSignIn: "Connexion Google",
     harnessPoints: [
       "Aucune clé revendue. Aucun quota imposé.",

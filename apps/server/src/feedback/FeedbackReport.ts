@@ -128,8 +128,8 @@ export class FeedbackStorageError extends Schema.TaggedError<FeedbackStorageErro
 /** The MCP client label `l3 feedback` signs in with, so its reports count as `cli`. */
 export const FEEDBACK_CLI_CLIENT_LABEL = "l3 feedback cli";
 
-/** Listed `l3` command paths a report may name. A CLI test keeps this in step with binCli. */
-export const L3_CLI_COMMANDS: ReadonlyArray<string> = [
+/** Listed `l3` command paths a report may name. */
+const L3_CLI_COMMANDS: ReadonlyArray<string> = [
   "l3",
   "l3 help",
   "l3 serve",
@@ -145,6 +145,7 @@ export const L3_CLI_COMMANDS: ReadonlyArray<string> = [
   "l3 auth session list",
   "l3 auth session revoke",
   "l3 environment",
+  "l3 environment name",
   "l3 environment link",
   "l3 environment list",
   "l3 environment unlink",

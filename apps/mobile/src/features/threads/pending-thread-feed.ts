@@ -3,7 +3,10 @@ import {
   type ThreadGuestMessage,
   type ThreadGuestShare,
 } from "@l3tools/contracts";
-import { LIVE_ACTIVITY_ROW_ID, type ThreadFeedEntry } from "../../lib/threadActivity";
+import {
+  LIVE_ACTIVITY_ROW_ID,
+  type ThreadFeedEntry,
+} from "@l3tools/client-runtime/work-log/thread-feed";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { threadHasCaughtUpTo } from "@l3tools/client-runtime/state/threads";
 import { resolveUserMessageGrouping } from "@l3tools/client-runtime/user-message";

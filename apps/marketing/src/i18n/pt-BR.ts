@@ -19,11 +19,11 @@ export const ptBR: Messages = {
     description: "L3 Code. O painel de controle open source para agentes de programação.",
     heroTitle: ["O painel de controle", "open source para", "agentes de código."],
     heroSub:
-      "Orquestre Claude Code, Codex, Antigravity, OpenCode, Grok Build em um só lugar. Use a sua própria assinatura. Faça um fork do projeto inteiro.",
+      "Orquestre Claude Code, Codex, Antigravity, OpenCode, Grok Build e Muse Code em um só lugar. Use a sua própria assinatura. Faça um fork do projeto inteiro.",
     sourceLink: "Roube nosso código (legalmente)",
     harnessTitle: "Traga sua própria assinatura",
     harnessBody:
-      "O L3 Code não revende tokens. Conecte Claude Code, Codex, Antigravity, OpenCode ou Grok Build com as credenciais que você já tem. Nós orquestramos, você mantém seu plano.",
+      "O L3 Code não revende tokens. Conecte Claude Code, Codex, Antigravity, OpenCode, Grok Build ou Muse Code com as credenciais que você já tem. Nós orquestramos, você mantém seu plano.",
     googleSignIn: "Login com Google",
     harnessPoints: [
       "Sem revenda de chaves. Sem limite de cota.",

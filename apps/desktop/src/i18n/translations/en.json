@@ -1,46 +1,102 @@
 {
   "3f1fe660127f73f7": "L3 Code failed to start",
   "4b8ac555cee941d3": "This L3 home is unavailable",
-  "423134af5d2a7eb6": [["product"], " data was found. How should L3 Code use it?"],
+  "423134af5d2a7eb6": [
+    [
+      "product"
+    ],
+    " data was found. How should L3 Code use it?"
+  ],
   "4f97a3b0dc421c22": [
     "Use in place: L3 Code uses the data in ",
-    ["legacyHome"],
+    [
+      "legacyHome"
+    ],
     ". Only one of the two apps can run at a time.\n\nCopy: L3 Code copies the data to ",
-    ["l3Home"],
+    [
+      "l3Home"
+    ],
     ". ",
-    ["product"],
+    [
+      "product"
+    ],
     " files are not changed.\n\nStart fresh: L3 Code starts with empty data.\n\nYou can change this later with the l3 data command."
   ],
-  "43d42753da66ca12": ["Use ", ["product"], " data in place"],
+  "43d42753da66ca12": [
+    "Use ",
+    [
+      "product"
+    ],
+    " data in place"
+  ],
   "797058479d9e6abb": "Copy to L3 Code",
   "f414a262d92484df": "Start fresh",
   "f0a4283faf8a9b3e": "Quit",
-  "b995bb386754807a": ["Quit ", ["product"], ", then Retry."],
-  "e967bfdf2e440e09": [["product"], " is running and using ", ["legacyHome"], "."],
+  "b995bb386754807a": [
+    "Quit ",
+    [
+      "product"
+    ],
+    ", then Retry."
+  ],
+  "e967bfdf2e440e09": [
+    [
+      "product"
+    ],
+    " is running and using ",
+    [
+      "legacyHome"
+    ],
+    "."
+  ],
   "6958c12e7c5bf16f": "Retry",
   "dacf5e91681c0bf1": "Back",
   "37f49574df813818": "L3 Code could not use this data.",
   "0d4569fb5cff90e0": "Checking for a newer version…",
-  "be924a534cb8ecc5": ["Version ", ["version"], " is available. It can contain a fix."],
-  "72dea87608e4858d": ["Update to ", ["version"]],
+  "be924a534cb8ecc5": [
+    "Version ",
+    [
+      "version"
+    ],
+    " is available. It can contain a fix."
+  ],
+  "72dea87608e4858d": [
+    "Update to ",
+    [
+      "version"
+    ]
+  ],
   "9e85cdc0d1387268": [
     "Downloading ",
-    ["version"],
+    [
+      "version"
+    ],
     ". L3 Code restarts when the download is done."
   ],
   "03aa46f42121d478": [
     "Downloading ",
-    ["version"],
+    [
+      "version"
+    ],
     " (",
-    ["percent"],
+    [
+      "percent"
+    ],
     "%). L3 Code restarts when the download is done."
   ],
   "bf2b26aeee1552f1": [
     "Version ",
-    ["version"],
+    [
+      "version"
+    ],
     " started correctly on this computer. Download it and install it to go back."
   ],
-  "518893f91e445430": ["Download ", ["version"]],
+  "518893f91e445430": [
+    "Download ",
+    [
+      "version"
+    ]
+  ],
   "60372d4553a730fd": "Get a different version from the releases page.",
   "c53bda742e62e95f": "Open releases",
   "5c97d66c35d69155": "Your organization's managed policy stopped L3 Code from starting. Send the details below to your IT administrator.",
@@ -50,9 +106,13 @@
   "8ac85f6f6b935f15": "The server wrote no output.",
   "1a534f50c6906b93": [
     "Version ",
-    ["version"],
+    [
+      "version"
+    ],
     ". L3 Code tries again in the background. Logs: ",
-    ["logDir"]
+    [
+      "logDir"
+    ]
   ],
   "4f12f349194f1c68": "WSL backend is still unavailable",
   "bec0c685aae50d11": "L3 Code will use the Windows backend for this launch and retry WSL the next time the app starts.",
@@ -61,34 +121,54 @@
   "37fd4511ffecf638": "Another L3 Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or run `l3 service install` with a current CLI to repair the background service. Pass `--base-dir` with the service's L3 home. Then reopen L3 Code. You can also set a separate L3CODE_HOME and pair with the running server.",
   "154e6d4d05a0874d": [
     "The L3 Code background service is using this L3 home (PID ",
-    ["pid"],
+    [
+      "pid"
+    ],
     ", port ",
-    ["port"],
+    [
+      "port"
+    ],
     ", version ",
-    ["version"],
+    [
+      "version"
+    ],
     "). Stop it with `l3 service uninstall`, passing `--base-dir` with this L3 home, and reopen L3 Code. You can also set a separate L3CODE_HOME and pair with the running server."
   ],
   "7c4b7b82de871ab0": [
     "The L3 Code background service is using this L3 home (PID ",
-    ["pid"],
+    [
+      "pid"
+    ],
     ", port ",
-    ["port"],
+    [
+      "port"
+    ],
     "). Stop it with `l3 service uninstall`, passing `--base-dir` with this L3 home, and reopen L3 Code. You can also set a separate L3CODE_HOME and pair with the running server."
   ],
   "1f3d8bf93cacf5c3": [
     "Another L3 Code server (for example `l3 serve`, or one started over SSH) is using this L3 home (PID ",
-    ["pid"],
+    [
+      "pid"
+    ],
     ", port ",
-    ["port"],
+    [
+      "port"
+    ],
     ", version ",
-    ["version"],
+    [
+      "version"
+    ],
     "). If a L3 Code app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen L3 Code. You can also set a separate L3CODE_HOME and pair with the running server."
   ],
   "0797bbf72b9b55e3": [
     "Another L3 Code server (for example `l3 serve`, or one started over SSH) is using this L3 home (PID ",
-    ["pid"],
+    [
+      "pid"
+    ],
     ", port ",
-    ["port"],
+    [
+      "port"
+    ],
     "). If a L3 Code app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen L3 Code. You can also set a separate L3CODE_HOME and pair with the running server."
   ],
   "90ccaf218f2b1927": "Set up Screen Recording",
@@ -100,47 +180,152 @@
   "8930286b4c6e67d8": "No trusted authority issued this certificate.",
   "fafa28a9a0c86ad8": "This certificate is not for this address.",
   "534feb3050ddeb82": "This certificate has expired or is not valid yet.",
-  "b5c3a0e2519a5be0": [["origin"], " wants to use your camera and microphone"],
-  "b1ae3d5ae4066f18": [["origin"], " wants to use your microphone"],
-  "fae6dfa023d0a4a4": [["origin"], " wants to use your camera"],
+  "b5c3a0e2519a5be0": [
+    [
+      "origin"
+    ],
+    " wants to use your camera and microphone"
+  ],
+  "b1ae3d5ae4066f18": [
+    [
+      "origin"
+    ],
+    " wants to use your microphone"
+  ],
+  "fae6dfa023d0a4a4": [
+    [
+      "origin"
+    ],
+    " wants to use your camera"
+  ],
   "1a6adf0e716fbef8": "macOS blocked L3 Code from using your camera and microphone",
   "bdc7ec9a37b31e06": "macOS blocked L3 Code from using your microphone",
   "0e6877746e17afd9": "macOS blocked L3 Code from using your camera",
   "c345d00924a92be1": "Open",
   "744985ab3a0d1e4e": "Cancel",
-  "7fbe6d61df6b59b8": ["Open this ", ["protocol"], " link?"],
-  "e2bde7802b0fb8b2": ["A page in the browser wants to open another application:\n\n", ["url"]],
+  "7fbe6d61df6b59b8": [
+    "Open this ",
+    [
+      "protocol"
+    ],
+    " link?"
+  ],
+  "e2bde7802b0fb8b2": [
+    "A page in the browser wants to open another application:\n\n",
+    [
+      "url"
+    ]
+  ],
   "c4e4ae0b8fe1b147": "Trust and Remember",
-  "1c99bdb4ea717497": [["host"], " has an untrusted certificate"],
-  "cf80c5ce72c27154": ["Issued to: ", ["name"]],
-  "b6276c40af82225c": ["Issued by: ", ["name"]],
-  "d6aea91e5a2a33c0": ["Valid: ", ["start"], " – ", ["end"]],
-  "b6885e2f5a4dda1a": ["Fingerprint: ", ["fingerprint"]],
+  "1c99bdb4ea717497": [
+    [
+      "host"
+    ],
+    " has an untrusted certificate"
+  ],
+  "cf80c5ce72c27154": [
+    "Issued to: ",
+    [
+      "name"
+    ]
+  ],
+  "b6276c40af82225c": [
+    "Issued by: ",
+    [
+      "name"
+    ]
+  ],
+  "d6aea91e5a2a33c0": [
+    "Valid: ",
+    [
+      "start"
+    ],
+    " – ",
+    [
+      "end"
+    ]
+  ],
+  "b6885e2f5a4dda1a": [
+    "Fingerprint: ",
+    [
+      "fingerprint"
+    ]
+  ],
   "adb80c5e0028772a": "Trust it only if you know this certificate belongs to the site. Clearing this browser profile's cookies forgets it.",
-  "08b5d738539b7463": ["Could not trust the certificate for ", ["host"]],
+  "08b5d738539b7463": [
+    "Could not trust the certificate for ",
+    [
+      "host"
+    ]
+  ],
   "0acd79b006a2a748": "L3 Code could not save this approval, so the page stays blocked. Check that the disk is not full and its data folder is writable, then try again.",
   "68efd8afc5acda41": "Allow",
   "b99b41c2bbd45a69": "Block",
-  "50f30c68d9047924": [["origin"], " wants to know your location"],
-  "d2531b5fc19c58b3": [["origin"], " wants to see text and images copied to the clipboard"],
+  "50f30c68d9047924": [
+    [
+      "origin"
+    ],
+    " wants to know your location"
+  ],
+  "d2531b5fc19c58b3": [
+    [
+      "origin"
+    ],
+    " wants to see text and images copied to the clipboard"
+  ],
   "e65bbe9fcd576a10": "OK",
   "0b674b81f24af9b2": "Allow L3 Code in System Settings › Privacy & Security, then restart L3 Code.",
-  "2605288cfd106cc8": ["Preview · ", ["title"]],
+  "2605288cfd106cc8": [
+    "Preview · ",
+    [
+      "title"
+    ]
+  ],
   "5fc83e63e028cfed": "Browser preview",
   "401d077e95c45668": "You're up to date!",
-  "342c83f525600855": ["L3 Code ", ["version"], " is currently the newest version available."],
+  "342c83f525600855": [
+    "L3 Code ",
+    [
+      "version"
+    ],
+    " is currently the newest version available."
+  ],
   "bc180ba81f137d59": "Update available",
   "bbb678d7721c475b": "A new version of L3 Code is available.",
-  "99f204a83563a44e": ["L3 Code ", ["version"], " is available."],
-  "dca2368813d20d27": ["You're running L3 Code ", ["version"], "."],
+  "99f204a83563a44e": [
+    "L3 Code ",
+    [
+      "version"
+    ],
+    " is available."
+  ],
+  "dca2368813d20d27": [
+    "You're running L3 Code ",
+    [
+      "version"
+    ],
+    "."
+  ],
   "716c7a6c7bba40ad": "Download",
   "e821adbeb7085e2f": "Later",
   "6b1b0f96f8c91702": "Update downloading",
   "66afffa9c7b39a52": "A new version of L3 Code is already downloading.",
-  "b939d0d23542f8c4": ["L3 Code ", ["version"], " is already downloading."],
+  "b939d0d23542f8c4": [
+    "L3 Code ",
+    [
+      "version"
+    ],
+    " is already downloading."
+  ],
   "e53efea34895f488": "Update ready",
   "5c5d2422cb625284": "A new version of L3 Code is ready to install.",
-  "eaf8128062b56dfe": ["L3 Code ", ["version"], " is ready to install."],
+  "eaf8128062b56dfe": [
+    "L3 Code ",
+    [
+      "version"
+    ],
+    " is ready to install."
+  ],
   "315e7b5207ee5271": "L3 Code will restart to install it. Any running tasks will be interrupted.",
   "2a756fa33474e953": "Restart",
   "ff98238d55935e08": "Update check failed",
@@ -152,14 +337,29 @@
   "bacb6b62a208fa83": "Open Releases",
   "21f3082feec7a4a3": "Updates unavailable",
   "f50c240922fc42a6": "Automatic updates are not available right now.",
-  "461d2709ee66419a": ["About ", ["appName"]],
+  "461d2709ee66419a": [
+    "About ",
+    [
+      "appName"
+    ]
+  ],
   "7899be6b2ab267c9": "Check for Updates...",
   "87111169e6f002e4": "Settings...",
   "4a68edd86ac8138e": "Services",
-  "ea5807311cde5ccb": ["Hide ", ["appName"]],
+  "ea5807311cde5ccb": [
+    "Hide ",
+    [
+      "appName"
+    ]
+  ],
   "ed6261c81e85b1be": "Hide Others",
   "683ee862a8f20cb3": "Show All",
-  "3b81d07d6c446645": ["Quit ", ["appName"]],
+  "3b81d07d6c446645": [
+    "Quit ",
+    [
+      "appName"
+    ]
+  ],
   "0d91c5bf1f88e860": "File",
   "3d4f5cfdfbc1ee83": "Close Developer Tools",
   "2fc9e196cf9b50a6": "Close Window",

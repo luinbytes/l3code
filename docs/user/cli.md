@@ -33,12 +33,12 @@ See [Install L3 Code](./install.md#command-line) for installation.
 
 ## Environments, auth, themes, and policy
 
-| Command          | Description                                                                                                                               |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `l3 environment` | Link or manage peer environments (`l3 environment link <addr> --pairing-code <code> --access <mode>`, `--from <file>`).                   |
-| `l3 auth`        | Manage pairing codes, sessions (`pairing create`, `session list/revoke/issue`).                                                           |
-| `l3 theme`       | Manage server-published themes (`set <id>`, `clear`, `show`). See [Appearance](./appearance.md#environment-themes).                       |
-| `l3 policy`      | Validate, inspect, and generate MDM/GPO templates for [managed policies](./managed-policy.md) (`check`, `show`, `settings`, `templates`). |
+| Command          | Description                                                                                                                                                                           |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `l3 environment` | Name this environment on every device (`l3 environment name "Big Box"`, `--reset`), or link peer environments (`link <addr> --pairing-code <code> --access <mode>`, `--from <file>`). |
+| `l3 auth`        | Manage pairing codes, sessions (`pairing create`, `session list/revoke/issue`).                                                                                                       |
+| `l3 theme`       | Manage server-published themes (`set <id>`, `clear`, `show`). See [Appearance](./appearance.md#environment-themes).                                                                   |
+| `l3 policy`      | Validate, inspect, and generate MDM/GPO templates for [managed policies](./managed-policy.md) (`check`, `show`, `settings`, `templates`).                                             |
 
 ## Data source
 

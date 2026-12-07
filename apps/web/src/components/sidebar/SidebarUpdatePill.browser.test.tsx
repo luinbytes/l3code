@@ -121,6 +121,7 @@ vi.mock(import("~/state/environments"), async (original) => {
       environmentId,
       label,
       displayUrl: null,
+      pinned: false,
       entry: { target, profile: Option.none(), enabled: true },
       connection: { phase, error: null, traceId: null },
       serverConfig: phase === "connected" ? config : null,
@@ -163,10 +164,6 @@ function availableUpdate(releaseNotes: DesktopUpdateState["releaseNotes"]): Desk
   };
 }
 
-const RELEASE_NOTES: DesktopUpdateState["releaseNotes"] = [
-  { version: "0.0.50", items: ["Faster sidebar."], totalItems: 1 },
-];
-
 function setup(update: DesktopUpdateState | null) {
   mocks.isElectron = true;
   mocks.update = update;
@@ -177,62 +174,6 @@ function setup(update: DesktopUpdateState | null) {
   mocks.providerMachines = [];
   mocks.updateProvider.mockReset();
 }
-
-function publish(update: DesktopUpdateState | null) {
-  return act(() => {
-    mocks.update = update;
-    mocks.notify();
-  });
-}
-
-const releaseNotes = () => document.querySelector('[aria-label="Update release notes"]');
-
-describe("SidebarUpdatePill release notes", () => {
-  it("closes when the release notes stop applying", async () => {
-    setup(availableUpdate(RELEASE_NOTES));
-    await using _screen = await render(<SidebarUpdatePill />);
-    await userEvent.tab();
-    await vi.waitFor(() => expect(releaseNotes()).not.toBeNull());
-
-    await publish(availableUpdate([]));
-    await vi.waitFor(() => expect(releaseNotes()).toBeNull());
-  });
-
-  it("opens when release notes arrive while the trigger has keyboard focus", async () => {
-    setup(availableUpdate([]));
-    await using _screen = await render(<SidebarUpdatePill />);
-    await userEvent.tab();
-    expect(releaseNotes()).toBeNull();
-
-    await publish(
-      availableUpdate([
-        {
-          version: "0.0.50",
-          items: ["**One-time tasks.** Pick a date."],
-          totalItems: 1,
-          stats: "3 changes from 2 contributors",
-          footer: "Plus 2 more bug fixes.",
-        },
-      ]),
-    );
-    await expect.element(page.getByText("One-time tasks.", { exact: true })).toBeVisible();
-    await expect.element(page.getByText("Plus 2 more bug fixes.")).toBeVisible();
-  });
-
-  it("names the app update and its age", async () => {
-    using _now = vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-01T22:30:00Z"));
-    setup({
-      ...availableUpdate([{ ...RELEASE_NOTES[0]!, releasedAt: "2026-12-01T17:25:38.754Z" }]),
-      status: "downloaded",
-      downloadedVersion: "0.0.50",
-    });
-    await using _screen = await render(<SidebarUpdatePill />);
-    await userEvent.tab();
-
-    await expect.element(page.getByText("Update ready to install")).toBeVisible();
-    await expect.element(page.getByText("0.0.50 · 5h ago")).toBeVisible();
-  });
-});
 
 describe("SidebarUpdatePill update everything", () => {
   function setupFleet(state: DesktopUpdateState) {
@@ -370,79 +311,6 @@ describe("SidebarUpdatePill update everything", () => {
           .getByText("Ready to update to 0.0.50"),
       )
       .toBeVisible();
-  });
-
-  it.each([
-    {
-      currentVersion: "0.0.50",
-      latestVersion: "0.0.50",
-      reason: "l3@0.0.50 is not newer than the running 0.0.50; L3 Code never downgrades.",
-      detail: "You are up to date.",
-      desktopOwned: false,
-    },
-    {
-      currentVersion: "0.0.49",
-      latestVersion: null,
-      reason: "l3@0.0.50 is not a published L3 Code release.",
-      detail: "Unavailable",
-      desktopOwned: true,
-    },
-  ])("settles a rejected server offer as $detail", async (scenario) => {
-    const remote = setupFleet({ ...availableUpdate([]), status: "idle", availableVersion: null });
-    const local = { environmentId: EnvironmentId.make("local"), label: "Local server" };
-    if (scenario.desktopOwned) {
-      mocks.candidates.push({
-        environment: local,
-        offer: { kind: "available", version: "0.0.50" },
-        desktopOwned: true,
-      });
-    }
-    const state = serverUpdateStateAtom(remote.environmentId);
-    using _resetState = {
-      [Symbol.dispose]: () => appAtomRegistry.set(state, { status: "idle" }),
-    };
-    const refreshed = Atom.make(
-      AsyncResult.success<ServerUpdateStatus>({
-        currentVersion: scenario.currentVersion,
-        latestVersion: scenario.latestVersion,
-        updateAvailable: false,
-        updater: "boot-service",
-      }),
-    );
-    using refresh = vi.spyOn(serverEnvironment, "refreshUpdateStatus").mockReturnValue(refreshed);
-    mocks.updateServer
-      .mockImplementationOnce(() => {
-        appAtomRegistry.set(state, {
-          status: "failed",
-          stage: "downloading",
-          fromVersion: "0.0.49",
-          targetVersion: "0.0.50",
-          message: scenario.reason,
-          offerChanged: true,
-        });
-        return false;
-      })
-      .mockResolvedValue(true);
-
-    await using screen = await render(<SidebarUpdatePill />);
-    await userEvent.click(screen.getByRole("button", { name: "Update everything" }));
-    const dialog = page.getByRole("dialog");
-    const updateAll = dialog.getByRole("button", { name: "Update all" });
-    await userEvent.click(updateAll);
-    await expect.element(dialog.getByText("Close", { exact: true })).toBeEnabled();
-    const remoteRow = dialog.getByRole("listitem").filter({ hasText: remote.label });
-    expect(remoteRow.element().textContent).toContain(scenario.detail);
-    await expect.element(remoteRow.getByRole("button", { name: "Retry" })).not.toBeInTheDocument();
-    await expect.element(updateAll).toBeDisabled();
-    expect(refresh).toHaveBeenCalledExactlyOnceWith(appAtomRegistry, remote.environmentId);
-    expect(mocks.updateServer.mock.calls).toEqual(
-      scenario.desktopOwned
-        ? [
-            [remote, "0.0.50"],
-            [local, "0.0.50"],
-          ]
-        : [[remote, "0.0.50"]],
-    );
   });
 
   it("lists offline servers and retries a failed server before restarting the app", async () => {

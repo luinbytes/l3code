@@ -53,12 +53,12 @@
     "test": "vp test run --config ../../vite.config.ts --dir ."
   },
   "dependencies": {
-    "@cursor/sdk": "1.5.4",
+    "@cursor/sdk": "1.5.5",
     "@l3tools/contracts": "workspace:*",
     "@l3tools/provider-core": "workspace:*",
     "@l3tools/shared": "workspace:*",
     "effect": "catalog:",
-    "jsonc-parser": "3.3.1",
+    "jsonc-parser": "catalog:",
     "yaml": "catalog:"
   },
   "devDependencies": {
