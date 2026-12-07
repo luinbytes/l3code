@@ -71,37 +71,29 @@ jobs:
         env:
           REQUESTED_VERSION: ${{ inputs.version }}
         run: |
-          stable='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+          source .github/scripts/promotion-freshness.sh
           version="$REQUESTED_VERSION"
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             version="${GITHUB_REF_NAME#v}"
           elif [[ -z "$version" ]]; then
             # A tag on this commit makes retries reuse the allocated version.
             version=$(git tag --points-at HEAD --sort=-version:refname | sed -n 's/^v//p' |
-              awk -v stable="$stable" '$0 ~ stable && !found { print; found = 1 }')
+              awk -v stable="$stable_release_version" '$0 ~ stable && !found { print; found = 1 }')
             if [[ -z "$version" ]]; then
               if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-                if ! git merge-base --is-ancestor origin/main HEAD; then
-                  echo 'Skipping superseded promotion. The current main tip is outside its history.'
-                  exit 0
-                fi
-                descendant_tags=$(git tag --list 'v*.*.*' --contains HEAD)
-                if awk -v stable="$stable" 'substr($0, 2) ~ stable { found = 1 } END { exit !found }' <<< "$descendant_tags"; then
-                  echo 'Skipping superseded promotion. A descendant already has a stable release tag.'
-                  exit 0
-                fi
+                exit_if_promotion_superseded HEAD
               fi
               package_versions=$(jq -r '.version | split("-")[0] | split("+")[0]' \
                 apps/desktop/package.json apps/server/package.json)
               tag_versions=$(git tag --list 'v*.*.*' | sed 's/^v//')
               latest=$(printf '%s\n' "$tag_versions" "$package_versions" |
-                awk -v stable="$stable" '$0 ~ stable' | sort -V | tail -n 1)
+                awk -v stable="$stable_release_version" '$0 ~ stable' | sort -V | tail -n 1)
               IFS=. read -r major minor patch <<< "$latest"
               test -n "$patch"
               version="$major.$minor.$((patch + 1))"
             fi
           fi
-          if [[ ! "$version" =~ $stable ]]; then
+          if [[ ! "$version" =~ $stable_release_version ]]; then
             echo "::error::Expected a plain major.minor.patch release version."
             exit 1
           fi
@@ -143,7 +135,7 @@ jobs:
           install -D native/resource-monitor/target/x86_64-unknown-linux-gnu/release/l3-resource-monitor "$monitor_dir/l3-resource-monitor"
           node scripts/build-cli-archive.ts --platform linux --arch x64 --version "$APP_VERSION" \
             --resource-monitor-dir "$monitor_dir" --output-dir release
-          (cd release && sha256sum -- L3-Code-x86_64.AppImage *.deb latest-linux.yml \
+          (cd release && sha256sum -- L3-Code-x86_64.AppImage "L3-Code-$APP_VERSION-amd64.deb" latest-linux.yml \
             "l3-$APP_VERSION-linux-x64.tar.gz" > SHA256SUMS)
       - name: Smoke test Linux artifacts
         if: steps.release.outputs.version != ''
@@ -151,8 +143,7 @@ jobs:
           VERSION: ${{ steps.release.outputs.version }}
         run: |
           test -s release/latest-linux.yml
-          debs=(release/*.deb)
-          test -s "${debs[0]}"
+          test -s "release/L3-Code-$VERSION-amd64.deb"
           tar -xzf "release/l3-$VERSION-linux-x64.tar.gz" -C "$RUNNER_TEMP"
           test "$("$RUNNER_TEMP/l3-$VERSION-linux-x64/l3" --version)" = "l3 v$VERSION"
           if [[ -f apps/web/scripts/verify-built-boot.ts ]]; then
@@ -172,7 +163,7 @@ jobs:
           compression-level: 0
           path: |
             release/L3-Code-x86_64.AppImage
-            release/*.deb
+            release/L3-Code-${{ steps.release.outputs.version }}-amd64.deb
             release/latest-linux.yml
             release/l3-${{ steps.release.outputs.version }}-linux-x64.tar.gz
             release/SHA256SUMS
@@ -197,9 +188,23 @@ jobs:
           (cd release && sha256sum --check --strict SHA256SUMS)
           tag="v$VERSION"
           ref="refs/tags/$tag"
-          target=$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$ref" "$ref^{}" |
-            awk -v ref="$ref" '$2 == ref { tag = $1 } $2 == ref "^{}" { peeled = $1 } END { print peeled ? peeled : tag }')
+          repo_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            git init --quiet
+            git remote add origin "$repo_url"
+            git fetch --filter=blob:none --tags origin "$RELEASE_COMMIT" \
+              +refs/heads/main:refs/remotes/origin/main
+            target=$(git rev-parse --verify --quiet "$ref^{}" || true)
+          else
+            target=$(git ls-remote "$repo_url" "$ref" "$ref^{}" |
+              awk -v ref="$ref" '$2 == ref { tag = $1 } $2 == ref "^{}" { peeled = $1 } END { print peeled ? peeled : tag }')
+          fi
           if [[ -z "$target" && "$GITHUB_EVENT_NAME" != push ]]; then
+            if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+              git restore --source "$RELEASE_COMMIT" -- .github/scripts/promotion-freshness.sh
+              source .github/scripts/promotion-freshness.sh
+              exit_if_promotion_superseded "$RELEASE_COMMIT"
+            fi
             gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=$ref" -f "sha=$RELEASE_COMMIT" --silent
           elif [[ "$target" != "$RELEASE_COMMIT" ]]; then
             echo "::error::$tag does not point to the built commit $RELEASE_COMMIT."
@@ -210,12 +215,13 @@ jobs:
             case "$state" in
               published)
                 published_dir=$(mktemp -d "$RUNNER_TEMP/published-release.XXXXXX")
+                deb="L3-Code-$VERSION-amd64.deb"
+                cli="l3-$VERSION-linux-x64.tar.gz"
                 if ! gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$published_dir" \
-                  --pattern L3-Code-x86_64.AppImage --pattern latest-linux.yml --pattern '*.deb' \
-                  --pattern "l3-$VERSION-linux-x64.tar.gz" --pattern SHA256SUMS ||
+                  --pattern L3-Code-x86_64.AppImage --pattern latest-linux.yml --pattern "$deb" \
+                  --pattern "$cli" --pattern SHA256SUMS ||
                   ! (cd "$published_dir" &&
-                    checksums=$(sha256sum -- L3-Code-x86_64.AppImage *.deb latest-linux.yml \
-                      "l3-$VERSION-linux-x64.tar.gz" | LC_ALL=C sort) &&
+                    checksums=$(sha256sum -- L3-Code-x86_64.AppImage "$deb" latest-linux.yml "$cli" | LC_ALL=C sort) &&
                     [[ "$checksums" == "$(LC_ALL=C sort SHA256SUMS)" ]]); then
                   echo "::error::$tag is missing published release assets or has an invalid SHA256SUMS."
                   exit 1

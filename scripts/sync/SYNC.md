@@ -14,7 +14,7 @@ scripts/sync/sync-upstream.sh sync --skip-checks # skip the six checks listed un
 
 Run these commands from a clean checkout. Assembly runs in detached worktrees beside the checkout. `sync` writes a report to `<git dir>/sync-report.md` and creates `sync/upstream-<YYYYMMDD>` as its last step. It refuses to replace an existing branch. Use `--help` for ref and path options.
 
-The base branch defaults to `nightly`. For a trial sync targeting another branch, set `base` when dispatching the workflow or pass `--base <branch>` to `gate`, `sync`, `finish`, and `publish.sh`. `--main <ref>` pins the L3 base commit. The default is `origin/<base>` or the manifest's pinned commit for `finish`.
+The base branch defaults to `nightly`. For a local trial sync targeting another branch, pass `--base <branch>` to `gate`, `sync`, `finish`, or `publish.sh`. `--main <ref>` pins the L3 base commit. The default is `origin/<base>` or the manifest's pinned commit for `finish`.
 
 The codemod takes about 40 seconds per run. `sync` runs it twice. Codemod runs, installs, i18n derivation, and checks take the lock `/tmp/l3-heavy.lock` with `flock` or macOS `lockf`. Override the path with `SYNC_HEAVY_LOCK`. Running without either tool requires `SYNC_HEAVY_LOCK=none`.
 

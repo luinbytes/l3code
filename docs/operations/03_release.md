@@ -9,25 +9,19 @@ Promotion skips when `nightly` has no new commits or the exact tip lacks a succe
 ### Bootstrap the release flow
 
 1. Merge the PR that introduces the nightly release flow into `nightly`.
-2. Review and manually merge a PR from this repository's `nightly` into `main`. Keep `main` as the default branch. GitHub starts scheduling promotion once the workflow is on the default branch. This merge can start Release. Disable **Promote nightly** in Actions until you verify the merge gate. [GitHub's schedule rules](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
+2. Review and manually merge a PR from this repository's `nightly` into `main`. Keep `main` as the default branch. GitHub starts scheduling promotion once the workflow is on the default branch. This merge can start Release. Keep **Promote nightly** disabled in Actions until step 6. [GitHub's schedule rules](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
 3. Create a fine-grained PAT owned by `luinbytes` with access to this repo only. Grant **Contents** and **Pull requests** write access. Save it as the Actions secret `PROMOTION_TOKEN`. The PAT lets the merge trigger Release. [GitHub's workflow trigger rules](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow#triggering-a-workflow-from-a-workflow)
 4. Enable **Allow auto-merge** and **Allow merge commits**.
-5. Require PRs on `main` and `nightly`, and block force pushes and deletion on both. Require the `check` and `test-web` CI jobs on `nightly`. On `main`, require the trusted promotion gate below without bypasses. Allow merge commits without requiring the PR branch to be up to date with `main`.
-6. Verify that the trusted check passes for a same-repository `nightly` PR with green push CI. Verify that a PR from another branch pointing to the same head SHA stays blocked. Then enable **Promote nightly** and rely on the schedule.
+5. Protect `main` and `nightly` by requiring PRs and blocking force pushes and deletion. Require `check` and `test-web` on `nightly`. Require `promotion-source` on `main` as a guardrail. Allow merge commits without requiring the PR branch to be up to date with `main`.
+6. Keep promotions manual and **Promote nightly** disabled until Lu finishes setup. Verify that `promotion-source` passes for a same-repository `nightly` PR with green push CI and blocks a PR from another branch at the same SHA. Then enable the schedule.
 
-### Require a trusted promotion check
-
-The in-repo `promotion-source` check is a guardrail. A PR can change the workflow that reports it, so the check alone cannot enforce the source branch.
-
-GitHub offers **Require workflows to pass before merging** through organization and enterprise rulesets. For an eligible repository, target `main` and require `.github/workflows/promote-nightly.yml` from a reviewed commit on protected `main`. Pin the workflow to that commit SHA in the rule. [Ruleset workflow availability](https://docs.github.com/en/enterprise-cloud@latest/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#require-workflows-to-pass-before-merging) · [Ruleset workflow pinning](https://docs.github.com/en/enterprise-cloud@latest/rest/orgs/rules#create-an-organization-repository-ruleset)
-
-This personal repository needs a separate trusted GitHub App for automated enforcement. Require the App's status on `main` and select the App as the expected source. The App must verify the PR's base, head repository, head branch, and nightly push CI outside the PR's workflows. Give the App check a distinct name and report it on the PR's current test merge commit. Until that gate is active, keep scheduled auto-merge disabled and have Lu verify and merge promotions manually. [Requiring a check from a specific GitHub App](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#require-status-checks-to-pass-before-merging)
+A PR can rewrite the in-repo `promotion-source` check. Lu accepts that risk because only he merges into `main`. For PR merges, `release.yml` publishes only from this repository's `nightly` branch.
 
 ## Publish a release
 
 The [release workflow](../../.github/workflows/release.yml) publishes a stable [GitHub Release](https://github.com/luinbytes/l3code/releases) from a merged PR to `main` only if its head is this repository's `nightly` branch. An ordinary PR merged to `main` does not trigger publishing.
 
-Automatic versioning increments the patch of the highest plain `vMAJOR.MINOR.PATCH` tag, with the desktop and server package versions as a floor. For example, a base version of `1.0.0` produces `v1.0.1`. A retry reuses the same commit's tag. Before allocating a version, the workflow skips a promotion if its commit no longer contains the tip of `main` or a descendant already has a stable tag. If the release already exists, the retry verifies its published assets against `SHA256SUMS`.
+Automatic versioning increments the patch of the highest plain `vMAJOR.MINOR.PATCH` tag, with the desktop and server package versions as a floor. For example, a base version of `1.0.0` produces `v1.0.1`. A retry reuses the same commit's tag. Before allocating a version and again before creating a tag, the workflow skips a promotion if its commit no longer contains the tip of `main` or a descendant already has a stable tag. If the release already exists, the retry verifies its published assets against `SHA256SUMS`.
 
 For an explicit version, push a release tag or dispatch **Release** with a version such as `1.0.0`. An explicit existing tag selects that tag's commit. Enable **Build and smoke test without tagging or publishing** to opt into a dry run.
 
