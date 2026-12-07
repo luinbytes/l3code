@@ -202,15 +202,15 @@ describe("scoreThreadSearch", () => {
   it("ranks a title holding the words above the app's own branch prefix and project name", () => {
     const busy = { activityAt: NOW, opens: { openedAt: NOW, score: 6, picks: [] } };
     expect(
-      rankTitles("l3 connect", [
-        thread("Diagnose Connect provisioning failures", {
+      rankTitles("l3 tunnel", [
+        thread("Diagnose tunnel provisioning failures", {
           ...busy,
-          branch: "l3/diagnose-connect",
+          branch: "l3/diagnose-tunnel",
           projectTitle: "l3code",
         }),
-        thread("L3 Connect Tunnel Lifecycle Review", { projectTitle: "l3code" }),
+        thread("L3 Tunnel Lifecycle Review", { projectTitle: "l3code" }),
       ])[0],
-    ).toBe("L3 Connect Tunnel Lifecycle Review");
+    ).toBe("L3 Tunnel Lifecycle Review");
     expect(
       rankTitles("l3code", [
         thread("Fix sidebar lag", { ...busy, projectTitle: "l3code", branch: "l3code/sidebar" }),
@@ -435,14 +435,14 @@ describe("scoreThreadSearch with heavy use and loose input", () => {
       pullRequests: [
         {
           number: 22889,
-          references: ["pingdotgg/t3code#22889", "https://github.com/pingdotgg/t3code/pull/22889"],
+          references: ["luinbytes/l3code#22889", "https://github.com/luinbytes/l3code/pull/22889"],
         },
       ],
     });
     for (const query of [
       "l3code#22889",
-      "github.com/pingdotgg/t3code/pull/22889",
-      "https://github.com/pingdotgg/t3code/pull/22889/files",
+      "github.com/luinbytes/l3code/pull/22889",
+      "https://github.com/luinbytes/l3code/pull/22889/files",
       "5fe6f59c",
       "beebox",
     ]) {
@@ -450,7 +450,7 @@ describe("scoreThreadSearch with heavy use and loose input", () => {
     }
     expect(scoreThreadSearch("github.com", subject, NOW)).toBeNull();
     // A number is never cut short.
-    for (const query of ["github.com/pingdotgg/t3code/pull/2288", "l3code#2288"]) {
+    for (const query of ["github.com/luinbytes/l3code/pull/2288", "l3code#2288"]) {
       expect(scoreThreadSearch(foldSearchQuery(query), subject, NOW), query).toBeNull();
     }
   });

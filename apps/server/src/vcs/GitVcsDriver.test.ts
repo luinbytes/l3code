@@ -19,6 +19,8 @@ import { assert, it } from "@effect/vitest";
 
 import { CheckpointRef, GitCommandError, VcsProcessExitError } from "@l3tools/contracts";
 import * as HostProcess from "@l3tools/shared/HostProcess";
+import { IN_PLACE_MODE } from "@l3tools/shared/dataHome";
+import { legacyGitRef } from "@l3tools/shared/legacyT3";
 import * as ServerConfig from "../config.ts";
 import { gitCommandDuration, gitCommandsTotal } from "../observability/Metrics.ts";
 import * as ProcessLauncher from "../process/ProcessLauncher.ts";
@@ -1433,6 +1435,60 @@ it.effect.each([{ snapshot: "before the switch" }, { snapshot: "after the switch
       assert.notInclude(patch, "a.txt");
       assert.include(patch, "b/b.txt");
       assert.isNull(yield* driver.checkpoints.listAuthoredPaths(refs));
+    }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
+);
+
+it.effect.each([IN_PLACE_MODE, "l3"] as const)(
+  "checkpoint diffs read legacy refs and deletes them only in place (%s)",
+  (dataMode) =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const driver = yield* GitVcsDriver.makeVcsDriverShape().pipe(
+        Effect.provide(
+          Layer.effect(
+            ServerConfig.ServerConfig,
+            Effect.map(ServerConfig.ServerConfig, (config) => ({ ...config, dataMode })),
+          ).pipe(Layer.provide(layerServerConfig)),
+        ),
+      );
+      const sandbox = yield* fs.makeTempDirectoryScoped({ prefix: "l3-legacy-checkpoint-" });
+      const cwd = path.join(sandbox, "repo");
+      yield* fs.makeDirectory(cwd);
+      const { git, checkpointRef: first } = yield* makeCheckpointFixture(driver, cwd);
+      const second = CheckpointRef.make("refs/l3/checkpoints/test-2");
+      yield* driver.checkpoints.captureCheckpoint({ cwd, checkpointRef: first });
+      yield* fs.writeFileString(path.join(cwd, "file.txt"), "changed\n");
+      yield* driver.checkpoints.captureCheckpoint({ cwd, checkpointRef: second });
+      for (const ref of [first, second]) {
+        const commit = (yield* git(["rev-parse", ref])).stdout.trim();
+        yield* git(["update-ref", legacyGitRef(ref) ?? ref, commit]);
+        yield* git(["update-ref", "-d", ref]);
+      }
+      const refs = { cwd, fromCheckpointRef: first, toCheckpointRef: second };
+
+      assert.include(
+        yield* driver.checkpoints.diffCheckpoints({ ...refs, ignoreWhitespace: false }),
+        "+changed",
+      );
+      // An L3 symbolic ref naming an upstream checkpoint must go without its target.
+      const link = CheckpointRef.make("refs/l3/checkpoints/link");
+      yield* git(["symbolic-ref", link, legacyGitRef(first) ?? first]);
+      yield* driver.checkpoints.deleteCheckpointRefs({
+        cwd,
+        checkpointRefs: [first, second, link],
+      });
+      // What a rewind forwards when copied history stored the upstream spelling.
+      yield* driver.checkpoints.deleteCheckpointRefs({
+        cwd,
+        checkpointRefs: [first, second].flatMap((ref) => legacyGitRef(ref) ?? []),
+      });
+      const remaining = yield* git(["for-each-ref", "refs/l3/", legacyGitRef("refs/l3/") ?? ""]);
+      // A copy's thread ids still name the upstream app's checkpoints in this repository.
+      assert.strictEqual(
+        remaining.stdout.trim().split("\n").filter(Boolean).length,
+        dataMode === IN_PLACE_MODE ? 0 : 2,
+      );
     }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
 );
 

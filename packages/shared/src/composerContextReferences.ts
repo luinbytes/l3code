@@ -15,6 +15,7 @@ import remarkParse from "remark-parse";
 import { unified } from "unified";
 
 import { expandAssistantCitationsForProvider } from "./assistantCitations.ts";
+import { fromLegacyLink } from "./legacyT3.ts";
 import { replaceThreadLinks, threadLinkCandidates, threadLinkLabelText } from "./threadLinks.ts";
 
 const CONTEXT_PROTOCOL = "l3-context:";
@@ -23,7 +24,8 @@ const CONTEXT_KIND_PATTERN = /^[a-z][a-z0-9-]{0,39}$/;
 const CONTEXT_ID_PATTERN = /^[a-z0-9_-]{1,128}$/i;
 const MAX_LINK_LABEL_LENGTH = 512;
 const CONTEXT_LINK = new RegExp(
-  String.raw`(!?)\[([^[\]\n]{0,${MAX_LINK_LABEL_LENGTH}})\]\((${COMPOSER_CONTEXT_HREF_PREFIX}[^\s)]{1,200})\)`,
+  // [tl]3: also reads context links stored before the rename (see legacyT3.ts).
+  String.raw`(!?)\[([^[\]\n]{0,${MAX_LINK_LABEL_LENGTH}})\]\(([tl]3-context:\/\/v1\/[^\s)]{1,200})\)`,
   "g",
 );
 
@@ -62,8 +64,9 @@ export function formatComposerContextHref(kind: ComposerContextKind, contextId: 
 }
 
 export function parseComposerContextHref(
-  href: string,
+  storedHref: string,
 ): { kind: ComposerContextKind; contextId: ComposerContextId } | null {
+  const href = fromLegacyLink(storedHref);
   if (!href.startsWith(COMPOSER_CONTEXT_HREF_PREFIX)) return null;
   const rest = href.slice(COMPOSER_CONTEXT_HREF_PREFIX.length);
   const parts = rest.split("/");
@@ -227,7 +230,7 @@ export function collectComposerContextReferences(
   text: string,
 ): ComposerContextReferenceOccurrence[] {
   const occurrences: ComposerContextReferenceOccurrence[] = [];
-  if (!text.includes("](l3-context:")) return occurrences;
+  if (!/\]\([tl]3-context:/.test(text)) return occurrences;
   const fences = codeRanges(text);
   let fenceIndex = 0;
   for (const match of text.matchAll(CONTEXT_LINK)) {
@@ -507,13 +510,16 @@ export function projectComposerContextForProvider(input: {
   return `${body}\n\n<${CONTEXT_ENVELOPE_TAG} version="1">\n${entries.join("\n")}\n</${CONTEXT_ENVELOPE_TAG}>`;
 }
 
-const ENVELOPE_CLOSE = `</${CONTEXT_ENVELOPE_TAG}>`;
+const DISPLAY_ENVELOPE_TAGS = [CONTEXT_ENVELOPE_TAG, "t3_context"] as const;
 const PROVIDER_MARKER = /\[([A-Z][^[\]:;\n]*): ((?:&lt;|[^[\];\n])*); ref=([^[\]\s]+)\]/g;
 const ESCAPED_ENVELOPE_TAG = new RegExp(
-  String.raw`&lt;(?=/?(?:${CONTEXT_ENVELOPE_TAG}|${CONTEXT_ENTRY_TAG})\b)`,
+  String.raw`&lt;(?=/?(?:${DISPLAY_ENVELOPE_TAGS.join("|")}|${CONTEXT_ENTRY_TAG})\b)`,
   "gi",
 );
-const MARKER_ENVELOPE_PREFIX = `\n\n<${CONTEXT_ENVELOPE_TAG} version="1">\n<${CONTEXT_ENTRY_TAG} kind="`;
+const DISPLAY_ENVELOPES = DISPLAY_ENVELOPE_TAGS.map((tag) => ({
+  prefix: `\n\n<${tag} version="1">\n<${CONTEXT_ENTRY_TAG} kind="`,
+  close: `</${tag}>`,
+}));
 
 /**
  * Readable form of a single-reference `projectComposerContextForProvider` output, as question
@@ -527,15 +533,16 @@ export function composerContextProviderTextForDisplay(text: string): string {
       continue;
     }
     const markerEnd = match.index + match[0].length;
-    if (!text.startsWith(MARKER_ENVELOPE_PREFIX, markerEnd)) continue;
-    const kindEnd = text.indexOf('"', markerEnd + MARKER_ENVELOPE_PREFIX.length);
+    const envelope = DISPLAY_ENVELOPES.find(({ prefix }) => text.startsWith(prefix, markerEnd));
+    if (envelope === undefined) continue;
+    const kindEnd = text.indexOf('"', markerEnd + envelope.prefix.length);
     if (kindEnd === -1 || !text.startsWith(` id="${escapeAttribute(match[3]!)}"`, kindEnd + 1)) {
       continue;
     }
-    const close = text.indexOf(ENVELOPE_CLOSE, kindEnd);
+    const close = text.indexOf(envelope.close, kindEnd);
     if (close === -1) continue;
     result += `${text.slice(cursor, match.index)}[${match[1]}: ${match[2]!.replace(ESCAPED_ENVELOPE_TAG, "<")}]`;
-    cursor = close + ENVELOPE_CLOSE.length;
+    cursor = close + envelope.close.length;
   }
   return result + text.slice(cursor);
 }

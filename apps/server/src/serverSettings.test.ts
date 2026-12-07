@@ -32,6 +32,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
 import { sourceControlHostSecretName } from "./sourceControl/sourceControlHostSecrets.ts";
+import { IN_PLACE_MODE } from "@l3tools/shared/dataHome";
 import * as ServerConfig from "./config.ts";
 import * as SqlitePersistence from "./persistence/Sqlite.ts";
 import { writeFileStringAtomically } from "@l3tools/shared/atomicWrite";
@@ -39,6 +40,9 @@ import { redactConfiguredUrl } from "@l3tools/shared/httpObservability";
 import * as ServerSettingsModule from "./serverSettings.ts";
 import { SECRET_REDACTED } from "./settingsSecrets.ts";
 import * as ManagedPolicy from "./policy/ManagedPolicy.ts";
+
+const encodeModelSelection = Schema.encodeSync(ModelSelection);
+const decodeModelSelection = Schema.decodeUnknownOption(ModelSelection);
 
 const encodeServerSettings = Schema.encodeSync(ServerSettings);
 // Clients from before HTTP sources decode only "cliproxy" and reject the whole settings payload.
@@ -503,6 +507,76 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         config: { binaryPath: "/opt/guard/bin/codex" },
       });
     }).pipe(Effect.provide(layerServerSettings())),
+  );
+
+  it.effect("keeps keys only the upstream app knows in its settings file when used in place", () =>
+    Effect.gen(function* () {
+      const serverConfig = yield* ServerConfig.ServerConfig;
+      const fileSystem = yield* FileSystem.FileSystem;
+      const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
+      yield* fileSystem.writeFileString(
+        serverConfig.settingsPath,
+        JSON.stringify({
+          requireConnectDeviceApproval: true,
+          githubStarPromptDismissed: true,
+          observability: { otlpTracesUrl: "http://traces", upstreamSampler: "always" },
+          agentFeedback: { upstreamOnly: { depth: 2 } },
+        }),
+      );
+      yield* serverSettings.updateSettings({ enablePreviewTunnel: false });
+
+      const stored = JSON.parse(yield* fileSystem.readFileString(serverConfig.settingsPath));
+      assert.deepInclude(stored, {
+        requireConnectDeviceApproval: true,
+        githubStarPromptDismissed: true,
+        enablePreviewTunnel: false,
+        observability: { otlpTracesUrl: "http://traces", upstreamSampler: "always" },
+        agentFeedback: { upstreamOnly: { depth: 2 } },
+      });
+
+      // Clearing a known field still clears it; the upstream app's own field stays.
+      yield* serverSettings.updateSettings({ observability: { otlpTracesUrl: "" } });
+      const cleared = JSON.parse(yield* fileSystem.readFileString(serverConfig.settingsPath));
+      assert.deepEqual(cleared.observability, { upstreamSampler: "always" });
+
+      // A default-valued selection is written whole, so its upstream field keeps it decodable.
+      const selection = encodeModelSelection(DEFAULT_SERVER_SETTINGS.textGenerationModelSelection);
+      yield* fileSystem.writeFileString(
+        serverConfig.settingsPath,
+        JSON.stringify({ textGenerationModelSelection: { ...selection, upstreamFlag: true } }),
+      );
+      yield* serverSettings.updateSettings({ enablePreviewTunnel: true });
+      const withSelection = JSON.parse(yield* fileSystem.readFileString(serverConfig.settingsPath));
+      assert.deepEqual(withSelection.textGenerationModelSelection, {
+        ...selection,
+        upstreamFlag: true,
+      });
+      assert.isTrue(
+        Option.isSome(decodeModelSelection(withSelection.textGenerationModelSelection)),
+      );
+    }).pipe(
+      Effect.provide(
+        ServerSettingsModule.layer.pipe(
+          Layer.provide(ServerSecretStore.layer),
+          Layer.provide(ManagedPolicy.layerTest()),
+          Layer.provideMerge(Layer.fresh(SqlitePersistence.layerMemory)),
+          Layer.provideMerge(
+            Layer.fresh(
+              Layer.effect(
+                ServerConfig.ServerConfig,
+                ServerConfig.ServerConfig.pipe(
+                  Effect.map((config) => ({ ...config, dataMode: IN_PLACE_MODE })),
+                ),
+              ).pipe(
+                Layer.provide(
+                  ServerConfig.layerTest(process.cwd(), { prefix: "l3code-settings-in-place-" }),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
   );
 
   it.effect("reads settings secrets once per settings change", () => {
@@ -1865,7 +1939,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       assert.isFalse(settings.projectSettingsFolded);
       assert.isFalse(settings.continueThreadsAfterServerUpdate);
       assert.equal(settings.usageHistoryRetentionDays, "unlimited");
-      assert.isTrue(settings.requireConnectDeviceApproval);
       assert.isFalse(settings.enablePreviewTunnel);
       assert.isFalse(settings.enableAgentBrowserAccess);
       assert.equal(settings.defaultRuntimeMode, "approval-required");
