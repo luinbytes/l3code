@@ -9,10 +9,10 @@ Usage: scripts/sync/sync-upstream.sh [gate|fold|sync|finish] [options]
 
 Commands:
   gate   Rebuild the stack on its own base (codemod + l3/stack) and require the
-         result to match the main ref, except derived and gate-excluded paths.
-  fold   Run the gate assembly, then commit main's version of every differing
-         path on top of the stack. When main's scripts/rebrand differs from the
-         stack's, the assembly uses main's codemod (rebuilding the codemod
+         result to match the L3 base, except derived and gate-excluded paths.
+  fold   Run the gate assembly, then commit the L3 base's version of every differing
+         path on top of the stack. When the base's scripts/rebrand differs from the
+         stack's, the assembly uses the base's codemod (rebuilding the codemod
          commit) and the folded stack must pass the gate with its own rules.
          Prints the commit and the push command.
   sync   (default) gate, then rebuild the stack on the upstream ref, check
@@ -25,7 +25,7 @@ Commands:
 
 Options:
   --upstream <ref>      upstream ref (default upstream/main)
-  --base <branch>       target branch on origin (default main)
+  --base <branch>       target branch on origin (default nightly)
   --main <ref>          L3 base ref (default origin/<base>, or pinned SHA for finish)
   --stack <ref>         trusted patch stack ref (default origin/l3/stack)
   --codemod-from <ref>  take scripts/rebrand from this ref (finish uses the pinned source)
@@ -69,7 +69,7 @@ case "${1:-}" in
 esac
 
 upstream_ref=upstream/main
-base=main
+base=nightly
 main_ref=""
 stack_ref=refs/remotes/origin/l3/stack
 codemod_from=""
@@ -234,7 +234,7 @@ if [[ $command_name == finish ]]; then
     exit 1
   fi
   if ! git merge-base --is-ancestor "$pinned_main" "$main_sha"; then
-    echo "sync-upstream: $main_sha must descend from the manifest's main $pinned_main" >&2
+    echo "sync-upstream: $main_sha must descend from the manifest's base $pinned_main" >&2
     exit 1
   fi
 fi
@@ -519,7 +519,7 @@ run_gate() {
   if [[ -n "$gate_diff" ]]; then
     echo "Tree-match gate FAILED: codemod + $stack_ref differs from $main_ref in these paths:" >&2
     printf '%s\n' "$gate_diff" >&2
-    echo "$(printf '%s\n' "$gate_diff" | grep -c .) paths differ (A: only on main, D: only in the stack, M: different)." >&2
+    echo "$(printf '%s\n' "$gate_diff" | grep -c .) paths differ (A: only on the base, D: only in the stack, M: different)." >&2
     echo "Fold them into l3/stack: scripts/sync/sync-upstream.sh fold, or list intentional drops in scripts/sync/gate-exclude.txt." >&2
     gate_status=1
     return 0
@@ -542,8 +542,8 @@ if [[ "$command_name" == fold ]]; then
     fi
   done
   if [[ $rules_changed -eq 1 ]]; then
-    # Rebuild the codemod commit with main's rules; folding their old output as hand edits would hide the change.
-    echo "Main's scripts/rebrand differs from $stack_ref: assembling with main's codemod."
+    # Rebuild the codemod commit with the base's rules; folding their old output as hand edits would hide the change.
+    echo "The base's scripts/rebrand differs from $stack_ref: assembling with the base's codemod."
     load_codemod "$main_sha"
   fi
   run_gate
@@ -622,7 +622,7 @@ render_report() {
     echo "- Branch: \`$sync_branch\` into \`$base\` (base commit \`$main_sha\`)"
     if [[ -n "$stack_tip" ]]; then
       echo "- New stack tip: \`$stack_tip\`."
-      if [[ "$base" == main ]]; then
+      if [[ "$base" == nightly ]]; then
         echo "  After this PR merges, move l3/stack there:"
         echo
         echo "  \`\`\`sh"
@@ -637,7 +637,7 @@ render_report() {
     echo
     echo "| Gate | Result |"
     echo "| --- | --- |"
-    echo "| Tree match (stack reproduces main) | $tree_match |"
+    echo "| Tree match (stack reproduces the base) | $tree_match |"
     echo "| Stack applies to upstream | $picks |"
     echo "| Domain check | $domain_check |"
     echo "| Lockfile and i18n catalogs | $derive |"
@@ -663,7 +663,7 @@ render_report() {
       echo
       echo '## Base changes checked during resolution'
       echo
-      echo "- Pinned main: \`$pinned_main\`"
+      echo "- Pinned base: \`$pinned_main\`"
       echo "- Adopt onto: \`$main_sha\`"
       if [[ -n "$main_paths_checked" ]]; then
         echo
@@ -702,7 +702,7 @@ render_report() {
     fi
     if [[ -n "$gate_diff" ]]; then
       echo
-      echo "## Paths that differ from main"
+      echo "## Paths that differ from the base"
       echo
       echo '```'
       printf '%s\n' "$gate_diff"
@@ -770,9 +770,9 @@ check_main_changes() {
   done <"$work/main-paths"
   if [[ -n "$gate_diff" ]]; then
     tree_match="fail ($stage)"
-    echo "sync-upstream: these paths changed on main and differ $stage:" >&2
+    echo "sync-upstream: these paths changed on the base and differ $stage:" >&2
     printf '%s' "$gate_diff" >&2
-    echo 'Fold those main changes into the stack (or the resolved picks) and re-run.' >&2
+    echo 'Fold those base changes into the stack (or the resolved picks) and re-run.' >&2
     exit_with_report 1
   fi
   tree_match="pass (preflight and base changes $stage)"
@@ -894,7 +894,7 @@ finalize_sync() {
     desktop_build=$check_result
   fi
 
-  # Adopt: main is the first parent, so the PR merges into main without conflicts and records upstream ancestry.
+  # The integration base is the first parent so the adopt commit records upstream ancestry.
   adopt=$(git commit-tree "$candidate^{tree}" -p "$main_sha" -p "$candidate" \
     -m "chore(sync): adopt upstream $upstream_short")
   if ! write_report; then

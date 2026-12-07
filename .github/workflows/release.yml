@@ -3,38 +3,60 @@ name: Release
 on:
   push:
     tags: ["v*.*.*"]
+  pull_request:
+    branches: [main]
+    types: [closed]
   workflow_dispatch:
     inputs:
       version:
-        description: Stable release version (for example, 1.0.0)
-        required: true
+        description: Stable release version (leave blank to select the next patch)
         type: string
+      dry_run:
+        description: Build and smoke test without tagging or publishing
+        type: boolean
+        default: true
 
 permissions:
-  contents: write
+  contents: read
+
+defaults:
+  run:
+    shell: bash
 
 concurrency:
-  group: release-${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.ref_name }}
+  group: release
+  queue: max
 
 jobs:
   linux:
-    if: github.repository == 'luinbytes/l3code'
+    if: >-
+      github.repository == 'luinbytes/l3code' &&
+      (github.event_name != 'pull_request' ||
+       (github.event.pull_request.merged && github.event.pull_request.head.ref == 'nightly' &&
+        github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: ubuntu-24.04
-    permissions:
-      contents: read
     outputs:
       version: ${{ steps.release.outputs.version }}
       commit: ${{ steps.release.outputs.commit }}
     steps:
       - name: Checkout
         # Fetch the public repo without the action's submodule credential cleanup.
+        env:
+          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.ref }}
         run: |
+          source_sha="$GITHUB_SHA"
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            test "$PR_HEAD" = nightly
+            source_sha="$MERGE_SHA"
+            test -n "$source_sha"
+          fi
           git init --quiet
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
           git sparse-checkout set --no-cone '/*' '!/.repos/'
-          git fetch --depth=1 --filter=blob:none --tags origin "$GITHUB_SHA"
-          git checkout --detach "$GITHUB_SHA"
-          if [[ "$GITHUB_REF_TYPE" == tag ]] &&
+          git fetch --depth=1 --filter=blob:none --tags origin "$source_sha"
+          git checkout --detach "$source_sha"
+          if [[ "$GITHUB_EVENT_NAME" == push ]] &&
              [[ "$(git rev-parse --verify "$GITHUB_REF^{commit}")" != "$(git rev-parse HEAD)" ]]; then
             echo "::error::Release tag $GITHUB_REF_NAME no longer points to the triggering commit."
             exit 1
@@ -44,16 +66,32 @@ jobs:
         env:
           REQUESTED_VERSION: ${{ inputs.version }}
         run: |
+          stable='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
           version="$REQUESTED_VERSION"
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             version="${GITHUB_REF_NAME#v}"
+          elif [[ -z "$version" ]]; then
+            # A tag on this commit makes retries reuse the allocated version.
+            version=$(git tag --points-at HEAD --sort=-version:refname | sed -n 's/^v//p' |
+              awk -v stable="$stable" '$0 ~ stable && !found { print; found = 1 }')
+            if [[ -z "$version" ]]; then
+              package_versions=$(jq -r '.version | split("-")[0] | split("+")[0]' \
+                apps/desktop/package.json apps/server/package.json)
+              tag_versions=$(git tag --list 'v*.*.*' | sed 's/^v//')
+              latest=$(printf '%s\n' "$tag_versions" "$package_versions" |
+                awk -v stable="$stable" '$0 ~ stable' | sort -V | tail -n 1)
+              IFS=. read -r major minor patch <<< "$latest"
+              test -n "$patch"
+              version="$major.$minor.$((patch + 1))"
+            fi
           fi
-          if [[ ! "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+          if [[ ! "$version" =~ $stable ]]; then
             echo "::error::Expected a plain major.minor.patch release version."
             exit 1
           fi
           tag="refs/tags/v$version"
-          if git show-ref --verify --quiet "$tag"; then
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && -n "$REQUESTED_VERSION" ]] &&
+             git show-ref --verify --quiet "$tag"; then
             git checkout --detach "$tag"
           fi
           {
@@ -85,7 +123,8 @@ jobs:
           install -D native/resource-monitor/target/x86_64-unknown-linux-gnu/release/l3-resource-monitor "$monitor_dir/l3-resource-monitor"
           node scripts/build-cli-archive.ts --platform linux --arch x64 --version "$APP_VERSION" \
             --resource-monitor-dir "$monitor_dir" --output-dir release
-          (cd release && sha256sum "l3-$APP_VERSION-linux-x64.tar.gz" > SHA256SUMS)
+          (cd release && sha256sum -- L3-Code-x86_64.AppImage *.deb latest-linux.yml \
+            "l3-$APP_VERSION-linux-x64.tar.gz" > SHA256SUMS)
       - name: Smoke test Linux artifacts
         env:
           VERSION: ${{ steps.release.outputs.version }}
@@ -107,6 +146,7 @@ jobs:
         with:
           name: linux-x64
           if-no-files-found: error
+          overwrite: true
           compression-level: 0
           path: |
             release/L3-Code-x86_64.AppImage
@@ -117,7 +157,10 @@ jobs:
 
   publish:
     needs: linux
+    if: github.event_name != 'workflow_dispatch' || !inputs.dry_run
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -129,5 +172,25 @@ jobs:
           VERSION: ${{ needs.linux.outputs.version }}
           RELEASE_COMMIT: ${{ needs.linux.outputs.commit }}
         run: |
-          gh release create "v$VERSION" --repo luinbytes/l3code --target "$RELEASE_COMMIT" \
-            --generate-notes release/*
+          (cd release && sha256sum --check --strict SHA256SUMS)
+          tag="v$VERSION"
+          ref="refs/tags/$tag"
+          target=$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$ref" "$ref^{}" |
+            awk -v ref="$ref" '$2 == ref { tag = $1 } $2 == ref "^{}" { peeled = $1 } END { print peeled ? peeled : tag }')
+          if [[ -z "$target" && "$GITHUB_EVENT_NAME" != push ]]; then
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=$ref" -f "sha=$RELEASE_COMMIT" --silent
+          elif [[ "$target" != "$RELEASE_COMMIT" ]]; then
+            echo "::error::$tag does not point to the built commit $RELEASE_COMMIT."
+            exit 1
+          fi
+          if state=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease \
+            --jq 'if .isPrerelease then "prerelease" elif .isDraft then "draft" else "published" end'); then
+            case "$state" in
+              published) exit 0 ;;
+              draft) gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber release/* ;;
+              *) echo "::error::$tag already has a prerelease."; exit 1 ;;
+            esac
+          else
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --generate-notes release/*
+          fi
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false
