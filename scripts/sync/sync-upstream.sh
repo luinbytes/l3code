@@ -34,7 +34,10 @@ Options:
   --report <file>       sync/finish: report path (default <git dir>/sync-report.md)
   --manifest <file>     sync/finish: blocked manifest (default <git dir>/sync-manifest.json)
   --branch <name>       finish: resolved local sync branch, unchecked out
+  --verify-only         finish: verify the stack and print decisions without advancing the branch
   --allow-empty <sha>   finish: permit an empty resolution of this stack commit (repeatable)
+  --keep-upstream <path> finish: permit leaving this path upstream (repeatable)
+  --decisions <file>    finish: read keep-upstream decisions with a stack SHA, path and reason
   --date <YYYYMMDD>     sync: branch date (default today, UTC)
   -h, --help            show this help
 
@@ -76,6 +79,9 @@ report=""
 manifest=""
 sync_branch=""
 allow_empty=""
+keep_upstream=()
+decisions_file=""
+verify_only=0
 date_stamp=$(date -u +%Y%m%d)
 
 need_value() {
@@ -97,6 +103,9 @@ while [[ $# -gt 0 ]]; do
     --report) need_value "$@"; report=$2; shift 2 ;;
     --manifest) need_value "$@"; manifest=$2; shift 2 ;;
     --branch) need_value "$@"; sync_branch=$2; shift 2 ;;
+    --verify-only) verify_only=1; shift ;;
+    --keep-upstream) need_value "$@"; keep_upstream+=("$2"); shift 2 ;;
+    --decisions) need_value "$@"; decisions_file=$2; shift 2 ;;
     --allow-empty)
       need_value "$@"
       if [[ $command_name != finish || ! "$2" =~ ^[0-9a-f]{40}$ ]]; then
@@ -111,6 +120,11 @@ while [[ $# -gt 0 ]]; do
     *) echo "sync-upstream: unknown argument: $1" >&2; usage >&2; exit 64 ;;
   esac
 done
+
+if [[ $command_name != finish && ( $verify_only -eq 1 || ${#keep_upstream[@]} -gt 0 || -n "$decisions_file" ) ]]; then
+  echo "sync-upstream: --verify-only, --keep-upstream and --decisions are only for finish" >&2
+  exit 64
+fi
 
 if ! [[ "$base" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_./-]*$ ]] || ! git check-ref-format --branch "$base" >/dev/null 2>&1; then
   echo "sync-upstream: expected a plain branch name for --base" >&2
@@ -186,14 +200,18 @@ heavy() {
 
 run_assembled() (
   local directory=$1 name
+  local -a environment=("PATH=$PATH")
   shift
   cd "$directory" || exit 1
   while IFS= read -r name; do
     case "$name" in
-      *_TOKEN | *_SECRET | SYNC_GIT_AUTH) unset -v "$name" || exit 1 ;;
+      HOME | TMPDIR | LANG | LC_* | TERM | CI | GITHUB_ACTIONS | RUNNER_TEMP | NODE_OPTIONS | \
+        PNPM_HOME | VP_HOME | VP_NODE_VERSION | COREPACK_HOME | SYNC_HEAVY_LOCK)
+        environment+=("$name=${!name}")
+        ;;
     esac
   done < <(compgen -e)
-  heavy "$@"
+  heavy /usr/bin/env -i "${environment[@]}" "$@"
 )
 
 if [[ $fetch -eq 1 ]]; then
@@ -331,14 +349,14 @@ deleted_by() {
   return 1
 }
 
-# pick_stack <tree> <allow UD>: cherry-pick the stack. Sets pick_status 2 on a conflict it may not resolve.
+# pick_stack <tree> <allow UD> <commits>: sets pick_status 2 on a conflict it may not resolve.
 # Results go through globals, never the return code, so errexit stays on inside.
 # UD is resolved only when the stack commit deleted that exact path: an upstream rename A->B
 # plus a stack deletion of A also shows as UD on B, and must stop for a human.
 pick_stack() {
-  local tree=$1 allow_ud=$2 commit entry code path unresolved deleted
+  local tree=$1 allow_ud=$2 commits=$3 commit entry code path unresolved deleted
   : >"$work/auto-resolved.jsonl"
-  for commit in $stack_commits; do
+  for commit in $commits; do
     if wgit "$tree" cherry-pick "$commit" >"$work/pick.log" 2>&1; then
       continue
     fi
@@ -478,7 +496,7 @@ run_gate() {
   run_codemod "$gate_tree" "$(git rev-parse --short "$stack_base")"
   gate_codemod=$(git -C "$gate_tree" rev-parse HEAD)
   echo "Picking $(printf '%s\n' "$stack_commits" | grep -c . || true) stack commits onto the stack base..."
-  pick_stack "$gate_tree" 0
+  pick_stack "$gate_tree" 0 "$stack_commits"
   if [[ $pick_status -ne 0 ]]; then
     echo "sync-upstream: the stack does not apply to its own base; fix l3/stack." >&2
     gate_status=$pick_status
@@ -585,11 +603,16 @@ render_report() {
     echo "- Upstream: \`$upstream_sha\` ($upstream_count commits since the stack base \`$(git rev-parse --short "$stack_base")\`)"
     echo "- Branch: \`$sync_branch\` into \`$base\` (base commit \`$main_sha\`)"
     if [[ -n "$stack_tip" ]]; then
-      echo "- New stack tip: \`$stack_tip\`. After this PR merges, move l3/stack there:"
-      echo
-      echo "  \`\`\`sh"
-      echo "  git push origin $stack_tip:refs/heads/l3/stack --force-with-lease=l3/stack:$stack_sha"
-      echo "  \`\`\`"
+      echo "- New stack tip: \`$stack_tip\`."
+      if [[ "$base" == main ]]; then
+        echo "  After this PR merges, move l3/stack there:"
+        echo
+        echo "  \`\`\`sh"
+        echo "  git push origin $stack_tip:refs/heads/l3/stack --force-with-lease=l3/stack:$stack_sha"
+        echo "  \`\`\`"
+      else
+        echo "  Keep l3/stack at its current tip for this trial base."
+      fi
     fi
     echo
     echo "## Gates"
@@ -613,11 +636,9 @@ render_report() {
       echo
       printf '%s' "$dropped"
     fi
-    if [[ -n "$empty_resolutions" ]]; then
+    if [[ "$command_name" == finish ]]; then
       echo
-      echo "## Explicitly allowed empty resolutions"
-      echo
-      printf '%s' "$empty_resolutions"
+      render_resolver_decisions
     fi
     if [[ -n "$conflict_commit" ]]; then
       echo
@@ -801,15 +822,50 @@ require_unchecked_branch() {
   fi
 }
 
-patch_id() {
-  git diff-tree -r --no-commit-id --no-renames --no-ext-diff --no-textconv --ignore-submodules=none \
-    --binary --unified=3 "$1^" "$1" | git patch-id --stable
+load_resolver_decisions() {
+  local line=0 action sha path reason
+  : >"$work/resolver-decisions"
+  for path in ${keep_upstream[@]+"${keep_upstream[@]}"}; do
+    printf '*\t%q\t%s\n' "$path" 'via --keep-upstream' >>"$work/resolver-decisions"
+  done
+  [[ -n "$decisions_file" ]] || return 0
+  while read -r action sha path reason || [[ -n "$action" ]]; do
+    line=$((line + 1))
+    [[ -n "$action" && "$action" != \#* ]] || continue
+    if [[ "$action" != keep-upstream || ! "$sha" =~ ^[0-9a-f]{4,40}$ || -z "$path" || -z "$reason" ]] ||
+      ! sha=$(git rev-parse --verify --quiet "$sha^{commit}") ||
+      ! grep -Fxq "$sha" <<<"$manifest_remaining"; then
+      echo "sync-upstream: $decisions_file:$line: expected keep-upstream <remaining stack SHA> <path> <reason>" >&2
+      exit 64
+    fi
+    printf '%s\t%q\t%s\n' "$sha" "$path" "$reason" >>"$work/resolver-decisions"
+  done <"$decisions_file"
+}
+
+render_resolver_decisions() {
+  local sha path reason
+  echo '## Resolver decisions'
+  echo
+  if [[ ! -s "$work/resolver-decisions" && -z "$empty_resolutions" ]]; then
+    echo 'None.'
+  else
+    while IFS=$'\t' read -r sha path reason; do
+      printf '    keep-upstream %s %s %s\n' "$sha" "$path" "$reason"
+    done <"$work/resolver-decisions"
+    [[ ! -s "$work/resolver-decisions" ]] || echo
+    printf '%s' "$empty_resolutions"
+  fi
+  echo
+  echo 'Path coverage is checked here. Hunk-level fidelity is checked by PR review.'
 }
 
 changed_paths() {
-  git -c core.quotePath=true diff-tree -r --no-renames --ignore-submodules=none --name-only "$1" "$2"
+  local path
+  git diff-tree -r --no-renames --ignore-submodules=none --name-only -z "$1" "$2" |
+    while IFS= read -r -d '' path; do printf '%q\n' "$path"; done
 }
 
+resolution_failed=0
 verify_resolution() {
   local original=$1 resolved=$2 missing
   changed_paths "$original^" "$original" >"$work/original-paths"
@@ -818,27 +874,29 @@ verify_resolution() {
     if [[ "${allow_empty} " != *" $original "* ]]; then
       echo "sync-upstream: $resolved is empty for non-empty stack commit $original (use --allow-empty $original if intentional)" >&2
       cat "$work/original-paths" >&2
-      exit 1
+      resolution_failed=1
+    else
+      empty_resolutions="$empty_resolutions- \`$original\` resolved as empty in \`$resolved\`."$'\n'
     fi
-    empty_resolutions="$empty_resolutions- \`$original\` resolved as empty in \`$resolved\`."$'\n'
+    return 0
   fi
 
-  # Git's quoted path output gives awk a reversible, single-line key even for paths containing newlines.
   changed_paths "$original" "$resolved" >"$work/different-paths"
-  missing=$(awk '
+  missing=$(awk -F '\t' -v sha="$original" '
     FILENAME == ARGV[1] { touched[$0] = 1; next }
     FILENAME == ARGV[2] { different[$0] = 1; next }
-    $0 in different && !($0 in touched)
-  ' "$work/resolved-paths" "$work/different-paths" "$work/original-paths")
+    FILENAME == ARGV[3] { if ($1 == sha || $1 == "*") kept[$2] = 1; next }
+    $0 in different && !($0 in touched) && !($0 in kept)
+  ' "$work/resolved-paths" "$work/different-paths" "$work/resolver-decisions" "$work/original-paths")
   if [[ -n "$missing" ]]; then
     echo "sync-upstream: $resolved leaves these paths from $original untouched and different from the stack:" >&2
     printf '%s\n' "$missing" >&2
-    exit 1
+    resolution_failed=1
   fi
 }
 
 verify_stack_range() {
-  local kind=$1 original resolved original_subject resolved_subject original_patch resolved_patch
+  local kind=$1 original resolved original_subject resolved_subject
   while IFS= read -r original; do
     if ! IFS= read -r resolved <&3; then
       echo "sync-upstream: $sync_branch is missing a $kind commit for $original" >&2
@@ -851,10 +909,8 @@ verify_stack_range() {
       exit 1
     fi
     if [[ "$kind" == clean ]]; then
-      original_patch=$(patch_id "$original")
-      resolved_patch=$(patch_id "$resolved")
-      if [[ "$original_patch" != "$resolved_patch" ]]; then
-        echo "sync-upstream: clean commit $resolved has a different patch ID from $original" >&2
+      if [[ "$(git rev-parse "$original^{tree}")" != "$(git rev-parse "$resolved^{tree}")" ]]; then
+        echo "sync-upstream: clean commit $resolved has a different tree from replayed commit $original" >&2
         exit 1
       fi
     else
@@ -868,7 +924,7 @@ verify_stack_range() {
 }
 
 verify_resolved_stack() {
-  local original first=${manifest_remaining%%$'\n'*} clean=1
+  local original first=${manifest_remaining%%$'\n'*} clean=1 replayed_tip
   : >"$work/original-clean"
   : >"$work/original-remaining"
   for original in $stack_commits; do
@@ -892,16 +948,56 @@ verify_resolved_stack() {
     exit 1
   fi
 
+  new_worktree verify-prefix "$new_codemod_commit" --detach
+  pick_stack "$new_path" 1 "$(cat "$work/original-clean")"
+  if [[ $pick_status -ne 0 ]]; then
+    echo "sync-upstream: the trusted clean prefix conflicts during replay" >&2
+    exit 1
+  fi
+  replayed_tip=$(wgit "$new_path" rev-parse HEAD)
+  if [[ "$(git rev-parse "$replayed_tip^{tree}")" != "$(git rev-parse "$last_clean_sha^{tree}")" ]]; then
+    echo "sync-upstream: replayed clean prefix does not match the tree at $last_clean_sha" >&2
+    exit 1
+  fi
+  git rev-list --reverse "$new_codemod_commit..$replayed_tip" >"$work/replayed-clean"
   git rev-list --reverse "$new_codemod_commit..$last_clean_sha" >"$work/resolved-clean"
   git rev-list --reverse "$last_clean_sha..$stack_tip" >"$work/resolved-remaining"
-  verify_stack_range clean <"$work/original-clean" 3<"$work/resolved-clean"
+  verify_stack_range clean <"$work/replayed-clean" 3<"$work/resolved-clean"
   verify_stack_range resolved <"$work/original-remaining" 3<"$work/resolved-remaining"
+  [[ $resolution_failed -eq 0 ]] || exit 1
+}
+
+verify_only_stack_tip() {
+  local tip=$1 first second extra parent
+  read -r _ first second extra <<<"$(git rev-list --parents -n 1 "$tip")"
+  if [[ "$first" == "$main_sha" && -n "$second" && -z "$extra" &&
+    "$(git log -1 --format=%s "$tip")" == 'chore(sync): adopt upstream '* ]]; then
+    if [[ "$(git rev-parse "$tip^{tree}")" != "$(git rev-parse "$second^{tree}")" ]]; then
+      echo "sync-upstream: adopt commit $tip must have the assembled tree" >&2
+      exit 1
+    fi
+    tip=$second
+    read -r _ parent extra <<<"$(git rev-list --parents -n 1 "$tip")"
+    if [[ -n "$parent" && -z "$extra" &&
+      "$(git log -1 --format=%s "$tip")" == 'chore(sync): regenerate the lockfile and i18n catalogs' ]] &&
+      git diff-tree -r --quiet --ignore-submodules=none "$parent" "$tip" -- . "${DERIVED_EXCLUDES[@]}"; then
+      tip=$parent
+    fi
+  fi
+  printf '%s\n' "$tip"
 }
 
 if [[ $command_name == finish ]]; then
-  require_unchecked_branch
+  if [[ $verify_only -eq 0 ]]; then require_unchecked_branch; fi
   stack_tip=$(resolve "$branch_ref")
+  if [[ $verify_only -eq 1 ]]; then stack_tip=$(verify_only_stack_tip "$stack_tip"); fi
+  load_resolver_decisions
   verify_resolved_stack
+  if [[ $verify_only -eq 1 ]]; then
+    echo "sync-upstream: verified resolved stack $stack_tip on $sync_branch"
+    render_resolver_decisions
+    exit 0
+  fi
   tree_match="pass (preflight)"
   picks="pass (resolved)"
   auto_resolved=$(jq -r '.auto_resolved_ud[] | "- \`\(.path)\`: deleted by stack commit \(.sha), modified upstream; kept deleted"' "$manifest")
@@ -930,7 +1026,7 @@ tree=$new_path
 run_codemod "$tree" "$upstream_short"
 new_codemod_commit=$(git -C "$tree" rev-parse HEAD)
 echo "Picking the stack onto upstream $upstream_short..."
-pick_stack "$tree" 1
+pick_stack "$tree" 1 "$stack_commits"
 if [[ $pick_status -ne 0 ]]; then
   blocked=1
   picks=blocked

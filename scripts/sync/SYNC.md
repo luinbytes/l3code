@@ -28,7 +28,7 @@ The codemod takes about 40 seconds per run. `sync` runs it twice. Codemod runs, 
 CI runs `sync` every three days and on demand in [the sync workflow](../../.github/workflows/sync-upstream.yml).
 
 - `assemble` runs upstream code with read-only permissions and no secrets. On exit 0 or 3 it uploads the branch bundle and report. Exit 3 also uploads the manifest.
-- `publish` runs `scripts/sync/publish.sh` from trusted `main`. It verifies that the bundle holds exactly the sync branch. For exit 0 it checks the adopt commit's parents and subject before opening a PR. For exit 3 it checks the partial tip and upstream/codemod ancestry. It refuses to push if any workflow or composite action path differs from the trusted base commit. It updates an open issue only when the publishing account owns it and its body contains the marker for that partial tip. The workflow marks the run failed after the blocked issue is published.
+- `publish` runs `scripts/sync/publish.sh` from trusted `main`. It verifies that the bundle holds exactly the sync branch. For exit 0 it checks the adopt commit's parents and subject before opening a PR. For exit 3 it checks the partial tip and upstream/codemod ancestry. Every workflow and composite action path present on the partial branch must match the trusted base byte for byte. Paths that have yet to be restored may be absent. It updates an open issue only when the publishing account owns it and its body contains the marker for that partial tip. The workflow marks the run failed after the blocked issue is published.
 
 Set the CI secret `SYNC_TOKEN` to a token for `luinbytes` with write access to repository contents, pull requests, and issues. Local publishes use the active GitHub CLI credential or `GH_TOKEN` and check the account before writing. For a blocked run, `VERCEL_TOKEN` enables the optional Board notification. Set `VERCEL_BOARD_URL` to target a specific Board. To use the local Vercel CLI login, pass `--board`. Pass `--no-board` to skip the post. `--dry-run` prints the proposed commands and issue body without making external calls.
 
@@ -43,7 +43,13 @@ The `sync-blocked` issue names the target base, upstream, the partial branch and
 3. Switch to the trusted base checkout. With publishing credentials absent from the environment, run `scripts/sync/sync-upstream.sh finish --branch <branch> --manifest <file>`. Finish checks the manifest against `origin/l3/stack` by default. If that ref moved since assembly, verify the original stack tip independently and pass it with `--stack <ref>`. Use `--report <file>` to choose the report path.
 4. From the trusted checkout, run `scripts/sync/publish.sh --branch <branch> --manifest <file>` with publishing credentials. If you chose a report path in step 3, pass it again. Close the issue after the PR opens. Lu approves and merges the PR.
 
-`finish` requires one commit per original stack commit in order, with its original subject. It compares the patch IDs of the clean picks. Each resolved commit must touch every path changed by the original or already have the stack's version of that path. For a deliberately empty resolution of a non-empty commit, pass `--allow-empty <original-sha>`. Finish records the exception in the report and still checks every path. The shared sync steps run from a detached worktree and remove exported `*_TOKEN`, `*_SECRET` and `SYNC_GIT_AUTH` variables before running assembled code. The local branch advances to the adopt commit after the report is written.
+`finish` replays the clean prefix on the recorded upstream and codemod commit, skipping empty and already-applied picks as `sync` does. The replay must match the partial branch's tree and clean commits. Each remaining stack commit must have a corresponding resolved commit in order, with its original subject. For every path changed by the original, the resolved commit must change that path, contain the stack's version, or have an explicit decision to keep the upstream version. Hunk-level fidelity is checked by PR review.
+
+Use `--decisions <file>` to keep a path upstream for a specific commit. Each line takes `keep-upstream <stack-sha> <path> <reason>`. The SHA can be abbreviated if it is unambiguous. Repeat `--keep-upstream <path>` to keep paths upstream across the remaining stack, including paths with whitespace. Pass `--allow-empty <full-original-sha>` for a deliberately empty resolution of a non-empty commit. This exempts the entire commit from path checks. The report lists these exceptions under **Resolver decisions**.
+
+Add `--verify-only` to print the stack verification result and resolver decisions without running install, derivation or checks, writing a report file or advancing the branch. It also accepts an existing adopt commit and verifies the resolved stack beneath it. A normal `finish` advances the local branch after writing the report.
+
+Assembled code runs from a detached worktree with `env -i` and an allowlist for the shell, toolchain, CI and lock settings. Locally, omitting `SSH_AUTH_SOCK` removes the environment pointer, but a discoverable agent socket and credential files in `HOME` remain reachable. Run `finish` from a credential-free account for full isolation. CI runs assembly in a separate read-only job without publishing credentials.
 
 ## Gates
 
@@ -62,7 +68,7 @@ To drop a path on purpose, mark it in AUDIT.md and add its pathspec to `scripts/
 
 ## After a sync PR merges
 
-Move `l3/stack` to the stack tip named in the PR body:
+After a sync PR merges into `main`, move `l3/stack` to the stack tip named in the PR body. Keep `l3/stack` at its current tip after trial-base merges.
 
 ```sh
 git push origin <stack tip sha>:refs/heads/l3/stack --force-with-lease=l3/stack:<old tip>

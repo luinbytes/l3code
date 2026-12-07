@@ -152,7 +152,7 @@ fi
 
 if [[ $blocked -eq 1 ]]; then
   [[ "$tip" == "$blocked_sha" ]] || die "$ref must be at the manifest's last clean pick"
-  workflow_diff=$(git diff-tree -r --name-status --no-renames --ignore-submodules=none \
+  workflow_diff=$(git diff-tree -r --name-status --no-renames --ignore-submodules=none --diff-filter=d \
     "$main_sha" "$tip" -- .github/workflows .github/actions)
   if [[ -n "$workflow_diff" ]]; then
     printf '%s\n' "$workflow_diff" >&2
@@ -241,10 +241,7 @@ EOF
     cat <<'EOF'
 
 ```sh
-remaining=$(jq -ers '
-  select(length == 1) | .[0].remaining_shas
-  | select(type == "array" and length > 0 and all(.[]; type == "string" and test("\\A[0-9a-f]{40}\\z")))[]
-' "$manifest") && git cherry-pick --keep-redundant-commits $remaining
+jq -r '.remaining_shas[]' "$manifest" | git cherry-pick --keep-redundant-commits --stdin
 ```
 
 EOF
@@ -253,7 +250,7 @@ EOF
       "$(jq -r '.remaining_shas | join(" ")' "$validated_manifest")"
   fi
   cat <<'EOF'
-4. Switch to the trusted checkout and run `finish` without publishing credentials. If the upstream sync used a different stack tip, independently verify it before passing `--stack <ref>`.
+4. Switch to the trusted checkout and run `finish` without publishing credentials. If the upstream sync used a different stack tip, independently verify it before passing `--stack <ref>`. Record paths deliberately kept upstream with `--decisions <file>` or `--keep-upstream <path>`.
 EOF
   printf '\n```sh\ngit fetch origin refs/heads/%s:refs/remotes/origin/%s\ngit switch --detach origin/%s\nscripts/sync/sync-upstream.sh finish --base %s --branch %s --manifest "$manifest"\n```\n\n' \
     "$base" "$base" "$base" "$base" "$branch"
