@@ -104,6 +104,7 @@ import {
   type ComposerSendPresentation,
 } from "./composerSendPresentation";
 import { useSubmitAfterNativeImages } from "./useSubmitAfterNativeImages";
+import { ComposerImprovePromptButton } from "./ComposerImprovePromptButton";
 import { ComposerCommandPopover } from "./ComposerCommandPopover";
 import { ComposerPopoverAnchor } from "./ComposerPopoverAnchor";
 import { ComposerQueuedEditAttachments } from "./ComposerQueuedEdit";
@@ -625,12 +626,6 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
         },
       });
     }
-    // Arm after send so preference reads and native Activity startup do not delay tap-frame feedback.
-    armAgentAwarenessLiveActivityForLocalWork({
-      environmentId: props.environmentId,
-      threadTitle: props.selectedThread.title,
-      projectTitle: props.environmentLabel ?? "L3 Code",
-    });
   };
 
   const nativeImageSubmit = useSubmitAfterNativeImages({
@@ -1154,6 +1149,21 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   {compactControl}
                   {modelControl}
                 </Animated.View>
+                {/* Hidden while empty: the compact row has no room for a control that cannot act. */}
+                {draftMessage.trim().length > 0 ? (
+                  <ComposerImprovePromptButton
+                    key={composerDraftKey}
+                    size={usesLargeControls ? "large" : "regular"}
+                    environmentId={props.environmentId}
+                    draftKey={composerDraftKey}
+                    disabled={
+                      isSubmissionLocked || operateDenied || props.connectionState !== "connected"
+                    }
+                    onReplaced={(text) =>
+                      composerMenu.onSelectionChange({ start: text.length, end: text.length })
+                    }
+                  />
+                ) : null}
                 <ComposerDictationButton
                   size={usesLargeControls ? "large" : "regular"}
                   state={voiceInput.state}
