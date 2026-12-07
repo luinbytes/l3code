@@ -135,8 +135,6 @@ jobs:
           install -D native/resource-monitor/target/x86_64-unknown-linux-gnu/release/l3-resource-monitor "$monitor_dir/l3-resource-monitor"
           node scripts/build-cli-archive.ts --platform linux --arch x64 --version "$APP_VERSION" \
             --resource-monitor-dir "$monitor_dir" --output-dir release
-          (cd release && sha256sum -- L3-Code-x86_64.AppImage "L3-Code-$APP_VERSION-amd64.deb" latest-linux.yml \
-            "l3-$APP_VERSION-linux-x64.tar.gz" > SHA256SUMS)
       - name: Smoke test Linux artifacts
         if: steps.release.outputs.version != ''
         env:
@@ -166,10 +164,92 @@ jobs:
             release/L3-Code-${{ steps.release.outputs.version }}-amd64.deb
             release/latest-linux.yml
             release/l3-${{ steps.release.outputs.version }}-linux-x64.tar.gz
-            release/SHA256SUMS
+
+  macos:
+    needs: linux
+    if: needs.linux.outputs.version != ''
+    runs-on: macos-15-intel
+    steps:
+      - name: Checkout release source
+        env:
+          RELEASE_COMMIT: ${{ needs.linux.outputs.commit }}
+        run: |
+          git init --quiet
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git sparse-checkout set --no-cone '/*' '!/.repos/'
+          git fetch --depth=1 --filter=blob:none origin "$RELEASE_COMMIT"
+          git checkout --detach "$RELEASE_COMMIT"
+      - uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
+        with:
+          node-version-file: package.json
+          run-install: false
+      - uses: pnpm/action-setup@078e9d416474b29c0c387560859308974f7e9c53 # v6.0.1
+      - name: Install build dependencies
+        run: |
+          rustup default stable
+          rustup target add x86_64-apple-darwin
+          pnpm install --frozen-lockfile
+          vp run --filter @l3tools/desktop ensure:electron
+      - name: Build versioned Intel DMG
+        env:
+          APP_VERSION: ${{ needs.linux.outputs.version }}
+          L3CODE_DESKTOP_VERSION: ${{ needs.linux.outputs.version }}
+        run: |
+          node scripts/update-release-package-versions.ts "$APP_VERSION"
+          vp run build:desktop
+          vp run dist:desktop:dmg:x64 --skip-build
+      - name: Smoke test Intel DMG
+        env:
+          VERSION: ${{ needs.linux.outputs.version }}
+        run: |
+          mountpoint=$(mktemp -d "$RUNNER_TEMP/l3-dmg.XXXXXX")
+          hdiutil attach -readonly -nobrowse -mountpoint "$mountpoint" "release/L3-Code-$VERSION-x64.dmg"
+          trap 'hdiutil detach -force "$mountpoint"' EXIT
+          apps=("$mountpoint"/*.app)
+          test "${#apps[@]}" -eq 1
+          test -d "${apps[0]}"
+          executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "${apps[0]}/Contents/Info.plist")
+          binary="${apps[0]}/Contents/MacOS/$executable"
+          test "$(lipo -archs "$binary")" = x86_64
+          node scripts/smoke-desktop-app.ts --executable "$binary"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-x64
+          if-no-files-found: error
+          overwrite: true
+          compression-level: 0
+          path: release/L3-Code-${{ needs.linux.outputs.version }}-x64.dmg
+
+  assets:
+    needs: [linux, macos]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: linux-x64
+          path: release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos-x64
+          path: release
+      - name: Generate and verify release checksums
+        working-directory: release
+        env:
+          VERSION: ${{ needs.linux.outputs.version }}
+        run: |
+          sha256sum -- L3-Code-x86_64.AppImage "L3-Code-$VERSION-amd64.deb" latest-linux.yml \
+            "l3-$VERSION-linux-x64.tar.gz" "L3-Code-$VERSION-x64.dmg" > SHA256SUMS
+          sha256sum --check --strict SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          if-no-files-found: error
+          overwrite: true
+          compression-level: 0
+          path: release/
 
   publish:
-    needs: linux
+    needs: [linux, assets]
     if: needs.linux.outputs.version != '' && (github.event_name != 'workflow_dispatch' || !inputs.dry_run)
     runs-on: ubuntu-24.04
     permissions:
@@ -177,7 +257,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: linux-x64
+          name: release
           path: release
       - name: Publish GitHub release
         env:
@@ -217,11 +297,12 @@ jobs:
                 published_dir=$(mktemp -d "$RUNNER_TEMP/published-release.XXXXXX")
                 deb="L3-Code-$VERSION-amd64.deb"
                 cli="l3-$VERSION-linux-x64.tar.gz"
+                dmg="L3-Code-$VERSION-x64.dmg"
                 if ! gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$published_dir" \
                   --pattern L3-Code-x86_64.AppImage --pattern latest-linux.yml --pattern "$deb" \
-                  --pattern "$cli" --pattern SHA256SUMS ||
+                  --pattern "$cli" --pattern "$dmg" --pattern SHA256SUMS ||
                   ! (cd "$published_dir" &&
-                    checksums=$(sha256sum -- L3-Code-x86_64.AppImage "$deb" latest-linux.yml "$cli" | LC_ALL=C sort) &&
+                    checksums=$(sha256sum -- L3-Code-x86_64.AppImage "$deb" latest-linux.yml "$cli" "$dmg" | LC_ALL=C sort) &&
                     [[ "$checksums" == "$(LC_ALL=C sort SHA256SUMS)" ]]); then
                   echo "::error::$tag is missing published release assets or has an invalid SHA256SUMS."
                   exit 1
