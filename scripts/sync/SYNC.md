@@ -9,7 +9,7 @@
 ```sh
 scripts/sync/sync-upstream.sh gate              # does l3/stack still reproduce main?
 scripts/sync/sync-upstream.sh fold              # commit main's missing changes onto the stack
-scripts/sync/sync-upstream.sh sync --skip-checks # full sync, without typecheck/tests/build
+scripts/sync/sync-upstream.sh sync --skip-checks # skip the six checks listed under Gates
 ```
 
 Run these commands from a clean checkout. Assembly runs in detached worktrees beside the checkout. `sync` writes a report to `<git dir>/sync-report.md` and creates `sync/upstream-<YYYYMMDD>` as its last step. It refuses to replace an existing branch. Use `--help` for ref and path options.
@@ -41,7 +41,7 @@ The `sync-blocked` issue names the target base, upstream, the partial branch and
 1. Start a resolver thread in a separate checkout of the fork. Save the issue's manifest to an absolute path, or download `manifest.json` from the workflow. Use the issue's commands to fetch the partial branch and pinned stack. Verify the checked-out tip against `last_clean_sha`.
 2. Cherry-pick the issue's remaining SHAs in order with `git cherry-pick --keep-redundant-commits`. Resolve conflicts, stage the result, and continue. If Git refuses an empty resolution, run `git commit --allow-empty --no-edit` and continue any remaining picks. Keep every original commit subject.
 3. Switch to the trusted base checkout. With publishing credentials absent from the environment, run `scripts/sync/sync-upstream.sh finish --branch <branch> --manifest <file>`. Finish checks the manifest against `origin/l3/stack` by default. If that ref moved since assembly, verify the original stack tip independently and pass it with `--stack <ref>`. Use `--report <file>` to choose the report path.
-4. From the trusted checkout, run `scripts/sync/publish.sh --branch <branch> --manifest <file>` with publishing credentials. If you chose a report path in step 3, pass it again. Close the issue after the PR opens. Lu approves and merges the PR.
+4. From the trusted checkout, run `scripts/sync/publish.sh --branch <branch> --manifest <file>` with publishing credentials. If you passed `--main` to `finish`, pass the SHA of that commit as `--main-sha`. If you chose a report path in step 3, pass it again. Close the issue after the PR opens. Lu approves and merges the PR.
 
 `finish` replays the clean prefix on the recorded upstream and codemod commit, skipping empty and already-applied picks as `sync` does. The replay must match the partial branch's tree and clean commits. Each remaining stack commit must have a corresponding resolved commit in order, with its original subject. For every path changed by the original, the resolved commit must change that path, contain the stack's version, or have an explicit decision to keep the upstream version. Hunk-level fidelity is checked by PR review.
 
@@ -60,7 +60,7 @@ Assembled code runs from a detached worktree with `env -i` and an allowlist for 
 - **Tree match.** Codemod plus `l3/stack` on the stack base must equal `main`, except derived files and `scripts/sync/gate-exclude.txt`. A failure lists each differing path: `A` only on main, `D` only in the stack, `M` different. It means a change on main is not in the stack, or codemod rules changed without rebuilding the codemod commit.
 - **Stack applies.** Only one conflict is auto-resolved: a stack commit deletes a file upstream modified (status `UD`), and `git diff-tree --no-renames --diff-filter=D` on that stack commit lists that exact path. It stays deleted and the report lists it. Any other upstream conflict, including `UD` on an upstream rename target, produces the blocked branch and manifest with exit 3.
 - **Domain check.** After the stack, and again after the lockfile and i18n commit, no T3 domain may remain outside `scripts/rebrand/allowlist.txt`. It scans the committed tree (`git grep <sha>`), and the adopt commit is built on exactly that scanned commit. A grep error fails the sync.
-- **Typecheck, tests, desktop build.** Reported in the PR; a failure does not block it.
+- **Typecheck, lint, Knip, i18n check, tests, desktop build.** `sync` and `finish` run these in order and report each result with a log tail on failure. Failures are non-blocking. `--skip-checks` skips all six.
 
 ## Contribution rule
 
