@@ -993,11 +993,11 @@ describe("cached pull request detail", () => {
     const pr = { projectId: reference.projectId, repository: "luinbytes/l3code", number: 49038 };
     expect(pullRequestReferenceHostTarget({ ...pr, host: "source.tanstack.com" }, github)).toEqual({
       provider: "tanstack-source",
-      url: "https://source.tanstack.com/@pingdotgg/t3code/pull/49038",
+      url: "https://source.tanstack.com/@luinbytes/l3code/pull/49038",
     });
     expect(pullRequestReferenceHostTarget(pr, github)).toEqual({
       provider: "github",
-      url: "https://github.com/pingdotgg/t3code/pull/49038",
+      url: "https://github.com/luinbytes/l3code/pull/49038",
     });
     expect(pullRequestReferenceHostTarget({ ...pr, host: "github.com" }, github).provider).toBe(
       "github",
