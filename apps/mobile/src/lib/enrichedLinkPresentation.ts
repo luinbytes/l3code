@@ -66,7 +66,10 @@ export function threadChipTargets(
 ): ReadonlyArray<ThreadChipTarget> {
   const targets = new Map<string, ThreadChipTarget>();
   if (hasThreadLinks(markdown)) {
-    for (const [, href = ""] of markdown.matchAll(/\]\(<?(l3-thread:\/\/v[12]\/[^\s>)]+)>?\)/g)) {
+    // [tl]3: also reads links stored before the rename.
+    for (const [, href = ""] of markdown.matchAll(
+      /\]\(<?([tl]3-thread:\/\/v[12]\/[^\s>)]+)>?\)/g,
+    )) {
       const link = parseThreadLinkHref(href);
       if (link) {
         targets.set(href, {

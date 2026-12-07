@@ -1,3 +1,5 @@
+import { LEGACY_THEME_ALIASES } from "./legacyT3.ts";
+
 export const BUILT_IN_THEME_IDS = ["t3-chat", "grove", "ocean", "ember", "iris"] as const;
 
 export const MOBILE_DEFAULT_THEME_ID = "l3-code";
@@ -15,6 +17,7 @@ export const RESERVED_THEME_IDS: ReadonlySet<string> = new Set([
   "l3-ocean",
   "l3-ember",
   "l3-iris",
+  ...Object.keys(LEGACY_THEME_ALIASES),
 ]);
 
 /** The mobile default id is valid in saved themes but cannot be published because web/desktop cannot resolve it. */

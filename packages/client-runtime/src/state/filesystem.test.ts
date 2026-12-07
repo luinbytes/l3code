@@ -114,7 +114,7 @@ describe("filesystem browse model", () => {
         "op",
       ),
     ).toEqual({ name: "Open", isComplete: false });
-    expect(getFilesystemBrowseTabCompletion([entry("l3code")], "tcd")).toBeNull();
+    expect(getFilesystemBrowseTabCompletion([entry("l3code")], "lcd")).toBeNull();
     // A decomposed and a composed name share their composed prefix.
     expect(
       getFilesystemBrowseTabCompletion([entry("e\u0301clair"), entry("\u00e9cole")], "\u00e9"),
@@ -196,7 +196,7 @@ describe("browse entry filtering", () => {
   it("matches substrings and subsequences, best match first", () => {
     expect(names("code")).toEqual(["l3code", "L3Code-old", "my-l3code"]);
     expect(names("l3c")).toEqual(["l3code", "L3Code-old", "my-l3code"]);
-    expect(names("tcd")).toEqual(["l3code", "L3Code-old", "my-l3code"]);
+    expect(names("lcd")).toEqual(["l3code", "L3Code-old", "my-l3code"]);
     expect(names("xyz")).toEqual([]);
   });
 });

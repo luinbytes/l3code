@@ -49,7 +49,7 @@ const readCapped = <E>(body: Stream.Stream<Uint8Array, E>, limit: number) =>
 
 /**
  * The server's own address, port included, then its registrable domain on the default port
- * (for `example.com:8443` too): `mcp.axiom.co` falls back to `axiom.co`, never a suffix such as
+ * (for `example.com:8443` too): `mcp.example.com` falls back to `example.com`, never a suffix such as
  * `co.uk` or `vercel.app`, and a name under no listed suffix, like `app.localhost`, has none.
  */
 export function faviconCandidates(url: URL): ReadonlyArray<string> {

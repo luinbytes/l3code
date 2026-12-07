@@ -521,8 +521,8 @@ describe("scoreThreadSearch with heavy use and loose input", () => {
 
   it("ranks threads linked to the pull request or issue a query names first", () => {
     const busy = { activityAt: NOW, pinned: true };
-    const url = "https://github.com/pingdotgg/t3code/pull/22889";
-    const issueUrl = "https://github.com/pingdotgg/t3code/issues/22889";
+    const url = "https://github.com/luinbytes/l3code/pull/22889";
+    const issueUrl = "https://github.com/luinbytes/l3code/issues/22889";
     const pullRequest = (repository: string, number: number, link = "") => ({
       number,
       references: [
@@ -563,7 +563,7 @@ describe("scoreThreadSearch with heavy use and loose input", () => {
         ...linked,
       ]);
     };
-    for (const query of ["22889", "#22889", "pingdotgg/t3code#22889"]) {
+    for (const query of ["22889", "#22889", "luinbytes/l3code#22889"]) {
       expect(rankWith(query).slice(0, 2), query).toEqual(["Shipped it", "Crash report"]);
     }
     for (const query of ["pr 22889", url, `${url}/files?w=1`]) {
@@ -579,7 +579,7 @@ describe("scoreThreadSearch with heavy use and loose input", () => {
     const unlinked = ["Shipped it", "Crash report", "Repo named issues"];
     for (const query of [
       `${url}abc`,
-      "pingdotgg/t3code#22889 notes",
+      "luinbytes/l3code#22889 notes",
       "2288",
       "https://github.com/acme/issues/pull/8",
     ]) {
