@@ -8,7 +8,6 @@ export const ru: Messages = {
       "L3 Code: открытый пульт управления ИИ-агентами для программирования. Claude Code, Codex, OpenCode, Grok Build, Muse Code и Antigravity.",
     homeLabel: "Главная страница L3 Code",
     docs: "Документация",
-    webApp: "Веб-версия",
     download: "Скачать",
     starsLabel: "Поставить звезду L3 Code на GitHub, звёзд: {stars}",
     githubStars: "{stars} звёзд на GitHub",

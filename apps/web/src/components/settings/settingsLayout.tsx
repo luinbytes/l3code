@@ -10,10 +10,7 @@ import { useGT } from "gt-react";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { createContext, type ComponentPropsWithoutRef, type ReactNode, useContext } from "react";
 
-import {
-  PRIMARY_SETTINGS_UNAVAILABLE_MESSAGE,
-  usePrimarySettingsAvailable,
-} from "../../hooks/useSettings";
+import { PRIMARY_SETTINGS_UNAVAILABLE_MESSAGE } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
 import { WorkspacePageContainer, type WorkspacePageWidth } from "../WorkspacePageContainer";
 import { Button } from "../ui/button";
@@ -568,7 +565,6 @@ export function useSettingsControlLock({
   managed?: string | undefined;
 }) {
   const gt = useGT();
-  const primarySettingsAvailable = usePrimarySettingsAvailable();
   const context = useOptionalSettingsScope();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const primaryEnvironment = usePrimaryEnvironment();
@@ -604,8 +600,7 @@ export function useSettingsControlLock({
   const deviceReadOnly = isProjectScope && devicePreference;
   const unavailable =
     serverScoped &&
-    (!canWriteSettings ||
-      !(context ? context.connectedEnvironments.length > 0 : primarySettingsAvailable));
+    (!canWriteSettings || (context !== null && context.connectedEnvironments.length === 0));
   const lackingPermissionMessage = () => {
     const environments = context
       ? context.connectedEnvironments

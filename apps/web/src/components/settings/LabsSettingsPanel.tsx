@@ -3,7 +3,6 @@ import {
   backgroundCompactionDescription,
   managedCapabilityDenial,
 } from "@l3tools/client-runtime/contract-labels";
-import { useAuth } from "@clerk/react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { FlaskConicalIcon } from "lucide-react";
 import { useState } from "react";
@@ -120,8 +119,7 @@ function LabsSettings() {
         <BoringSidebarRow />
         <ThreadGroupsRow />
         {threadPopoutsSupported ? <ThreadPopoutWindowsRow /> : null}
-        {/* Clerk is only mounted when this build has L3 Connect. */}
-        {hasCloudPublicConfig() ? <GuestLinksRowWithSignIn /> : <GuestLinksRow />}
+        <GuestLinksRow />
         <WorkflowsRow />
         <WorkflowSkippedRunsRow />
         <BackgroundCompactionRow />
@@ -231,27 +229,6 @@ function ThreadPopoutWindowsRow() {
   );
 }
 
-/** Signed out of L3 Connect, the row offers to sign in instead of its switch. */
-function GuestLinksRowWithSignIn() {
-  const searchableSetting = useSearchableSetting();
-  const gt = useGT();
-  const { isSignedIn } = useAuth();
-  const { openAuthPrompt } = useL3ConnectAuthPrompt();
-  // `isSignedIn` is undefined until Clerk loads.
-  if (isSignedIn !== false) return <GuestLinksRow />;
-  return (
-    <SettingsRow
-      {...searchableSetting("guest-links")}
-      description={gt`Share a thread with a guest who watches it live in a browser and sends messages you approve. Sign in to L3 Connect to use guest links.`}
-      control={
-        <Button size="sm" variant="outline" onClick={openAuthPrompt}>
-          <T>Sign in</T>
-        </Button>
-      }
-    />
-  );
-}
-
 function GuestLinksRow() {
   const searchableSetting = useSearchableSetting();
   const settings = useScopedSettings();
@@ -260,28 +237,23 @@ function GuestLinksRow() {
   const messages = useMessages();
   const scope = useOptionalSettingsScope();
   const primaryPolicy = usePrimaryManagedPolicy();
-  // Guests arrive through L3 Connect, so a policy that turns Connect off turns this off too.
-  const connectDenial = firstManagedDenial(
+  const remoteClientsDenial = firstManagedDenial(
     scope
       ? scope.connectedEnvironments.map((environment) => environment.serverConfig?.managedPolicy)
       : [primaryPolicy],
-    (policy) => managedCapabilityDenial(policy, "connect", messages),
+    (policy) => managedCapabilityDenial(policy, "remoteClients", messages),
   );
   return (
     <SettingsRow
       serverScoped
       {...searchableSetting("guest-links")}
       settingKeys={["guestSharingEnabled"]}
-      // Turning guest links off still works without L3 Connect.
-      managed={settings.guestSharingEnabled ? undefined : connectDenial}
+      managed={settings.guestSharingEnabled ? undefined : remoteClientsDenial}
       description={
         <T>
           Share a thread with a guest who watches it live in a browser and sends messages you
-          approve. Needs L3 Connect: sign in and link this machine in{" "}
-          <Link to="/settings/access" className="underline underline-offset-2">
-            Sharing & access
-          </Link>
-          . Turning it off stops every guest link.
+          approve. Guests need to be able to reach this server. Turning it off stops every guest
+          link.
         </T>
       }
       control={

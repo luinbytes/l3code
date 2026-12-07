@@ -32,7 +32,6 @@ import { HttpClient } from "effect/http";
 import { Atom } from "effect/reactivity";
 
 import { observeServerTime } from "../clock.ts";
-import * as RemoteEnvironmentAuthorization from "../authorization/service.ts";
 import * as EnvironmentRegistry from "../connection/registry.ts";
 import { connectionProjectionPhase } from "../connection/model.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
@@ -278,10 +277,6 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
     ThreadHistoryController.ThreadHistoryController,
   );
   const httpClient = yield* Effect.serviceOption(HttpClient.HttpClient);
-  const dpopSigner = yield* Effect.serviceOption(ManagedRelay.ManagedRelayDpopSigner);
-  const remoteAuthorization = yield* Effect.serviceOption(
-    RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization,
-  );
   const wakeups = yield* Effect.serviceOption(ConnectionWakeups.ConnectionWakeups);
   const registry = yield* Effect.serviceOption(EnvironmentRegistry.EnvironmentRegistry);
   const environmentId = supervisor.target.environmentId;
@@ -1174,8 +1169,6 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
           view: workAnchorId === undefined ? undefined : "work",
           detach,
           deferTurns,
-          signer: dpopSigner,
-          remoteAuthorization,
         }).pipe(Effect.provideService(HttpClient.HttpClient, httpClient.value), Effect.result);
         if (Result.isFailure(pageResult))
           return yield* failLoad(formatHistoryError(pageResult.failure));

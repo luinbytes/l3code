@@ -8,7 +8,6 @@ export const en = {
       "L3 Code: the open-source control plane for coding agents, with Claude Code, Codex, OpenCode, Grok Build, Muse Code and Antigravity.",
     homeLabel: "L3 Code home",
     docs: "Docs",
-    webApp: "Web app",
     download: "Download",
     starsLabel: "Star L3 Code on GitHub, {stars} stars",
     githubStars: "{stars} GitHub stars",

@@ -23,8 +23,7 @@ A managed policy lets an administrator set defaults, lock settings, and restrict
   },
   "limits": {
     "maxRuntimeMode": "auto-accept-edits",
-    "clients": ["desktop", "local-browser"],
-    "telemetry": false
+    "clients": ["desktop", "local-browser"]
   }
 }
 ```
@@ -74,12 +73,10 @@ Key constraints:
   "limits": {
     "maxRuntimeMode": "auto-accept-edits",
     "clients": ["desktop"],
-    "connect": false,
     "webhookTasks": false,
     "browserCookieImport": false,
     "previewTunnel": false,
     "worktreeLayoutCommands": false,
-    "telemetry": false,
     "providers": {
       "allowedDrivers": ["claudeAgent", "codex"],
       "instances": {
@@ -89,7 +86,7 @@ Key constraints:
         }
       }
     },
-    "updates": { "mode": "auto", "feedUrl": "https://updates.example.com/l3code/" }
+    "updates": { "mode": "auto" }
   }
 }
 ```
@@ -100,12 +97,11 @@ Key constraints:
 
 When `maxRuntimeMode` is set, users cannot modify provider launch settings (`binaryPath`, `launchArgs`, config home, or env vars)—pin required values (including absolute `binaryPath`s so user `PATH` entries can't shadow them) in `providers.instances`. Leave `acpRegistry` out of `allowedDrivers` if you don't want users adding arbitrary ACP Registry agents.
 
-### Clients and L3 Connect
+### Clients
 
 `clients` allows any subset of `desktop`, `local-browser`, and `remote` (keep `desktop` on desktop machines).
 
-- Omitting `remote` restricts the server to loopback, revokes paired devices, disables LAN/Tailscale Serve/L3 Connect, and refuses startup if a Tailscale Serve route still forwards to L3 Code (or if a legacy service has LAN enabled—run `l3 up --no-lan`).
-- Set `"connect": false` to disable L3 Connect while allowing LAN/Tailscale remote access.
+- Omitting `remote` restricts the server to loopback, revokes paired devices, disables LAN/Tailscale Serve, and refuses startup if a Tailscale Serve route still forwards to L3 Code (or if a legacy service has LAN enabled—run `l3 up --no-lan`).
 
 ### Other capabilities
 
@@ -114,7 +110,6 @@ When `maxRuntimeMode` is set, users cannot modify provider launch settings (`bin
 - `previewTunnel: false`: Disables remote `localhost` tunneling and port forwarding (streams tabs instead).
 - `worktreeLayoutCommands: false`: Disables `l3.json` `worktreeLayout` `create`/`remove` commands.
 - `linkedEnvironments: false`: Disables [linked environments](remote-access.md), including existing links: L3 Code stops reading, waiting on, or interrupting threads through them and stops checking whether linked machines are reachable. Users can still unlink and revoke access. Policies that lock the older `linkedEnvironmentsEnabled` setting to `false` keep working and mean the same.
-- `telemetry: false`: Disables product usage data and relay tracing for the server, desktop app, and server-opened browsers (does not control `app.t3.codes` or mobile).
 
 ### Providers
 
@@ -124,8 +119,6 @@ When `maxRuntimeMode` is set, users cannot modify provider launch settings (`bin
 ### Updates
 
 - `mode`: `"auto"` or `"off"` (when updates are managed externally).
-- `feedUrl`: Custom update mirror matching GitHub Release layout (`latest*.yml` and installers at root; `l3-*` archives and `SHA256SUMS` under `v<version>/`).
-- `allowNightly: false`: Disables the nightly channel.
 
 ## What a policy does not cover
 

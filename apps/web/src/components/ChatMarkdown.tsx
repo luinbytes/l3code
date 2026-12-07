@@ -452,11 +452,10 @@ function safeUrl(value: string): string {
     : "";
 }
 
-// A thread route on this page's origin, the configured hosted app, or the message's own server.
+// A thread route on this page's origin or the message's own server.
 const parseChatThreadLinkHref = (href: string, environmentId: EnvironmentId | null) =>
   parseThreadLinkHref(href, [
     window.location.origin,
-    configuredHostedAppUrl(),
     ...(environmentId ? [readPreparedConnection(environmentId)?.httpBaseUrl ?? ""] : []),
   ]);
 

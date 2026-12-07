@@ -262,7 +262,7 @@ export function getProviderUpdateRunOutcome(
       };
 }
 
-export function countUpdatedProviders(outcomes: ReadonlyArray<ProviderUpdateRunOutcome>) {
+function countUpdatedProviders(outcomes: ReadonlyArray<ProviderUpdateRunOutcome>) {
   return new Set(
     outcomes.flatMap((outcome) => (outcome.status === "updated" ? [outcome.driver] : [])),
   ).size;

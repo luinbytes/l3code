@@ -8,7 +8,6 @@ export const ko: Messages = {
       "L3 Code: 코딩 에이전트를 위한 오픈 소스 컨트롤 플레인. Claude Code, Codex, OpenCode, Grok Build, Muse Code, Antigravity 지원.",
     homeLabel: "L3 Code 홈",
     docs: "문서",
-    webApp: "웹 앱",
     download: "다운로드",
     starsLabel: "GitHub에서 L3 Code에 스타 주기, 현재 스타 {stars}",
     githubStars: "GitHub 스타 {stars}",

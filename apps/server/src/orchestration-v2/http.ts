@@ -214,7 +214,6 @@ export const layer = HttpApiBuilder.group(
           yield* annotateEnvironmentRequest(args.endpoint.identifier);
           yield* requireEnvironmentScope(AuthOrchestrationReadScope);
           return yield* answerShellSnapshot(args.query).pipe(
-            traceLocalHandlerWork,
             Effect.catch((cause) =>
               failEnvironmentInternal("orchestration_snapshot_failed", cause),
             ),
@@ -241,7 +240,6 @@ export const layer = HttpApiBuilder.group(
                 ),
               ),
             ),
-            traceLocalHandlerWork,
           );
           return HttpServerResponse.stream(body, { contentType: "application/json" });
         }),
@@ -253,7 +251,6 @@ export const layer = HttpApiBuilder.group(
           yield* requireEnvironmentScope(AuthOrchestrationReadScope);
           return yield* threadManagement.getThreadTranscript(args.params.threadId).pipe(
             Effect.provideService(ServerEnvironment.ServerEnvironmentIdentity, environment),
-            traceLocalHandlerWork,
             Effect.catch(
               Effect.fnUntraced(function* (error) {
                 if (isThreadTranscriptTooLargeError(error)) {
@@ -288,7 +285,7 @@ export const layer = HttpApiBuilder.group(
             undefined,
             deferWork ? (args.query.deferTurns === "1" ? "turn" : true) : false,
             pruneOffWindowMessages,
-          ).pipe(traceLocalHandlerWork);
+          );
           const bounded = buildBoundedThreadProjection({
             projection: snapshot.projection,
             snapshotSequence: snapshot.snapshotSequence,
@@ -371,7 +368,6 @@ export const layer = HttpApiBuilder.group(
                   ? { ...deduped, idTable: true as const }
                   : deduped;
               }),
-              traceLocalHandlerWork,
               Effect.catch(
                 Effect.fnUntraced(function* (cause) {
                   if (isThreadNotFound(cause))

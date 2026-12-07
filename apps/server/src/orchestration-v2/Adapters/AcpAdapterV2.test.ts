@@ -2523,8 +2523,8 @@ describe("AcpAdapterV2", () => {
                     type: "search",
                     query: "l3 code",
                     sources: [
-                      { type: "url", url: "https://t3.codes" },
-                      { type: "url", url: "https://t3.codes" },
+                      { type: "url", url: "https://example.com" },
+                      { type: "url", url: "https://example.com" },
                       { type: "url", url: "https://github.com/luinbytes/l3code" },
                     ],
                   },
@@ -2533,12 +2533,12 @@ describe("AcpAdapterV2", () => {
                 },
               }),
               u.done("grok-web-fetch", {
-                title: "Fetch: https://t3.codes",
+                title: "Fetch: https://example.com",
                 kind: "fetch",
-                rawInput: { variant: "WebFetch", url: "https://t3.codes" },
+                rawInput: { variant: "WebFetch", url: "https://example.com" },
                 rawOutput: {
                   type: "WebFetch",
-                  Content: { url: "https://t3.codes", content: "L3 Code page" },
+                  Content: { url: "https://example.com", content: "L3 Code page" },
                 },
                 content: [{ type: "content", content: { type: "text", text: "L3 Code page" } }],
               }),
@@ -2670,7 +2670,7 @@ describe("AcpAdapterV2", () => {
           "completed",
           "Web search: l3 code",
           ["l3 code"],
-          [{ url: "https://t3.codes" }, { url: "https://github.com/luinbytes/l3code" }],
+          [{ url: "https://example.com" }, { url: "https://github.com/luinbytes/l3code" }],
         ],
         [
           "antigravity-web-search",
@@ -2710,7 +2710,7 @@ describe("AcpAdapterV2", () => {
         (c) => c.type === "web_search" && c.nativeItemRef?.nativeId?.endsWith("grok-web-fetch"),
       );
       assert.deepEqual(fetchItem?.type === "web_search" ? fetchItem.results : null, [
-        { url: "https://t3.codes", snippet: "L3 Code page" },
+        { url: "https://example.com", snippet: "L3 Code page" },
       ]);
 
       const completedCompaction = items.find(

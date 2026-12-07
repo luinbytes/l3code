@@ -26,22 +26,9 @@ const EXTRA_OWNERS = [
   [/^apps\/desktop\/gnome-extension\//, ["@l3tools/scripts"]],
   [/^native\/browser-secret\//, ["@l3tools/desktop"]],
   [/^native\/kde-snap-shot\//, ["@l3tools/desktop"]],
-  [/^native\/libghostty-vt\//, ["@l3tools/web", "@l3tools/mobile-nitro"]],
+  [/^native\/libghostty-vt\//, ["@l3tools/web"]],
   // apps/server/src/cloud/ConnectReachability.test.ts checks the guide's headings.
   [/^docs\/user\/l3-connect-troubleshooting\.md$/, ["l3"]],
-  // apps/mobile-nitro imports/bundles/symlinks shared catalogs, assets, browser streams, and native sources from apps/mobile.
-  [/^apps\/mobile\/gt\.config\.json$/, ["@l3tools/mobile-nitro"]],
-  [/^apps\/mobile\/src\/i18n\/translations\//, ["@l3tools/mobile-nitro"]],
-  [/^apps\/mobile\/assets\//, ["@l3tools/mobile-nitro"]],
-  [
-    /^apps\/mobile\/src\/features\/(browser\/preview-stream|devices\/device-stream)\.browser\.ts$/,
-    ["@l3tools/mobile-nitro"],
-  ],
-  [/^apps\/mobile\/modules\/(l3-highlights|l3-terminal)\//, ["@l3tools/mobile-nitro"]],
-  [
-    /^apps\/mobile\/modules\/l3-preview-tunnel\/ios\/L3SocksListener\.swift$/,
-    ["@l3tools/mobile-nitro"],
-  ],
 ];
 const RUST = /^native\/(resource-monitor|kde-snap-shot|hyprland-snap-shot)\//;
 

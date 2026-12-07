@@ -8,7 +8,6 @@ export const fr: Messages = {
       "L3 Code : le poste de pilotage open source pour agents de codage, avec Claude Code, Codex, OpenCode, Grok Build, Muse Code et Antigravity.",
     homeLabel: "Accueil L3 Code",
     docs: "Docs",
-    webApp: "Appli web",
     download: "Télécharger",
     starsLabel: "Mettre une étoile à L3 Code sur GitHub, {stars} étoiles",
     githubStars: "{stars} étoiles sur GitHub",

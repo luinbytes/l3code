@@ -9,7 +9,6 @@ export const es: Messages = {
       "L3 Code: el panel de control de código abierto para agentes de programación, con Claude Code, Codex, OpenCode, Grok Build, Muse Code y Antigravity.",
     homeLabel: "Inicio de L3 Code",
     docs: "Docs",
-    webApp: "App web",
     download: "Descargar",
     starsLabel: "Dale una estrella a L3 Code en GitHub, {stars} estrellas",
     githubStars: "{stars} estrellas en GitHub",

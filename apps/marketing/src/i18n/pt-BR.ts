@@ -8,7 +8,6 @@ export const ptBR: Messages = {
       "L3 Code: o painel de controle open source para agentes de programação, com Claude Code, Codex, OpenCode, Grok Build, Muse Code e Antigravity.",
     homeLabel: "Página inicial do L3 Code",
     docs: "Docs",
-    webApp: "App web",
     download: "Baixar",
     starsLabel: "Dê uma estrela ao L3 Code no GitHub, {stars} estrelas",
     githubStars: "{stars} estrelas no GitHub",

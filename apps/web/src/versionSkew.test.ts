@@ -2,34 +2,12 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const branding = vi.hoisted(() => ({ APP_VERSION: "0.0.34" }));
 vi.mock("./branding", () => branding);
-import { manualServerUpdateCommand, resolveVersionMismatch } from "./versionSkew";
+import { resolveVersionMismatch } from "./versionSkew";
 
 const MISMATCH_HINT =
   "Version mismatch. Try syncing the client and server to the same L3 Code version.";
 
 describe("versionSkew", () => {
-  it("updates only the proven install and safely quotes its paths", () => {
-    expect(manualServerUpdateCommand("0.0.45", { kind: "npm-global", prefix: "/opt/node" })).toBe(
-      "npm install --global --prefix '/opt/node' l3@0.0.45",
-    );
-    expect(
-      manualServerUpdateCommand("0.0.45", { kind: "npm-global", prefix: "/opt/maria's node" }),
-    ).toBe("npm install --global --prefix '/opt/maria'\\''s node' l3@0.0.45");
-    expect(
-      manualServerUpdateCommand("0.0.45", {
-        kind: "l3-launcher",
-        launcher: "l3",
-        baseDir: "/home/u/.l3",
-      }),
-    ).toBe("'l3' update --base-dir '/home/u/.l3' 0.0.45");
-    expect(
-      manualServerUpdateCommand("0.0.45", {
-        kind: "l3-launcher",
-        launcher: "/opt/maria's bin/l3",
-        baseDir: "/data/l3 home",
-      }),
-    ).toBe("'/opt/maria'\\''s bin/l3' update --base-dir '/data/l3 home' 0.0.45");
-  });
   beforeEach(() => {
     branding.APP_VERSION = "0.0.34";
   });

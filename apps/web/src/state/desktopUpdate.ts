@@ -84,7 +84,7 @@ function createDesktopUpdateStateAtom(getBridge: () => DesktopUpdateBridge | und
   );
 }
 
-export const desktopUpdateStateAtom = createDesktopUpdateStateAtom(getDesktopUpdateBridge);
+const desktopUpdateStateAtom = createDesktopUpdateStateAtom(getDesktopUpdateBridge);
 
 export function useDesktopUpdateState(): DesktopUpdateState | null {
   return AsyncResult.getOrElse(useAtomValue(desktopUpdateStateAtom), () => null);

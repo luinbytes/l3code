@@ -137,9 +137,9 @@ export const allEnvironmentProjectSnapshotsReadyAtom =
     requiresPrimaryEnvironment: expectsPrimaryEnvironment(),
   });
 
-/** Hosted clients and desktops with the local environment disabled never discover a primary. */
+/** Desktops with the local environment disabled never discover a primary. */
 export function expectsPrimaryEnvironment(): boolean {
-  return !isHostedStaticApp() && !isLocalEnvironmentDisabled();
+  return !isLocalEnvironmentDisabled();
 }
 
 export const allReachableShellsLiveAtom = Atom.make((get) => {

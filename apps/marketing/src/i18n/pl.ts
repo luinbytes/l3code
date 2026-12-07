@@ -9,7 +9,6 @@ export const pl: Messages = {
       "L3 Code: open source'owa płaszczyzna sterowania dla agentów kodujących, z Claude Code, Codex, OpenCode, Grok Build, Muse Code i Antigravity.",
     homeLabel: "Strona główna L3 Code",
     docs: "Dokumentacja",
-    webApp: "Wersja webowa",
     download: "Pobierz",
     starsLabel: "Oznacz L3 Code gwiazdką na GitHubie, {stars} gwiazdek",
     githubStars: "{stars} gwiazdek na GitHubie",

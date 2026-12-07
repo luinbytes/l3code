@@ -19,7 +19,6 @@ const TEST_EXCLUDE = [
 const TEST_CONFIG_PACKAGES = [
   "apps/desktop",
   "apps/mobile",
-  "apps/mobile-nitro",
   "apps/server",
   "apps/web",
   "packages/client-runtime",
@@ -104,13 +103,6 @@ const RESTRICTED_PULL_REQUEST_GLYPH_IMPORTS = {
   ],
   message:
     "Pick a glyph by meaning from PullRequestGlyph in apps/web/src/components/pullRequest/pullRequestIcons.tsx so every surface draws the same pull request the same way.",
-};
-
-// Vite+ supports remote configuration before its published types include it.
-const cacheUrl = remoteCacheUrl(import.meta.dirname);
-const taskCacheConfig = {
-  scripts: false,
-  ...(cacheUrl ? { remote: { url: cacheUrl } } : {}),
 };
 
 // Every Effect diagnostic is listed: an unlisted one runs at its upstream default.
@@ -275,7 +267,7 @@ const EFFECT_RULES = {
 
 export default defineConfig({
   run: {
-    cache: taskCacheConfig,
+    cache: { scripts: false },
     tasks: {
       ...cachedTestTasks(process.env.L3_CACHED_TESTS),
     },
@@ -351,9 +343,6 @@ export default defineConfig({
   fmt: {
     ignorePatterns: [
       ".repos/**",
-      "infra/task-cache/vendor/**",
-      // Macroscope requires one glob per line; Markdown formatting corrupts it.
-      ".macroscope/ignore.md",
       ".alchemy",
       "dist",
       "dist-electron",
@@ -371,8 +360,6 @@ export default defineConfig({
       "apps/mobile/modules/l3-highlights/Vendor/**",
       "apps/mobile/modules/l3-highlights/cpp/generated/**",
       "apps/mobile/modules/l3-highlights/nitrogen/generated/**",
-      "apps/mobile-nitro/Modules/L3Highlights/lexer/Vendor/**",
-      "apps/mobile-nitro/Modules/L3Highlights/lexer/generated/**",
       "*.icon/**",
     ],
     sortPackageJson: {},
@@ -389,7 +376,6 @@ export default defineConfig({
     ignorePatterns: [
       ".repos",
       ".repos/**",
-      "infra/task-cache/vendor/**",
       "dist",
       "dist-electron",
       "node_modules",
@@ -402,8 +388,6 @@ export default defineConfig({
       "apps/mobile/android/**",
       "apps/mobile/ios/**",
       "apps/mobile/uniwind-types.d.ts",
-      // These re-export nitrogen output, which exists only after a native prepare.
-      "apps/mobile-nitro/Modules/**/*.nitro.ts",
     ],
     plugins: [
       "eslint",
@@ -549,7 +533,7 @@ export default defineConfig({
       },
       {
         // The clients have no Effect platform layer to supply these.
-        files: ["apps/web/**", "apps/mobile/**", "apps/mobile-nitro/**"],
+        files: ["apps/web/**", "apps/mobile/**"],
         rules: {
           "effecttsgo/global-console": "off",
           "effecttsgo/global-date": "off",
@@ -633,14 +617,6 @@ export default defineConfig({
       {
         files: ["packages/shared/src/HostProcess.ts"],
         rules: { "l3code/no-global-process-runtime": "off" },
-      },
-      {
-        // The `l3` npm launcher is published as plain, dependency-free Node.
-        files: ["scripts/npm-launcher/**"],
-        rules: {
-          "l3code/no-global-process-runtime": "off",
-          "l3code/namespace-node-imports": "off",
-        },
       },
       {
         files: ["apps/server/src/mcp/McpHttpServer.ts"],
@@ -841,12 +817,7 @@ export default defineConfig({
       // Registered always so a disable comment for intentional English counts as used.
       // `vp run i18n:untranslated` counts what it flags.
       {
-        files: [
-          "apps/web/src/**",
-          "apps/mobile/src/**",
-          "apps/mobile-nitro/src/**",
-          "packages/client-runtime/src/**",
-        ],
+        files: ["apps/web/src/**", "apps/mobile/src/**", "packages/client-runtime/src/**"],
         excludeFiles: [
           "**/*.{test,spec,story,bench}.{ts,tsx}",
           "**/{test,testkit,testing,fixtures}/**",

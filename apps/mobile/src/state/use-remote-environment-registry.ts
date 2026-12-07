@@ -1,10 +1,9 @@
 import * as Dialog from "../components/ui/Dialog";
 import { errorDisplayMessage } from "@l3tools/client-runtime/errors";
 import { useAtomValue } from "@effect/atom-react";
-import { useNavigation } from "@react-navigation/native";
 import type { EnvironmentId } from "@l3tools/contracts";
 import * as Cause from "effect/Cause";
-import { msg, type Msg } from "gt-react-native";
+import { msg } from "gt-react-native";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { runAtomCommand } from "@l3tools/client-runtime/state/runtime";
 
@@ -24,12 +23,6 @@ import {
 } from "./remote-environment-projections";
 import { serverEnvironment } from "./server";
 import { connectPairingUrl as connectPairingUrlCommand } from "../connection/onboarding";
-
-const RELAY_REMOVAL_ACCOUNT_NOTE: Record<Discovery.RelayEnvironmentRegistration, string | Msg> = {
-  registered: msg`It stays on your ${{ connect: "L3 Connect" }} account and keeps its host space. Deregister it under ${{ account: "L3 Account" }} → ${{ connect: "L3 Connect" }} to free it.`,
-  unregistered: msg`It's no longer on your ${{ connect: "L3 Connect" }} account.`,
-  unknown: msg`This doesn't change your ${{ connect: "L3 Connect" }} account. To deregister it there, use ${{ account: "L3 Account" }} → ${{ connect: "L3 Connect" }}.`,
-};
 
 const connectionPairingUrlAtom = Atom.make("").pipe(
   Atom.keepAlive,
@@ -165,7 +158,6 @@ export function useRemoteConnectionStatus() {
 
 export function useRemoteConnections() {
   const controller = useConnectionController();
-  const navigation = useNavigation();
   const connectionPairingUrl = useAtomValue(connectionPairingUrlAtom);
   const { connectedEnvironments, connectionError, connectionState } = useRemoteConnectionStatus();
 
@@ -200,27 +192,6 @@ export function useRemoteConnections() {
         void controller.removeEnvironment(environmentId);
       },
     } as const;
-    if (environment.isRelayManaged) {
-      const registration = Discovery.relayEnvironmentRegistration(
-        appAtomRegistry.get(relayEnvironmentDiscovery.stateValueAtom),
-        environmentId,
-      );
-      const openAccount = {
-        text: m(msg`Open ${{ account: "L3 Account" }}`),
-        onPress: () => navigation.navigate("SettingsAuth"),
-      };
-      const cancel = { text: m(msg("Cancel")), style: "cancel" } as const;
-      Dialog.alert(
-        m(msg("Remove from this device?")),
-        `${m(
-          msg`Forget ${{ name: environment.environmentLabel }} and its cached threads on this device.`,
-        )}\n\n${m(RELAY_REMOVAL_ACCOUNT_NOTE[registration])}`,
-        registration === "unregistered" || !hasCloudPublicConfig()
-          ? [cancel, remove]
-          : [cancel, openAccount, remove],
-      );
-      return;
-    }
     Dialog.alert(
       m(msg("Remove from this device?")),
       m(

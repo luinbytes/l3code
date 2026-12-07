@@ -8,7 +8,6 @@ export const ja: Messages = {
       "L3 Code：オープンソースのコーディングエージェント制御プレーン。Claude Code、Codex、OpenCode、Grok Build、Muse Code、Antigravity に対応。",
     homeLabel: "L3 Code ホーム",
     docs: "ドキュメント",
-    webApp: "Webアプリ",
     download: "ダウンロード",
     starsLabel: "GitHub で L3 Code にスターを付ける（{stars} スター）",
     githubStars: "GitHub スター {stars}",

@@ -1,7 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   connectionCatalogDisplayUrl,
-  hasRelayRoute,
   type EnvironmentPresentation as BaseEnvironmentPresentation,
 } from "@l3tools/client-runtime/connection";
 import type { ComposerEnvironmentCandidate } from "@l3tools/client-runtime/composerThreadItems";

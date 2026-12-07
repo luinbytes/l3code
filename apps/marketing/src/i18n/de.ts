@@ -8,7 +8,6 @@ export const de: Messages = {
       "L3 Code: die Open-Source-Steuerzentrale für Coding-Agenten, mit Claude Code, Codex, OpenCode, Grok Build, Muse Code und Antigravity.",
     homeLabel: "Startseite von L3 Code",
     docs: "Doku",
-    webApp: "Web-App",
     download: "Download",
     starsLabel: "L3 Code auf GitHub einen Stern geben, {stars} Sterne",
     githubStars: "{stars} GitHub-Sterne",

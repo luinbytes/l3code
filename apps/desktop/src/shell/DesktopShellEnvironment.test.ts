@@ -922,12 +922,8 @@ describe("DesktopShellEnvironment", () => {
         env,
         platform: "win32",
         handler: (command) =>
-          command._tag === "StandardCommand" &&
-          String(command.args.at(-1)).includes("L3CODE_TELEMETRY_ENABLED")
-            ? envOutput({
-                PATH: "C:\\Windows\\System32",
-                DO_NOT_TRACK: "1",
-              })
+          command._tag === "StandardCommand" && String(command.args.at(-1)).includes("DO_NOT_TRACK")
+            ? envOutput({ PATH: "C:\\Windows\\System32", DO_NOT_TRACK: "1" })
             : envOutput({ PATH: "C:\\Windows\\System32" }),
       });
 

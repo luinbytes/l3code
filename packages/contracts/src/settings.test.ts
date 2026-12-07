@@ -341,3 +341,13 @@ it.each(["chatgpt", "openai"])(
     expect(settings.speechCorrectionWord).toBe("correct");
   },
 );
+
+it("omits the retired star prompt from decoded and saved settings", () => {
+  const legacy = { githubStarPromptDismissed: true };
+  const client = decodeClientSettings(legacy);
+  const server = decodeServerSettings(legacy);
+  expect(client).not.toHaveProperty("githubStarPromptDismissed");
+  expect(server).not.toHaveProperty("githubStarPromptDismissed");
+  expect(encodeClientSettings(client)).not.toHaveProperty("githubStarPromptDismissed");
+  expect(encodeServerSettings(server)).not.toHaveProperty("githubStarPromptDismissed");
+});

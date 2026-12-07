@@ -316,7 +316,6 @@ export function LinkEnvironmentDialog({
         label: route.label,
         machine: "server" as const,
         connected: false,
-        connectOnly: false,
         linked: false,
         saved: null,
         urls: route.urls,

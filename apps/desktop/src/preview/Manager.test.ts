@@ -205,13 +205,6 @@ const managerLayer = (
       }),
     ),
     Layer.provideMerge(
-      Layer.mock(PreviewPasskeys.PreviewPasskeys)({
-        bridgeEnabled: false,
-        installSessionHandlers: () => {},
-        attachGuest: () => () => {},
-      }),
-    ),
-    Layer.provideMerge(
       artifacts === undefined ? layerEnvironment : environmentLayer(artifacts.directory),
     ),
     Layer.provideMerge(

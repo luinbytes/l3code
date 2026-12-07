@@ -7,7 +7,7 @@ import type { ProjectScopedServerSettingKey, ServerSettings } from "./settings.t
 
 export const L3_PROJECT_FILE_NAME = "l3.json";
 
-export const L3_PROJECT_FILE_SCHEMA_URL = "https://t3.codes/schema/l3.json";
+export const L3_PROJECT_FILE_SCHEMA_ID = "urn:l3:project-config";
 
 const L3_PROJECT_FILE_PATH_MAX_LENGTH = 512;
 const L3_PROJECT_FILE_COMMAND_MAX_LENGTH = 4096;
@@ -79,7 +79,7 @@ export type L3ProjectFileScript = typeof L3ProjectFileScript.Type;
 export const L3ProjectFile = Schema.Struct({
   $schema: Schema.optionalKey(
     Schema.String.annotate({
-      description: `URL of the JSON Schema for this file, typically "${L3_PROJECT_FILE_SCHEMA_URL}".`,
+      description: "Location of the JSON Schema for this file.",
     }),
   ),
   iconPath: Schema.optionalKey(
@@ -150,8 +150,7 @@ export const L3ProjectFile = Schema.Struct({
   ),
 }).annotate({
   title: "L3 project file",
-  description:
-    "Checked-in project configuration for L3 Code (l3.json at the repository root). See https://t3.codes for documentation.",
+  description: "Checked-in project configuration for L3 Code (l3.json at the repository root).",
 });
 export type L3ProjectFile = typeof L3ProjectFile.Type;
 
