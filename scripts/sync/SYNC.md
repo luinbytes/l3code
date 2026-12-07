@@ -1,0 +1,94 @@
+# Upstream sync
+
+## Model
+
+`upstream/main` stays pristine. The branch `l3/stack` holds an upstream commit (the stack base), then one codemod commit (`chore(sync): apply the L3 rebrand codemod ...`), then the hand-written L3 patch stack. A sync takes a newer upstream commit, runs the codemod from `scripts/rebrand/`, cherry-picks the stack onto it, regenerates derived files, runs the gates and opens a PR into the base branch. The PR's last commit has the selected base commit as its first parent, so it merges without conflicts and records upstream ancestry.
+
+## Run it
+
+```sh
+scripts/sync/sync-upstream.sh gate              # does l3/stack still reproduce main?
+scripts/sync/sync-upstream.sh fold              # commit main's missing changes onto the stack
+scripts/sync/sync-upstream.sh sync --skip-checks # full sync, without typecheck/tests/build
+```
+
+Run these commands from a clean checkout. Assembly runs in detached worktrees beside the checkout. `sync` writes a report to `<git dir>/sync-report.md` and creates `sync/upstream-<YYYYMMDD>` as its last step. It refuses to replace an existing branch. Use `--help` for ref and path options.
+
+The base branch defaults to `main`. For a trial sync targeting an unmerged branch, pass `--base task/l3-sync-foundation` to `sync`, `finish` and `publish.sh`. The selected L3 base commit must be on the corresponding remote-tracking branch.
+
+The codemod takes about 40 seconds per run. `sync` runs it twice. Codemod runs, installs, i18n derivation, and checks take the lock `/tmp/l3-heavy.lock` with `flock` or macOS `lockf`. Override the path with `SYNC_HEAVY_LOCK`. Running without either tool requires `SYNC_HEAVY_LOCK=none`.
+
+| Exit | Result                                                                                                                                    |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| 0    | The new branch points to the adopt commit.                                                                                                |
+| 1    | A gate or operation failed. Read the error and the report if written.                                                                     |
+| 2    | The stack fails to apply to its own base. Repair `l3/stack` before retrying.                                                              |
+| 3    | The upstream replay hit a conflict. The branch points to the last clean pick and the manifest defaults to `<git dir>/sync-manifest.json`. |
+
+CI runs `sync` every three days and on demand in [the sync workflow](../../.github/workflows/sync-upstream.yml).
+
+- `assemble` runs upstream code with read-only permissions and no secrets. On exit 0 or 3 it uploads the branch bundle and report. Exit 3 also uploads the manifest.
+- `publish` runs `scripts/sync/publish.sh` from trusted `main`. It verifies that the bundle holds exactly the sync branch. For exit 0 it checks the adopt commit's parents and subject before opening a PR. For exit 3 it checks the partial tip and upstream/codemod ancestry. Every workflow and composite action path present on the partial branch must match the trusted base byte for byte. Paths that have yet to be restored may be absent. It updates an open issue only when the publishing account owns it and its body contains the marker for that partial tip. The workflow marks the run failed after the blocked issue is published.
+
+Set the CI secret `SYNC_TOKEN` to a token for `luinbytes` with write access to repository contents, pull requests, and issues. Local publishes use the active GitHub CLI credential or `GH_TOKEN` and check the account before writing. For a blocked run, `VERCEL_TOKEN` enables the optional Board notification. Set `VERCEL_BOARD_URL` to target a specific Board. To use the local Vercel CLI login, pass `--board`. Pass `--no-board` to skip the post. `--dry-run` prints the proposed commands and issue body without making external calls.
+
+The first push requires an empty remote ref. If the push worked but opening the PR or issue failed, rerun the publish job. It accepts the existing ref at the exact same tip and retries the PR or issue. An existing open PR also prevents a duplicate. When publishing after `finish`, a manifest permits an update only from its recorded partial tip and only if that tip is an ancestor of the adopt candidate.
+
+## Resolve a blocked sync
+
+The `sync-blocked` issue names the target base, upstream, the partial branch and the first conflicting stack commit. It lists the status and conflict hunk count for each affected path, plus the full manifest. Larger listings use per-commit counts or overall totals with a reference to the manifest. When only overall totals fit, the resolver command reads the pick list from the saved manifest. Later conflicts are estimates from a detached replay using the stack's side or deleting the path when the stack has no version. A zero hunk count can mean a binary or modify/delete conflict.
+
+1. Start a resolver thread in a separate checkout of the fork. Save the issue's manifest to an absolute path, or download `manifest.json` from the workflow. Use the issue's commands to fetch the partial branch and pinned stack. Verify the checked-out tip against `last_clean_sha`.
+2. Cherry-pick the issue's remaining SHAs in order with `git cherry-pick --keep-redundant-commits`. Resolve conflicts, stage the result, and continue. If Git refuses an empty resolution, run `git commit --allow-empty --no-edit` and continue any remaining picks. Keep every original commit subject.
+3. Switch to the trusted base checkout. With publishing credentials absent from the environment, run `scripts/sync/sync-upstream.sh finish --branch <branch> --manifest <file>`. Finish checks the manifest against `origin/l3/stack` by default. If that ref moved since assembly, verify the original stack tip independently and pass it with `--stack <ref>`. Use `--report <file>` to choose the report path.
+4. From the trusted checkout, run `scripts/sync/publish.sh --branch <branch> --manifest <file>` with publishing credentials. If you chose a report path in step 3, pass it again. Close the issue after the PR opens. Lu approves and merges the PR.
+
+`finish` replays the clean prefix on the recorded upstream and codemod commit, skipping empty and already-applied picks as `sync` does. The replay must match the partial branch's tree and clean commits. Each remaining stack commit must have a corresponding resolved commit in order, with its original subject. For every path changed by the original, the resolved commit must change that path, contain the stack's version, or have an explicit decision to keep the upstream version. Hunk-level fidelity is checked by PR review.
+
+Use `--decisions <file>` to keep a path upstream for a specific commit. Each line takes `keep-upstream <stack-sha> <path> <reason>`. The SHA can be abbreviated if it is unambiguous. Repeat `--keep-upstream <path>` to keep paths upstream across the remaining stack, including paths with whitespace. Pass `--allow-empty <full-original-sha>` for a deliberately empty resolution of a non-empty commit. This exempts the entire commit from path checks. The report lists these exceptions under **Resolver decisions**.
+
+If the target base moved during resolution, pass `--main <ref>` with its current commit. It must descend from the manifest's pinned main and be on `origin/<base>`. Both the resolved stack tip and the final candidate must match that commit for every path changed since the pinned main, including deletions. The lockfile and generated i18n catalogs are excluded. Fold any missing base changes into the stack or the resolved picks. The report lists both base commits and the paths checked.
+
+The domain check uses `scripts/rebrand/allowlist.txt` from the resolved stack tip. The file must exist. Changes from the pinned codemod source's allowlist are printed and included in the report.
+
+Add `--verify-only` to check the resolved stack, base changes and domains, and print resolver decisions. This skips install, derivation and build checks and leaves the report file and branch alone. It also accepts an existing adopt commit and verifies the resolved stack beneath it. A normal `finish` advances the local branch after writing the report.
+
+Assembled code runs from a detached worktree with `env -i` and an allowlist for the shell, toolchain, CI and lock settings. Locally, omitting `SSH_AUTH_SOCK` removes the environment pointer, but a discoverable agent socket and credential files in `HOME` remain reachable. Run `finish` from a credential-free account for full isolation. CI runs assembly in a separate read-only job without publishing credentials.
+
+## Gates
+
+- **Tree match.** Codemod plus `l3/stack` on the stack base must equal `main`, except derived files and `scripts/sync/gate-exclude.txt`. A failure lists each differing path: `A` only on main, `D` only in the stack, `M` different. It means a change on main is not in the stack, or codemod rules changed without rebuilding the codemod commit.
+- **Stack applies.** Only one conflict is auto-resolved: a stack commit deletes a file upstream modified (status `UD`), and `git diff-tree --no-renames --diff-filter=D` on that stack commit lists that exact path. It stays deleted and the report lists it. Any other upstream conflict, including `UD` on an upstream rename target, produces the blocked branch and manifest with exit 3.
+- **Domain check.** After the stack, and again after the lockfile and i18n commit, no T3 domain may remain outside `scripts/rebrand/allowlist.txt`. It scans the committed tree (`git grep <sha>`), and the adopt commit is built on exactly that scanned commit. A grep error fails the sync.
+- **Typecheck, tests, desktop build.** Reported in the PR; a failure does not block it.
+
+## Contribution rule
+
+Every hand-written L3 change that the codemod does not produce must reach `l3/stack`: cherry-pick it there after its PR merges, or run `fold` before the next sync. Otherwise the tree-match gate fails.
+
+Rename changes go in `scripts/rebrand/rules.json` and `allowlist.txt`, never as hand edits of renamed output. After changing the rules, rebuild the codemod commit: when main's `scripts/rebrand` differs from the stack's, `fold` assembles with main's codemod, replays the stack, adds the fold commit, and re-runs the gate on the result with its own committed rules. Whenever the regenerated codemod commit's tree differs from the stack's, the fold sits on the rebuilt stack. Only when that passes does it print the push, with `--force-with-lease` when history was rewritten.
+
+To drop a path on purpose, mark it in AUDIT.md and add its pathspec to `scripts/sync/gate-exclude.txt`.
+
+## After a sync PR merges
+
+After a sync PR merges into `main`, move `l3/stack` to the stack tip named in the PR body. Keep `l3/stack` at its current tip after trial-base merges.
+
+```sh
+git push origin <stack tip sha>:refs/heads/l3/stack --force-with-lease=l3/stack:<old tip>
+```
+
+## Derived files
+
+Never in the stack and never tree-gated (`:(top,exclude)pnpm-lock.yaml` and `:(top,exclude,glob)apps/<app>/src/i18n/translations/*.json` for exactly `web`, `mobile` and `desktop`):
+
+- `pnpm-lock.yaml`: `pnpm install --no-frozen-lockfile` (`SYNC_PNPM` overrides the command).
+- `apps/{web,mobile,desktop}/src/i18n/translations/*.json`: `scripts/sync/i18n-derive.ts` runs `gt generate` in each app, carries each translation from the codemod commit's T3-English hash to the new L3-English hash, then merges each key three ways: upstream, `main` and the stack's previous codemod commit as the base, each rekeyed from its own `en.json`, so a `main` correction follows its key when the English hash moves. The side that changed from the base wins, even when it changed back to the English seed, so fork-only corrections survive. Without a deciding base, a side holding the seed or lacking the key yields. When both changed and differ, `main` wins and the report lists the key as an i18n conflict.
+
+## Follow-ups
+
+- **Read-aloud runtime downloads.** Upstream's local read-aloud feature downloads `audio.cpp` runtime builds from `pingdotgg/audio.cpp` GitHub release assets. The owner decided to keep the feature and allow-list those URLs for now; see `scripts/rebrand/allowlist.txt`. Repoint the downloads to L3's release assets once L3 publishes builds that include the audio runtime:
+  - Publish the audio runtime as release assets in `.github/workflows/release.yml`.
+  - Repoint the download URLs in `packages/audio-cpp/src/runtime.ts` and `apps/*/LocalSpeechSynthesis*`. Grep for `audio.cpp`.
+  - Drop the allowlist line.
+  - Fix the comment at `packages/audio-cpp/src/runtime.ts:1`. The codemod rewrites it to say `L3 release` workflow, but it means upstream's workflow.

@@ -88,16 +88,21 @@
     ]
   },
   "deleteLines": {
-    "$comment": "Whole lines removed from renamed text, for fields and settings of removed T3 services. Each pattern must match a complete statement or property line, never part of a multi-line expression; paths limits a rule to matching files.",
+    "$comment": "Whole lines removed from renamed text, for fields and settings of removed T3 services. A matching line goes only when the scanner shows it is a complete object property or array element ending in `,` inside an object or array literal; statements, interface members and call arguments stay for the stack. paths scopes each rule to the files where upstream uses that form.",
     "rules": [
       {
-        "pattern": "^\\s*(?:readonly )?relayManaged\\??: .*[,;]$",
-        "paths": "^(?!apps/mobile/src/connection/migration(\\.test)?\\.ts$)"
+        "pattern": "^\\s*relayManaged: .*,$",
+        "paths": "^(?!apps/mobile/src/connection/migration(?:\\.test)?\\.ts$)apps/(?:desktop|mobile|web)/src/"
       },
-      { "pattern": "^\\s*removeRelayEnvironments: .*,$" },
-      { "pattern": "^\\s*relayClientLogPath\\??: .*[,;]$" },
-      { "pattern": "__clerk_internal_electron_passkeys.*[,;]$" },
-      { "pattern": "L3CODE_TELEMETRY_ENABLED.*[,;]$", "paths": "^apps/" }
+      {
+        "pattern": "^\\s*removeRelayEnvironments: .*,$",
+        "paths": "^packages/client-runtime/src/"
+      },
+      { "pattern": "^\\s*relayClientLogPath: .*,$", "paths": "^apps/server/src/triage/" },
+      {
+        "pattern": "^\\s*(?:\"L3CODE_TELEMETRY_ENABLED\"|L3CODE_TELEMETRY_ENABLED: .*),$",
+        "paths": "^apps/desktop/src/(?:backend|shell)/"
+      }
     ]
   },
   "deletePaths": [
@@ -108,6 +113,8 @@
     ".github/TRIAGE_EXEMPTIONS.td",
     ".github/VOUCHED.td",
     ".github/actions/",
+    ".github/scripts/asc-next-build-number.mjs",
+    ".github/scripts/asc-next-build-number.test.mjs",
     ".github/scripts/check-nightly-release.cjs",
     ".github/scripts/check-nightly-release.test.cjs",
     ".github/scripts/mirror-play-apk.cjs",
@@ -127,33 +134,7 @@
     ".github/scripts/thread-transfer-report.test.cjs",
     ".github/scripts/vercel-deployment-output.test.cjs",
     ".github/scripts/workflow-credentials.test.cjs",
-    ".github/workflows/agent-context-budget.yml",
-    ".github/workflows/deploy-relay.yml",
-    ".github/workflows/desktop-macos-preview-publish.yml",
-    ".github/workflows/desktop-macos-preview.yml",
-    ".github/workflows/issue-labels.yml",
-    ".github/workflows/issue-vouch.yml",
-    ".github/workflows/mobile-android-apk.yml",
-    ".github/workflows/mobile-dev-client.yml",
-    ".github/workflows/mobile-eas-preview-build.yml",
-    ".github/workflows/mobile-eas-preview-fork.yml",
-    ".github/workflows/mobile-eas-preview.yml",
-    ".github/workflows/mobile-eas-production-build.yml",
-    ".github/workflows/mobile-eas-production.yml",
-    ".github/workflows/mobile-fingerprint-check.yml",
-    ".github/workflows/mobile-fingerprint-label.yml",
-    ".github/workflows/mobile-showcase-screenshots.yml",
-    ".github/workflows/pr-limits.yml",
-    ".github/workflows/pr-size.yml",
-    ".github/workflows/pr-vouch.yml",
-    ".github/workflows/publish-aur.yml",
-    ".github/workflows/relay-preview-cleanup.yml",
-    ".github/workflows/relay-preview.yml",
-    ".github/workflows/release-desktop.yml",
-    ".github/workflows/stale-needs-more-info.yml",
-    ".github/workflows/thread-transfer-report.yml",
-    ".github/workflows/web-preview.yml",
-    ".github/workflows/windows-tests.yml",
+    ".github/workflows/",
     ".macroscope/",
     ".task-cache.json",
     "TRADEMARK.md",
