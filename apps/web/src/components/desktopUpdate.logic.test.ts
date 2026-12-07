@@ -1,9 +1,13 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import type { DesktopUpdateState } from "@l3tools/contracts";
 
 import {
+  canCheckForUpdate,
   getDesktopUpdateButtonTooltip,
+  getDesktopUpdateIdleTooltip,
   getDesktopUpdateActionError,
+  getDesktopUpdateReleaseHistoryUrl,
+  getDesktopUpdateReleaseUrl,
   installDesktopUpdate,
   resolveDesktopUpdateButtonAction,
 } from "./desktopUpdate.logic";
@@ -88,5 +92,47 @@ describe("desktop update button state", () => {
       downloadedVersion: "1.1.0",
     };
     expect(resolveDesktopUpdateButtonAction(state)).toBe("download");
+  });
+
+  it("pins the releases page and tag even if a build repository is configured", () => {
+    using _environment = {
+      [Symbol.dispose]: () => vi.unstubAllEnvs(),
+    };
+    vi.stubEnv("L3CODE_DESKTOP_UPDATE_REPOSITORY", "another-owner/another-project");
+    expect(getDesktopUpdateReleaseHistoryUrl()).toBe(
+      "https://github.com/luinbytes/l3code/releases",
+    );
+    expect(getDesktopUpdateReleaseUrl("1.2.3")).toBe(
+      "https://github.com/luinbytes/l3code/releases/tag/v1.2.3",
+    );
+  });
+});
+
+describe("manual desktop updates", () => {
+  const manualState: DesktopUpdateState = {
+    ...baseState,
+    enabled: false,
+    status: "disabled",
+    message: "L3 Code does not update itself on macOS or Windows yet.",
+    manualUpdate: true,
+  };
+
+  it("points to the releases page instead of an update check", () => {
+    expect(canCheckForUpdate(manualState)).toBe(false);
+    expect(getDesktopUpdateIdleTooltip(manualState)).toEqual({
+      title: "Update manually",
+      detail:
+        "L3 Code can't update itself on this platform yet. Download new versions from the releases page.",
+    });
+    expect(getDesktopUpdateReleaseHistoryUrl()).toBe(
+      "https://github.com/luinbytes/l3code/releases",
+    );
+  });
+
+  it("lets a managed policy's denial win over the manual state", () => {
+    expect(getDesktopUpdateIdleTooltip(manualState, "Example Corp manages updates.")).toEqual({
+      title: "Updates unavailable",
+      detail: "Example Corp manages updates.",
+    });
   });
 });

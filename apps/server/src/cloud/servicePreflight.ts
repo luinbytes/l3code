@@ -51,9 +51,9 @@ export function runServicePreflight(input: {
       // reinstall itself and report success, so name the exact install and the path check.
       reason: [
         `The installed service launcher speaks protocol ${launcherProtocol}, but l3@${version} requires protocol ${SERVICE_LAUNCHER_PROTOCOL}.`,
-        `On the server machine, install this exact CLI: \`curl -fsSL https://t3.codes/install.sh | L3CODE_VERSION=${version} sh\`.`,
+        `On the server machine, install this exact CLI: \`curl -fsSL https://raw.githubusercontent.com/luinbytes/l3code/main/scripts/install.sh | L3CODE_VERSION=${version} sh\`.`,
         `Check that \`l3 --version\` prints ${version} and that \`which -a l3\` lists no older l3 (such as an npm or nvm install) first, then run \`~/.local/bin/l3 service install\` (the installer's default path).`,
-        "Updating the desktop app does not update this CLI, and `l3 service update` only repairs the service with whichever CLI runs it.",
+        "Updating the desktop app does not update this CLI. Run `l3 update`, or `l3 service install` with the new CLI to repair the service.",
       ].join(" "),
     };
   }

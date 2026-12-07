@@ -1,5 +1,4 @@
 import { assert, describe, it } from "@effect/vitest";
-import { DESKTOP_UPDATE_RESTART_MARKER_FILE, DesktopUpdateStateSchema } from "@l3tools/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -8,57 +7,190 @@ import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
 import * as References from "effect/References";
 import * as Ref from "effect/Ref";
-import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as ElectronUpdater from "../electron/ElectronUpdater.ts";
 import * as DesktopBackendPool from "../backend/DesktopBackendPool.ts";
-import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
-import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import * as DesktopState from "../app/DesktopState.ts";
 import * as DesktopUpdatePolicy from "./DesktopUpdatePolicy.ts";
 import * as DesktopUpdates from "./DesktopUpdates.ts";
 import { flushCallbacks, makeHarness } from "./updatesTestHarness.ts";
 
-const encodeUpdateState = Schema.encodeEffect(DesktopUpdateStateSchema);
-
-// Subscribes before emitting, so the state the emit publishes is the one awaited, not a scheduler yield.
-const nextPublishedState = (emit: () => void) =>
-  Effect.gen(function* () {
-    const updates = yield* DesktopUpdates.DesktopUpdates;
-    const { changes } = yield* updates.subscribe;
-    const published = yield* Stream.runHead(changes).pipe(Effect.forkChild);
-    emit();
-    yield* Fiber.join(published);
-    return yield* updates.getState;
-  });
 
 describe("DesktopUpdates", () => {
+  it.effect.each([
+    ["missing feed", undefined, false, false],
+    ["foreign owner", "provider: github\nowner: pingdotgg\nrepo: l3code", false, false],
+    ["foreign repository", "provider: github\nowner: luinbytes\nrepo: t3code", false, false],
+    [
+      "foreign GitHub host",
+      "provider: github\nowner: luinbytes\nrepo: l3code\nhost: example.com",
+      false,
+      false,
+    ],
+    ["external generic feed", "provider: generic\nurl: https://example.com", false, false],
+    [
+      "lookalike localhost feed",
+      "provider: generic\nurl: http://localhost:4141@example.com",
+      false,
+      false,
+    ],
+    ["fork feed", 'provider: github\nowner: "luinbytes"\nrepo: l3code', false, true],
+    ["packaged mock feed", "provider: generic\nurl: http://localhost:4141", false, false],
+    ["mock override", undefined, true, false],
+    ["mock with fork feed", 'provider: github\nowner: "luinbytes"\nrepo: l3code', true, true],
+  ] as const)(
+    "checks for updates only with an allowed feed (%s)",
+    ([, appUpdateYml, mock, enabled]) => {
+      const harness = makeHarness({
+        ...(appUpdateYml === undefined ? {} : { appUpdateYml }),
+        platform: "linux",
+        isPackaged: true,
+        packageType: "deb",
+        env: { L3CODE_DESKTOP_MOCK_UPDATES: String(mock) },
+      });
+
+      return Effect.scoped(
+        Effect.gen(function* () {
+          const updates = yield* DesktopUpdates.DesktopUpdates;
+          yield* updates.configure;
+
+          const state = yield* updates.getState;
+          assert.equal(state.enabled, enabled);
+          assert.equal(state.status, enabled ? "idle" : "disabled");
+          assert.equal(
+            state.message,
+            enabled
+              ? null
+              : "Automatic updates are not available because no update feed is configured.",
+          );
+          assert.equal((yield* updates.check("menu")).checked, enabled);
+          assert.equal(harness.checkCount(), enabled ? 1 : 0);
+          if (enabled) assert.deepInclude(harness.configuredFeed(), { provider: "github" });
+          assert.isUndefined(harness.mockFeedConfig());
+        }),
+      ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+    },
+  );
+
+  it.effect.each([
+    ["darwin", true],
+    ["win32", true],
+    ["linux", false],
+  ] as const)("asks %s installs to update manually: %s", ([platform, manual]) => {
+    const harness = makeHarness({
+      platform,
+      isPackaged: true,
+      packageType: "deb",
+      appUpdateYml: "provider: github\nowner: luinbytes\nrepo: l3code",
+      env: { L3CODE_DESKTOP_MOCK_UPDATES: "true" },
+    });
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        yield* updates.configure;
+        const state = yield* updates.getState;
+
+        assert.equal(state.status, manual ? "disabled" : "idle");
+        assert.equal(state.manualUpdate, manual ? true : undefined);
+        assert.equal(state.message, manual ? DesktopUpdates.MANUAL_UPDATE_REASON : null);
+        assert.include(DesktopUpdates.MANUAL_UPDATE_REASON, "github.com/luinbytes/l3code/releases");
+        assert.equal(yield* Ref.get((yield* DesktopState.DesktopState).canInstallUpdates), !manual);
+        assert.equal((yield* updates.check("menu")).checked, !manual);
+        assert.equal(harness.checkCount(), manual ? 0 : 1);
+      }),
+    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+  });
+
+  it.effect("checks the local mock feed in an unpackaged build", () => {
+    const harness = makeHarness();
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        yield* updates.configure;
+        assert.deepEqual(harness.configuredFeed(), {
+          provider: "generic",
+          url: "http://localhost:4141",
+        });
+        assert.equal(
+          harness.mockFeedConfig(),
+          "provider: generic\nurl: http://localhost:4141\nupdaterCacheDirName: l3code-mock-updater\n",
+        );
+        assert.isTrue((yield* updates.check("menu")).checked);
+      }),
+    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+  });
+
+  it.effect("keeps a managed policy's reason over the manual-update state", () => {
+    const harness = makeHarness({
+      platform: "darwin",
+      isPackaged: true,
+      env: { L3CODE_DESKTOP_MOCK_UPDATES: "false" },
+      policy: { mode: "off", message: "Your organization manages updates." },
+    });
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        yield* updates.configure;
+        const state = yield* updates.getState;
+        assert.equal(state.message, "Your organization manages updates.");
+        assert.isUndefined(state.manualUpdate);
+      }),
+    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+  });
+
   it.effect("updates Linux .deb installs and leaves other non-AppImage installs off", () =>
     Effect.gen(function* () {
       const linuxState = (packageType: string | undefined) =>
         Effect.scoped(
           Effect.gen(function* () {
             const updates = yield* DesktopUpdates.DesktopUpdates;
-            const desktopState = yield* DesktopState.DesktopState;
             yield* updates.configure;
-            return {
-              state: yield* updates.getState,
-              canInstallUpdates: yield* Ref.get(desktopState.canInstallUpdates),
-            };
+            return yield* updates.getState;
           }),
-        ).pipe(Effect.provide(makeHarness({ platform: "linux", packageType }).layer));
+        ).pipe(
+          Effect.provide(
+            makeHarness({
+              platform: "linux",
+              isPackaged: true,
+              packageType,
+              appUpdateYml: "provider: github\nowner: luinbytes\nrepo: l3code",
+            }).layer,
+          ),
+        );
 
       const deb = yield* linuxState("deb\n");
-      assert.equal(deb.state.status, "idle");
-      assert.isTrue(deb.canInstallUpdates);
+      assert.equal(deb.status, "idle");
+      assert.isTrue(deb.enabled);
 
       const unmarked = yield* linuxState(undefined);
-      assert.equal(unmarked.state.status, "disabled");
-      assert.isFalse(unmarked.canInstallUpdates);
+      assert.equal(unmarked.status, "disabled");
+      assert.isFalse(unmarked.enabled);
     }),
   );
+
+  it.effect("keeps the disabled reason available after configuration", () => {
+    const harness = makeHarness({ env: { L3CODE_DISABLE_AUTO_UPDATE: "true" } });
+    const reason = "Automatic updates are disabled by the L3CODE_DISABLE_AUTO_UPDATE setting.";
+
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        yield* updates.configure;
+
+        const configured = yield* updates.getState;
+        assert.equal(configured.message, reason);
+
+        assert.equal(configured.channel, "latest");
+        assert.isFalse(configured.enabled);
+        assert.equal(configured.status, "disabled");
+        assert.deepEqual(yield* updates.disabledReason, Option.some(reason));
+        assert.equal(harness.sentStates.at(-1)?.message, reason);
+        assert.equal(harness.checkCount(), 0);
+      }),
+    ).pipe(Effect.provide(harness.layer));
+  });
 
   it.effect("re-checks an offered update without announcing it again", () => {
     const harness = makeHarness();
@@ -435,12 +567,10 @@ describe("DesktopUpdates", () => {
     }),
   );
 
-  it.effect("marks the backend stop for an install as an update restart", () => {
-    let markersAtStop: ReadonlyArray<string> = [];
+  it.effect("marks an install in progress before stopping the backend", () => {
     let inProgressAtStop: string | undefined;
     const harness = makeHarness({
       stopBackend: Effect.sync(() => {
-        markersAtStop = [...harness.updateRestartMarkers];
         inProgressAtStop = harness.updateInProgressMarker();
       }),
     });
@@ -448,17 +578,12 @@ describe("DesktopUpdates", () => {
     return Effect.scoped(
       Effect.gen(function* () {
         yield* TestClock.setTime(1_000);
-        const environment = yield* DesktopEnvironment.DesktopEnvironment;
         const updates = yield* DesktopUpdates.DesktopUpdates;
         yield* updates.configure;
         harness.emit("update-downloaded", { version: "1.2.4" });
         yield* flushCallbacks;
 
         assert.isTrue((yield* updates.install).accepted);
-        assert.deepEqual(markersAtStop, [
-          environment.path.join(environment.baseDir, "runtime", DESKTOP_UPDATE_RESTART_MARKER_FILE),
-        ]);
-        // SSH launchers wait on this until the replacement backend publishes its runtime.
         assert.deepEqual(JSON.parse(inProgressAtStop ?? "null"), {
           startedAt: 1_000,
           expiresAt: 61_000,
@@ -505,6 +630,31 @@ describe("DesktopUpdates", () => {
     ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
   });
 
+  it.effect("drops the in-progress marker when an install is interrupted", () =>
+    Effect.gen(function* () {
+      const stopping = yield* Deferred.make<void>();
+      const harness = makeHarness({
+        stopBackend: Deferred.succeed(stopping, undefined).pipe(Effect.andThen(Effect.never)),
+      });
+
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const updates = yield* DesktopUpdates.DesktopUpdates;
+          yield* updates.configure;
+          harness.emit("update-downloaded", { version: "1.2.4" });
+          yield* flushCallbacks;
+
+          const installFiber = yield* updates.install.pipe(Effect.forkScoped);
+          yield* Deferred.await(stopping);
+          assert.isDefined(harness.updateInProgressMarker());
+
+          yield* Fiber.interrupt(installFiber);
+          assert.isUndefined(harness.updateInProgressMarker());
+        }),
+      ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+    }),
+  );
+
   it.effect("keeps windows and restarts backends when quitAndInstall fails", () => {
     const harness = makeHarness({
       quitAndInstall: Effect.fail(
@@ -533,7 +683,6 @@ describe("DesktopUpdates", () => {
           "quitAndInstall",
           "startBackend",
         ]);
-        assert.equal(harness.updateRestartMarkers.size, 0);
         assert.isUndefined(harness.updateInProgressMarker());
         assert.equal(harness.installRecords.size, 0);
       }),
@@ -595,92 +744,6 @@ describe("DesktopUpdates", () => {
     ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
   });
 
-  it.effect("persists channel changes through the settings service", () => {
-    const harness = makeHarness();
-
-    return Effect.scoped(
-      Effect.gen(function* () {
-        const settings = yield* DesktopAppSettings.DesktopAppSettings;
-        const updates = yield* DesktopUpdates.DesktopUpdates;
-        yield* updates.configure;
-
-        const state = yield* updates.setChannel("nightly");
-        const persistedSettings = yield* settings.get;
-
-        assert.equal(state.channel, "nightly");
-        assert.equal(persistedSettings.updateChannel, "nightly");
-        assert.equal(persistedSettings.updateChannelConfiguredByUser, true);
-      }),
-    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
-  });
-
-  it.effect("offers older releases only to checks that leave the running build's track", () => {
-    const harness = makeHarness({ beforeSetUpdateChannel: Effect.void });
-
-    return Effect.scoped(
-      Effect.gen(function* () {
-        const updates = yield* DesktopUpdates.DesktopUpdates;
-        yield* updates.configure;
-        const before = harness.checkAllowedDowngrade.length;
-        yield* updates.setChannel("nightly");
-        yield* updates.setChannel("latest");
-        yield* updates.check("remote-update", { allowDowngrade: true });
-
-        // Back on its own Stable track the build never needs an older release.
-        assert.deepEqual(harness.checkAllowedDowngrade.slice(before), [true, false, true]);
-        assert.isFalse(harness.allowDowngrade());
-      }),
-    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
-  });
-
-  it.effect("offers nothing below a track switch's checked release", () => {
-    const harness = makeHarness({
-      appVersion: "1.2.4-nightly.20261027.1",
-      beforeSetUpdateChannel: Effect.void,
-    });
-
-    return Effect.scoped(
-      Effect.gen(function* () {
-        const updates = yield* DesktopUpdates.DesktopUpdates;
-        yield* updates.configure;
-        yield* updates.setChannel("latest", { minimumVersion: "1.2.3" });
-
-        harness.emit("update-available", { version: "1.2.2" });
-        yield* flushCallbacks;
-        assert.isNull((yield* updates.getState).availableVersion);
-        harness.emit("update-downloaded", { version: "1.2.2" });
-        yield* flushCallbacks;
-        assert.isNull((yield* updates.getState).downloadedVersion);
-
-        harness.emit("update-available", { version: "1.2.3" });
-        yield* flushCallbacks;
-        assert.equal((yield* updates.getState).availableVersion, "1.2.3");
-      }),
-    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
-  });
-
-  it.effect("keeps a saved Nightly track across a restart without crossing on its own", () => {
-    // A Stable build whose switch to Nightly was refused before the app quit; its floor is gone.
-    const harness = makeHarness({ savedChannel: "nightly" });
-
-    return Effect.scoped(
-      Effect.gen(function* () {
-        const updates = yield* DesktopUpdates.DesktopUpdates;
-        yield* updates.configure;
-        yield* updates.check("startup");
-        const state = yield* nextPublishedState(() =>
-          harness.emit("update-available", { version: "1.2.4-nightly.20261027.1" }),
-        );
-        assert.equal(state.channel, "nightly");
-        assert.isNull(state.availableVersion);
-        assert.equal(state.status, "error");
-        assert.equal(state.errorContext, "check");
-        assert.isTrue(state.canRetry);
-        assert.deepEqual(state.trackMismatch, { buildChannel: "latest" });
-        assert.deepEqual(harness.checkAllowedDowngrade, [false]);
-      }),
-    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
-  });
 });
 
 describe("describeUpdateErrorCause", () => {
@@ -736,70 +799,6 @@ describe("DesktopUpdates under a managed policy", () => {
         assert.deepEqual(yield* updates.disabledReason, Option.some(message));
         assert.equal(harness.checkCount(), 0);
         assert.equal(harness.listenerCount(), 0);
-      }),
-    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
-  });
-
-  it.effect("updates from the administrator's feed", () => {
-    const harness = makeHarness({
-      // Any user can set the mock flag; it must not redirect a managed feed.
-      env: { L3CODE_DESKTOP_MOCK_UPDATES: "true" },
-      policy: managed({ feedUrl: "https://updates.example.com/l3code" }),
-    });
-
-    return Effect.scoped(
-      Effect.gen(function* () {
-        const updates = yield* DesktopUpdates.DesktopUpdates;
-        yield* updates.configure;
-        assert.equal((yield* updates.getState).status, "idle");
-        assert.deepEqual(harness.feedUrls(), [
-          { provider: "generic", url: "https://updates.example.com/l3code" },
-        ]);
-      }),
-    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
-  });
-
-  it.effect("refuses the nightly channel without nightly", () => {
-    const harness = makeHarness({ policy: managed({ allowNightly: false }) });
-
-    return Effect.scoped(
-      Effect.gen(function* () {
-        const updates = yield* DesktopUpdates.DesktopUpdates;
-        yield* updates.configure;
-        const error = yield* updates.setChannel("nightly").pipe(Effect.flip);
-        assert.equal(error._tag, "DesktopUpdateChannelManagedError");
-        assert.equal((yield* updates.getState).channel, "latest");
-      }),
-    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
-  });
-
-  it.effect("holds a nightly install until its user switches to stable", () => {
-    const harness = makeHarness({
-      appVersion: "1.2.3-nightly.20261028.1",
-      // A managed app ignores the mock feed, so give it a real one.
-      policy: managed({ allowNightly: false, feedUrl: "https://updates.example.com/l3code" }),
-    });
-
-    return Effect.scoped(
-      Effect.gen(function* () {
-        const updates = yield* DesktopUpdates.DesktopUpdates;
-        yield* updates.configure;
-        yield* TestClock.adjust("10 minutes");
-
-        const held = yield* updates.getState;
-        assert.equal(held.channel, "nightly");
-        assert.equal(held.status, "disabled");
-        assert.include(held.message ?? "", message);
-        assert.isTrue(held.channelBlockedByPolicy);
-        assert.isTrue((yield* encodeUpdateState(held)).channelBlockedByPolicy);
-        assert.isFalse((yield* updates.check("menu")).checked);
-        assert.equal(harness.checkCount(), 0);
-
-        const stable = yield* updates.setChannel("latest");
-        assert.equal(stable.channel, "latest");
-        assert.isTrue(stable.enabled);
-        assert.isUndefined(stable.channelBlockedByPolicy);
-        assert.equal(harness.checkCount(), 1);
       }),
     ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
   });

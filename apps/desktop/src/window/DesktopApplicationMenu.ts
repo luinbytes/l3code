@@ -4,7 +4,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import type { DesktopUpdateChannel } from "@l3tools/contracts";
+import { CLI_RELEASES_PAGE_URL } from "@l3tools/shared/cliRelease";
 import * as Electron from "electron";
 import { msg } from "gt-i18n";
 
@@ -77,11 +77,6 @@ const runMainContentsCommand = Effect.fn("desktop.menu.runMainContentsCommand")(
   yield* desktopWindow.runMainContentsCommand(command);
 });
 
-const trackLabel = (channel: DesktopUpdateChannel) =>
-  channel === "nightly"
-    ? m(msg({ context: "release track" })`Nightly`)
-    : m(msg({ context: "release track" })`Stable`);
-
 const checkForUpdatesFromMenu = Effect.gen(function* () {
   const updates = yield* DesktopUpdates.DesktopUpdates;
   const electronDialog = yield* ElectronDialog.ElectronDialog;
@@ -141,12 +136,7 @@ const checkForUpdatesFromMenu = Effect.gen(function* () {
       type: "warning",
       title: m(msg("Update check failed")),
       message: m(msg("Could not check for updates.")),
-      detail:
-        updateState.trackMismatch !== undefined
-          ? m(
-              msg`This ${{ build: trackLabel(updateState.trackMismatch.buildChannel) }} build can't update from the ${{ saved: trackLabel(updateState.channel) }} track on its own. Switch the update track back to ${{ build: trackLabel(updateState.trackMismatch.buildChannel) }}, or use Review beside Update track to retry the switch to ${{ saved: trackLabel(updateState.channel) }}.`,
-            )
-          : (updateState.message ?? m(msg("An unknown error occurred. Please try again later."))),
+      detail: updateState.message ?? m(msg("An unknown error occurred. Please try again later.")),
       buttons: [m(msg("OK"))],
     });
   }
@@ -160,6 +150,22 @@ const handleCheckForUpdatesMenuClick = Effect.gen(function* () {
     yield* logUpdaterInfo("manual update check requested, but updates are disabled", {
       disabledReason: disabledReason.value,
     });
+    if ((yield* updates.getState).manualUpdate === true) {
+      const { response } = yield* electronDialog.showMessageBox({
+        type: "info",
+        title: m(msg("Update manually")),
+        message: m(msg("L3 Code can't update itself on this platform yet.")),
+        detail: m(msg("Download new versions from the releases page.")),
+        buttons: [m(msg("Open Releases")), m(msg("OK"))],
+        defaultId: 0,
+        cancelId: 1,
+      });
+      if (response === 0) {
+        const shell = yield* ElectronShell.ElectronShell;
+        yield* shell.openExternal(CLI_RELEASES_PAGE_URL);
+      }
+      return;
+    }
     yield* electronDialog.showMessageBox({
       type: "info",
       title: m(msg("Updates unavailable")),
