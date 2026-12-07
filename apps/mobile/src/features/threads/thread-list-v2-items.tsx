@@ -21,19 +21,19 @@ import type { ThreadMoveDestination } from "./threadOrder";
 import type {
   EnvironmentProject,
   EnvironmentThreadShell,
-} from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentThreadSearchMatch } from "@t3tools/client-runtime/state/thread-search";
+} from "@l3tools/client-runtime/state/shell";
+import type { EnvironmentThreadSearchMatch } from "@l3tools/client-runtime/state/thread-search";
 import {
   formatWorkingDurationLabel,
   resolveThreadWorkingStartedAt,
   workingDurationShownMs,
-} from "@t3tools/client-runtime/state/models";
-import { type EnvironmentId, type EnvironmentMachineKind } from "@t3tools/contracts";
-import { toServerClock } from "@t3tools/client-runtime/clock";
-import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
-import { canSnooze, type SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
-import { shouldRecedeThreadListRow } from "@t3tools/client-runtime/state/thread-status";
-import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
+} from "@l3tools/client-runtime/state/models";
+import { type EnvironmentId, type EnvironmentMachineKind } from "@l3tools/contracts";
+import { toServerClock } from "@l3tools/client-runtime/clock";
+import type { SnoozePresetSetting } from "@l3tools/contracts/settings";
+import { canSnooze, type SnoozePreset } from "@l3tools/client-runtime/state/thread-settled";
+import { shouldRecedeThreadListRow } from "@l3tools/client-runtime/state/thread-status";
+import { threadChipCopyTarget } from "@l3tools/client-runtime/thread-reference";
 import type { MenuAction } from "@react-native-menu/menu";
 import { StackActions, useNavigation } from "@react-navigation/native";
 import { msg, T, useGT, useMessages, plural, part, type Msg } from "gt-react-native";
@@ -54,13 +54,13 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { Menu } from "../../components/ui/Menu";
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { ProjectFavicon } from "../../components/ProjectFavicon";
-import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-grouping";
+import { groupIconFallbacks } from "@l3tools/client-runtime/state/project-grouping";
 import type {
   ProjectFolderDot,
   ThreadListV2ProjectFolderListItem,
   ThreadListV2ProjectFolderMoreListItem,
   ThreadListV2Variant,
-} from "@t3tools/client-runtime/state/thread-list";
+} from "@l3tools/client-runtime/state/thread-list";
 import type { HomeProjectScope } from "../home/homeThreadList";
 import {
   ProviderIcon,
@@ -91,7 +91,7 @@ import { buildThreadTitleRegenerationMenuItems } from "./thread-title-regenerati
 import { useCanMoveThreadWorkspace } from "./useThreadWorkspace";
 import { canTurnThreadIntoProject, turnThreadIntoProject } from "./turnThreadIntoProject";
 import { threadCanArchive } from "../home/threadArchive";
-import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
+import { threadCanStartHandoff } from "@l3tools/client-runtime/state/peerLinks";
 import {
   THREAD_LIST_V2_SETTLED_PAGE_COUNT,
   threadListV2ShowMoreAccessibilityLabel,
@@ -122,7 +122,7 @@ import {
   resolveSidebarRowLines,
   type SidebarRowLayout,
   type SidebarRowToken,
-} from "@t3tools/client-runtime/thread-row-layout";
+} from "@l3tools/client-runtime/thread-row-layout";
 
 interface StatusLabel {
   // Null when the icon and timer carry the status on their own.
@@ -286,7 +286,7 @@ export function ThreadRowStatus(props: {
         />
         <Text
           className={cn(
-            "text-xs font-t3-bold",
+            "text-xs font-l3-bold",
             selected ? selectedThreadRowColors.foregroundClassName : "text-warning-foreground",
           )}
         >
@@ -309,7 +309,7 @@ export function ThreadRowStatus(props: {
       />
       <Text
         className={cn(
-          "text-xs font-t3-bold",
+          "text-xs font-l3-bold",
           selected ? selectedThreadRowColors.foregroundClassName : label.className,
         )}
       >
@@ -388,7 +388,7 @@ function ThreadListV2Section(props: {
     >
       <Text
         className={cn(
-          "text-xs font-t3-medium",
+          "text-xs font-l3-medium",
           sidebarPane ? "text-drawer-foreground-muted" : "text-foreground-tertiary",
         )}
       >
@@ -480,7 +480,7 @@ function ThreadListV2ShelfHeader(
       style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
     >
       <Text
-        className={cn("min-w-0 flex-1 text-xs font-t3-medium", textToneClassName)}
+        className={cn("min-w-0 flex-1 text-xs font-l3-medium", textToneClassName)}
         numberOfLines={1}
       >
         {m(copy.label)}
@@ -573,7 +573,7 @@ const ThreadListV2ProjectFolderHeader = memo(function ThreadListV2ProjectFolderH
         />
         <Text
           className={cn(
-            "min-w-0 flex-1 text-base font-t3-medium",
+            "min-w-0 flex-1 text-base font-l3-medium",
             sidebarPane ? "text-drawer-foreground" : "text-foreground",
           )}
           numberOfLines={1}
@@ -883,7 +883,7 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
         ) : null}
         <Text
           className={cn(
-            "flex-1 text-base font-t3-medium",
+            "flex-1 text-base font-l3-medium",
             selected
               ? selectedThreadRowColors.foregroundClassName
               : rowAppearance.foregroundClassName,
@@ -917,7 +917,7 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
             />
             <Text
               className={cn(
-                "text-xs font-t3-bold",
+                "text-xs font-l3-bold",
                 selected
                   ? selectedThreadRowColors.foregroundClassName
                   : "text-adaptive-amber-700-300",
@@ -1797,7 +1797,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     title: thread.title,
     titleClassName: cn(
       "text-base",
-      !recede && "font-t3-medium",
+      !recede && "font-l3-medium",
       selected ? selectedThreadRowColors.foregroundClassName : rowAppearance.foregroundClassName,
       isRegeneratingTitle && "opacity-55",
     ),
@@ -2051,7 +2051,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
             <Text
               className={cn(
                 "text-base",
-                inFolder && !recede && "font-t3-medium",
+                inFolder && !recede && "font-l3-medium",
                 selected
                   ? selectedThreadRowColors.foregroundClassName
                   : inFolder

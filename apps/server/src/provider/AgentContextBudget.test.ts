@@ -1,10 +1,10 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
-import { ProviderInstanceId } from "@t3tools/contracts";
-import { McpProviderSessions } from "@t3tools/provider-core/server/McpProviderSessions";
+import { ProviderInstanceId } from "@l3tools/contracts";
+import { McpProviderSessions } from "@l3tools/provider-core/server/McpProviderSessions";
 import * as ThreadViewers from "../orchestration-v2/ThreadViewers.ts";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import * as NodeSqliteClient from "@l3tools/shared/nodeSqliteClient";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -53,7 +53,6 @@ import { PullRequestService } from "../pullRequest/PullRequestService.ts";
 import { ScheduledTaskService } from "../scheduledTasks/ScheduledTaskService.ts";
 import { SecretRequests } from "../secrets/SecretRequests.ts";
 import { FeedbackStore } from "../feedback/FeedbackStore.ts";
-import { AnalyticsService } from "../telemetry/AnalyticsService.ts";
 import { ServerSettingsService } from "../serverSettings.ts";
 import { SourceControlRepositoryService } from "../sourceControl/SourceControlRepositoryService.ts";
 import { GitVcsDriver } from "../vcs/GitVcsDriver.ts";
@@ -102,7 +101,7 @@ const toolHandlerServices = Layer.mergeAll(
   Layer.mock(SecretRequests)({}),
   Layer.mock(FeedbackStore)({}),
   NodeSqliteClient.layer({ filename: ":memory:" }),
-  ServerConfig.layerTest(process.cwd(), { prefix: "t3-agent-context-budget-" }),
+  ServerConfig.layerTest(process.cwd(), { prefix: "l3-agent-context-budget-" }),
   Layer.mock(ServerEnvironment)({}),
   Layer.mock(ServerSecretStore)({}),
   Layer.mock(ServerSettingsService)({}),
@@ -127,7 +126,7 @@ const claudeSystemAppend = () => {
     nativeThreadId: "context-budget",
     resume: false,
     cwd: null,
-    mcpServers: { "t3-code": { type: "http", url: "http://127.0.0.1/mcp" } },
+    mcpServers: { "l3-code": { type: "http", url: "http://127.0.0.1/mcp" } },
   });
   return typeof systemPrompt === "object" && "append" in systemPrompt ? systemPrompt.append : "";
 };
@@ -149,7 +148,7 @@ const layerAdvertisedTools = McpHttpServer.layerTools.pipe(
 
 // Claude Code loads these tools up front instead of behind ToolSearch, outside this budget.
 it.effect(
-  "only t3_background_wait, request_secret, and send_to_user ask Claude Code to load them up front",
+  "only l3_background_wait, request_secret, and send_to_user ask Claude Code to load them up front",
   () =>
     Effect.gen(function* () {
       const mcp = yield* McpServer.McpServer;
@@ -157,7 +156,7 @@ it.effect(
         .filter(({ tool }) => tool._meta?.["anthropic/alwaysLoad"] !== undefined)
         .map(({ tool }) => [tool.name, tool._meta]);
       expect(alwaysLoad).toEqual([
-        ["t3_background_wait", { "anthropic/alwaysLoad": true }],
+        ["l3_background_wait", { "anthropic/alwaysLoad": true }],
         ["request_secret", { "anthropic/alwaysLoad": true }],
         ["send_to_user", { "anthropic/alwaysLoad": true }],
       ]);

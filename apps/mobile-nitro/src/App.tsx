@@ -48,7 +48,7 @@ import { resolveAndroidNavigationStyle } from "./state/preferences.logic.ts";
 import { appAtomRegistry } from "./state/registry.ts";
 import { workspaceConnections } from "./state/threadList.ts";
 import { startThreadOutbox } from "./state/threadOutbox.ts";
-import { t3Platform } from "./platform/native.ts";
+import { l3Platform } from "./platform/native.ts";
 import { androidSymbolIcons } from "./ui/icons/androidSymbols.ts";
 import { buildAndroidChromeConfigJson, useTheme } from "./ui/theme.ts";
 import { installComposeTab, setAlertButtonTitles, setAndroidNavigationStyle } from "./ui/uikit.ts";
@@ -197,7 +197,7 @@ function NativeChromeSync(props: { readonly visibleTabs: ReadonlyArray<Navigatio
   const chatsTabIndex = props.visibleTabs.indexOf("threads");
   useEffect(() => {
     try {
-      const manufacturer = t3Platform().deviceManufacturer();
+      const manufacturer = l3Platform().deviceManufacturer();
       const style = resolveAndroidNavigationStyle(navPreference, manufacturer);
       setAndroidNavigationStyle(
         buildAndroidChromeConfigJson({
@@ -231,7 +231,7 @@ function TabsScreen() {
   const cancelTitle = m(msg("Cancel"));
   const okTitle = m(msg("OK"));
 
-  // The compose button floats beside the native tab bar (T3UIKit), like apps/mobile's.
+  // The compose button floats beside the native tab bar (L3UIKit), like apps/mobile's.
   useEffect(() => {
     const activeTabs = (
       visibleTabsKey ? visibleTabsKey.split(",") : []

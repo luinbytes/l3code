@@ -1,8 +1,5 @@
-import type { ClientConnectionMethod, EnvironmentId } from "@t3tools/contracts";
-import type { RelayProtectedError } from "@t3tools/contracts/relay";
-import type { ManagedRelayClientError } from "../relay/managedRelay.ts";
+import type { ClientConnectionMethod, EnvironmentId } from "@l3tools/contracts";
 import { msg } from "gt-i18n";
-import { dpopFailureText, relayProtectedErrorText } from "../relay/errorPresentation.ts";
 import type { RemoteEnvironmentAuthError } from "../authorization/remote.ts";
 import { NETWORK_BLOCKING_HINT } from "../errors/network.ts";
 import {
@@ -50,7 +47,7 @@ export function environmentMismatchError(input: {
   return new ConnectionBlockedError({
     reason: "configuration",
     ...translatableDetail(
-      msg`This address now runs a different T3 Code install (${{ actual: input.actual }}, not ${{ expected: input.expected }}). Remove this connection and add it again.`,
+      msg`This address now runs a different L3 Code install (${{ actual: input.actual }}, not ${{ expected: input.expected }}). Remove this connection and add it again.`,
     ),
   });
 }
@@ -142,7 +139,7 @@ function relayProtectedError(error: RelayProtectedError): ConnectionAttemptError
         detail,
         i18nMessage,
         traceId,
-        // The tunnel carried the request when T3 Code is what failed to answer.
+        // The tunnel carried the request when L3 Code is what failed to answer.
         hop:
           endpointFailure === "origin_unreachable" || endpointFailure === "invalid_response"
             ? "server"
@@ -229,7 +226,7 @@ export function mapRemoteEnvironmentError(
       ? { detail: `${cause.message} ${NETWORK_BLOCKING_HINT}` }
       : translatableDetail(...text, NETWORK_BLOCKING_HINT);
   };
-  // Over T3 Connect the relay already reached the host, so a request that never
+  // Over L3 Connect the relay already reached the host, so a request that never
   // arrives was blocked between this device and the tunnel.
   const unreachableHop = connectionMethod === "relay" ? "tunnel" : "server";
   const via = connectionMethod === "relay" ? "relay" : "direct";

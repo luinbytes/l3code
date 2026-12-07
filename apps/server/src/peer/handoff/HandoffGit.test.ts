@@ -69,7 +69,7 @@ const status = (cwd: string) =>
 const repos = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-handoff-git-" });
+  const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "l3-handoff-git-" });
   const origin = path.join(root, "origin.git");
   const seed = path.join(root, "seed");
   yield* fileSystem.makeDirectory(seed);
@@ -664,7 +664,7 @@ it.layer(layer)("handing a thread's git work to another checkout", (it) => {
           assert.match(failed.message, /Push the submodule commits/);
           assert.isFalse(yield* fileSystem.exists(worktree));
           assert.equal(yield* sh(box, ["for-each-ref", "refs/heads/unpushed-module"]), "");
-          assert.equal(yield* sh(box, ["for-each-ref", "refs/t3code"]), "");
+          assert.equal(yield* sh(box, ["for-each-ref", "refs/l3code"]), "");
           assert.equal(
             yield* fileSystem.readFileString(path.join(box, ".git", "config")),
             boxConfigBefore,
@@ -923,14 +923,14 @@ it.layer(layer)("handing a thread's git work to another checkout", (it) => {
           yield* fileSystem.makeDirectory(templateDir, { recursive: true });
           yield* fileSystem.writeFileString(
             path.join(templateDir, "config"),
-            `[hook "t3template"]\n\tevent = reference-transaction\n\tcommand = touch "${hookMarker}"\n`,
+            `[hook "l3template"]\n\tevent = reference-transaction\n\tcommand = touch "${hookMarker}"\n`,
           );
           yield* fileSystem.writeFileString(
             scopedHookConfig,
-            `[hook "t3scoped"]\n\tevent = post-checkout\n\tcommand = touch "${hookMarker}"\n`,
+            `[hook "l3scoped"]\n\tevent = post-checkout\n\tcommand = touch "${hookMarker}"\n`,
           );
-          yield* sh(relBox, ["config", "hook.t3test.event", "post-checkout"]);
-          yield* sh(relBox, ["config", "hook.t3test.command", `touch "${hookMarker}"`]);
+          yield* sh(relBox, ["config", "hook.l3test.event", "post-checkout"]);
+          yield* sh(relBox, ["config", "hook.l3test.command", `touch "${hookMarker}"`]);
           yield* sh(relBox, ["config", "includeIf.onbranch:rel-branch.path", scopedHookConfig]);
 
           const baseProcesses = yield* VcsProcess.VcsProcess;
@@ -967,7 +967,7 @@ it.layer(layer)("handing a thread's git work to another checkout", (it) => {
             "export const rel = 42;\n",
           );
           const subConfig = yield* sh(path.join(worktree, "rel"), ["config", "--local", "--list"]);
-          assert.notInclude(subConfig, "t3template");
+          assert.notInclude(subConfig, "l3template");
           assert.isFalse(yield* fileSystem.exists(hookMarker));
         }),
       ),
@@ -1165,7 +1165,7 @@ it.layer(layer)("handing a thread's git work to another checkout", (it) => {
         assert.equal(packed.branch, "fix/login");
         // Packing leaves the laptop's own staging and refs as they were.
         assert.equal(yield* sh(laptop, ["diff", "--cached", "--name-only"]), stagedBefore);
-        assert.equal(yield* sh(laptop, ["for-each-ref", "refs/t3code"]), "");
+        assert.equal(yield* sh(laptop, ["for-each-ref", "refs/l3code"]), "");
 
         const worktree = path.join(root, "box-worktree");
         const applied = yield* handoff.apply({
@@ -1199,7 +1199,7 @@ it.layer(layer)("handing a thread's git work to another checkout", (it) => {
         ]);
         // Ignored files stay where they were.
         assert.isFalse(yield* fileSystem.exists(path.join(worktree, ".env")));
-        assert.equal(yield* sh(box, ["for-each-ref", "refs/t3code"]), "");
+        assert.equal(yield* sh(box, ["for-each-ref", "refs/l3code"]), "");
       }),
     ),
   );
@@ -1248,7 +1248,7 @@ it.layer(layer)("handing a thread's git work to another checkout", (it) => {
 
         // The first try got as far as fetching its snapshot, then the app quit.
         const first = yield* handoff.pack({ cwd: laptop, handoffId: "retry", outDir });
-        const ref = "refs/t3code/handoff/retry/snapshot";
+        const ref = "refs/l3code/handoff/retry/snapshot";
         yield* sh(box, ["fetch", "--quiet", "--no-tags", first.bundlePath, `${ref}:${ref}`]);
         assert.equal(yield* sh(box, ["rev-parse", ref]), first.snapshot);
 
@@ -1274,7 +1274,7 @@ it.layer(layer)("handing a thread's git work to another checkout", (it) => {
           yield* fileSystem.readFileString(path.join(worktree, "app.ts")),
           "export const version = 4;\n",
         );
-        assert.equal(yield* sh(box, ["for-each-ref", "refs/t3code"]), "");
+        assert.equal(yield* sh(box, ["for-each-ref", "refs/l3code"]), "");
       }),
     ),
   );
@@ -1312,7 +1312,7 @@ it.layer(layer)("handing a thread's git work to another checkout", (it) => {
         assert.equal(refused._tag, "HandoffBranchDivergedError");
         assert.equal(yield* sh(box, ["rev-parse", "fix/login"]), boxBranch);
         assert.equal(yield* sh(box, ["worktree", "list", "--porcelain"]), worktreesBefore);
-        assert.equal(yield* sh(box, ["for-each-ref", "refs/t3code"]), "");
+        assert.equal(yield* sh(box, ["for-each-ref", "refs/l3code"]), "");
         assert.isFalse(yield* fileSystem.exists(path.join(root, "box-worktree")));
       }),
     ),
@@ -1348,7 +1348,7 @@ it.layer(layer)("handing a thread's git work to another checkout", (it) => {
           .pipe(Effect.flip);
         assert.equal(failed._tag, "HandoffGitStepError");
         assert.equal(yield* sh(box, ["rev-parse", "fix/login"]), before);
-        assert.equal(yield* sh(box, ["for-each-ref", "refs/t3code"]), "");
+        assert.equal(yield* sh(box, ["for-each-ref", "refs/l3code"]), "");
         assert.equal(yield* fileSystem.readFileString(path.join(taken, "keep.txt")), "mine\n");
 
         // With a free path it moves forward and applies.
@@ -1409,7 +1409,7 @@ it.layer(layer)("handing a thread's git work to another checkout", (it) => {
         const fileSystem = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         // A developer's global core.hooksPath must not receive the hooks this test installs.
-        const home = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-handoff-home-" });
+        const home = yield* fileSystem.makeTempDirectoryScoped({ prefix: "l3-handoff-home-" });
         const globalHooks = path.join(home, "global-hooks");
         yield* fileSystem.makeDirectory(globalHooks);
         yield* fileSystem.writeFileString(

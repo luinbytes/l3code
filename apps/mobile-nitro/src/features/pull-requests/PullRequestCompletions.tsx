@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId, ProjectId, PullRequestFilterOptions } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId, PullRequestFilterOptions } from "@l3tools/contracts";
 import {
   debouncedPullRequestCompletionSearch,
   detectPullRequestComposerTrigger,
@@ -8,7 +8,7 @@ import {
   pullRequestCompletions,
   type PullRequestCompletion,
   type PullRequestCompletionSupport,
-} from "@t3tools/shared/pullRequestComposerTrigger";
+} from "@l3tools/shared/pullRequestComposerTrigger";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { useEffect, useRef, useState } from "react";
 import { Text, type TextInputRef, View } from "nitro-ui-renderer";

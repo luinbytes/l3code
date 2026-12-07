@@ -1,12 +1,12 @@
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { errorDisplayMessage } from "@l3tools/client-runtime/errors";
 import { msg, useGT, useMessages } from "gt-react-native";
 import * as Dialog from "../../components/ui/Dialog";
-import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
+import { managedCapabilityDenial } from "@l3tools/client-runtime/contract-labels";
 import {
   AuthRelayConfigureScope,
   AuthRelayWriteScope,
   type EnvironmentId,
-} from "@t3tools/contracts";
+} from "@l3tools/contracts";
 import { readEnvironmentScope } from "../../state/session";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { serverEnvironment } from "../../state/server";
@@ -33,31 +33,14 @@ import {
   settleAsyncResult,
   settlePromise,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@l3tools/client-runtime/state/runtime";
 import { supportsAgentAwarenessPush } from "../agent-awareness/capabilities";
 import {
   openAndroidLiveUpdateSettings,
   supportsAndroidLiveUpdateSettings,
 } from "../agent-awareness/androidNotifications";
-import {
-  LiveActivityEnvironmentUpdateError,
-  setLiveActivityUpdatesEnabled,
-} from "../agent-awareness/liveActivityPreferences";
 import { requestAgentNotificationPermission } from "../agent-awareness/notificationPermissions";
-import {
-  agentAwarenessNotificationsReady,
-  getAgentAwarenessRegistrationStatus,
-  refreshAgentAwarenessRegistration,
-  subscribeAgentAwarenessRegistrationStatus,
-} from "../agent-awareness/remoteRegistration";
 import { connectionAtomRuntime } from "../../connection/runtime";
-import {
-  CloudEnvironmentLinkError,
-  linkEnvironmentToCloudWithPreference,
-  updateLinkedEnvironmentLiveActivityPreference,
-} from "../cloud/linkEnvironment";
-import { refreshManagedRelayEnvironments } from "../cloud/managedRelayState";
-import { hasCloudPublicConfig, resolveRelayClerkTokenOptions } from "../cloud/publicConfig";
 import { makePermissionStatusAtom } from "../../lib/permissionStatusAtom";
 import { runtime } from "../../lib/runtime";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
@@ -197,7 +180,7 @@ export function SettingsNotificationsRouteScreen() {
           contentContainerClassName="px-5 pt-4"
         >
           <Text className="text-base text-foreground-muted">
-            {gt`Notifications require ${{ product: "T3 Connect" }} in this app build.`}
+            {gt`Notifications require ${{ product: "L3 Connect" }} in this app build.`}
           </Text>
         </ScrollView>
       </SettingsScreen>
@@ -279,7 +262,7 @@ function ConfiguredSettingsNotificationsRouteScreen() {
       if (!agentAwarenessNotificationsReady()) {
         Dialog.alert(
           gt`Couldn't finish enabling notifications`,
-          gt`Notification access was granted, but this device could not be registered with ${{ product: "T3 Connect" }}. Notifications will start once registration succeeds.`,
+          gt`Notification access was granted, but this device could not be registered with ${{ product: "L3 Connect" }}. Notifications will start once registration succeeds.`,
         );
       }
       return;
@@ -309,8 +292,8 @@ function ConfiguredSettingsNotificationsRouteScreen() {
 
   const promptSignIn = () => {
     Dialog.alert(
-      gt`Sign in to ${{ product: "T3 Connect" }}`,
-      gt`Live Activity updates require ${{ product: "T3 Connect" }} so relay can deliver updates to this device.`,
+      gt`Sign in to ${{ product: "L3 Connect" }}`,
+      gt`Live Activity updates require ${{ product: "L3 Connect" }} so relay can deliver updates to this device.`,
       [
         { text: gt`Cancel`, style: "cancel" },
         {
@@ -429,7 +412,7 @@ function ConfiguredSettingsNotificationsRouteScreen() {
     } else {
       Dialog.alert(
         gt`Couldn't finish enabling activity updates`,
-        gt`This device could not be registered with ${{ product: "T3 Connect" }}, so activity updates won't appear yet. They'll start once registration succeeds.`,
+        gt`This device could not be registered with ${{ product: "L3 Connect" }}, so activity updates won't appear yet. They'll start once registration succeeds.`,
       );
     }
   };
@@ -446,7 +429,7 @@ function ConfiguredSettingsNotificationsRouteScreen() {
 
     Dialog.alert(
       gt`Disable notifications`,
-      gt`Open system Settings to disable notifications for ${{ product: "T3 Code" }}.`,
+      gt`Open system Settings to disable notifications for ${{ product: "L3 Code" }}.`,
       [
         { text: gt`Cancel`, style: "cancel" },
         { text: gt`Open Settings`, onPress: () => void Linking.openSettings() },
@@ -601,7 +584,7 @@ function ConfiguredSettingsNotificationsRouteScreen() {
                 void openAndroidLiveUpdateSettings().catch(() => {
                   Dialog.alert(
                     gt`Couldn't open Settings`,
-                    gt`Open Android Settings, select ${{ product: "T3 Code" }}, then enable Live Updates in Notifications.`,
+                    gt`Open Android Settings, select ${{ product: "L3 Code" }}, then enable Live Updates in Notifications.`,
                   );
                 });
               }}

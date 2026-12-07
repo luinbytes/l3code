@@ -1,0 +1,12 @@
+{
+  "environment": "bare",
+  "cxxNamespace": ["app", "l3voice"],
+  "apple": {
+    "moduleName": "L3Voice"
+  },
+  "android": {
+    "namespace": ["app", "l3voice"],
+    "cxxLibName": "L3Voice"
+  },
+  "ignorePaths": ["**/node_modules", "**/.build", "**/.swiftpm"]
+}

@@ -16,7 +16,7 @@ describe("userMessageMarkdown", () => {
   });
 
   it("shows a context reference as its label, not as markdown", () => {
-    const source = "look at [a_b*.ts](t3-context://v1/mention/ctx1) and https://example.com";
+    const source = "look at [a_b*.ts](l3-context://v1/mention/ctx1) and https://example.com";
     expect(userMessageMarkdown(source, "look at a_b*.ts and https://example.com")).toBe(
       "look at a\\_b\\*.ts and https://example.com",
     );

@@ -1,9 +1,9 @@
 import type {
   EnvironmentPresentation,
   PreparedConnection,
-} from "@t3tools/client-runtime/connection";
-import { connectionCatalogDisplayUrl } from "@t3tools/client-runtime/connection";
-import type { EnvironmentId, ServerConfig } from "@t3tools/contracts";
+} from "@l3tools/client-runtime/connection";
+import { connectionCatalogDisplayUrl } from "@l3tools/client-runtime/connection";
+import type { EnvironmentId, ServerConfig } from "@l3tools/contracts";
 import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
 
@@ -70,7 +70,6 @@ export function createRemoteEnvironmentProjectionAtoms(input: {
         ...(relayManaged
           ? {
               authenticationMethod: "dpop" as const,
-              relayManaged: true as const,
               ...(authorization?._tag === "Dpop"
                 ? { dpopAccessToken: authorization.accessToken }
                 : {}),

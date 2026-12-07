@@ -1,6 +1,6 @@
-import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
-import type { VcsStatusResult } from "@t3tools/contracts";
-import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
+import { sourceControlClients } from "@l3tools/client-runtime/source-control-clients";
+import type { VcsStatusResult } from "@l3tools/contracts";
+import { splitsSurrogatePair } from "@l3tools/shared/assistantCitations";
 import { msg, part, plural } from "gt-react-native";
 
 import { m, type MessageResolver } from "../../i18n/messages";

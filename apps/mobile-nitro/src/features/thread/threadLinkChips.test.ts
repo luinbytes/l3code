@@ -1,4 +1,4 @@
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@l3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 import {
   mentionedSkills,
@@ -30,26 +30,26 @@ function titles(entries: Record<string, ThreadLinkTitle>) {
 describe("thread link chips", () => {
   it("writes a link with its thread's current title and gives that link a chip entry", () => {
     const live = liveThreadLinkMarkdown(
-      "See [old name](t3-thread://v1/t1) and <t3-thread://v1/t2>.",
+      "See [old name](l3-thread://v1/t1) and <l3-thread://v1/t2>.",
       environmentId,
       titles({ t1: "Fix the build", t2: "Ship it" }),
       resolve as never,
     );
-    expect(live).toBe("See [Fix the build](t3-thread://v1/t1) and [Ship it](t3-thread://v1/t2).");
+    expect(live).toBe("See [Fix the build](l3-thread://v1/t1) and [Ship it](l3-thread://v1/t2).");
     expect(threadLinkEntries(live, look)).toEqual([
-      { url: "t3-thread://v1/t1", color: "#009c96", icon: THREAD_CHIP_ICON, iconTint: "#009c96" },
-      { url: "t3-thread://v1/t2", color: "#009c96", icon: THREAD_CHIP_ICON, iconTint: "#009c96" },
+      { url: "l3-thread://v1/t1", color: "#009c96", icon: THREAD_CHIP_ICON, iconTint: "#009c96" },
+      { url: "l3-thread://v1/t2", color: "#009c96", icon: THREAD_CHIP_ICON, iconTint: "#009c96" },
     ]);
   });
 
   it("leaves a thread nobody can name as plain text, with no chip", () => {
     const live = liveThreadLinkMarkdown(
-      "Gone: <t3-thread://v1/t9> and [docs](https://example.com).",
+      "Gone: <l3-thread://v1/t9> and [docs](https://example.com).",
       environmentId,
       titles({}),
       resolve as never,
     );
-    expect(live).not.toContain("t3-thread://");
+    expect(live).not.toContain("l3-thread://");
     expect(threadLinkEntries(live, look)).toEqual([]);
   });
 });

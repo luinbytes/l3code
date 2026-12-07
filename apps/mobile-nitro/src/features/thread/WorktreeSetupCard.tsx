@@ -3,16 +3,16 @@ import {
   type HeldWorktreeSetup,
   resolveVisibleWorktreeSetup,
   worktreeSetupAgentStarted,
-} from "@t3tools/client-runtime/worktree-setup";
+} from "@l3tools/client-runtime/worktree-setup";
 import {
   type EnvironmentId,
   type ThreadId,
   WORKTREE_SETUP_STAGE_ORDER,
   type WorktreeSetupSnapshot,
   type WorktreeSetupStage,
-} from "@t3tools/contracts";
-import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
-import { T3UIKit } from "app-t3uikit";
+} from "@l3tools/contracts";
+import { formatDuration } from "@l3tools/shared/orchestrationTimingCopy";
+import { L3UIKit } from "app-l3uikit";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { msg, type Msg } from "gt-i18n";
 import { useState } from "react";
@@ -130,9 +130,9 @@ const detailsAtom = Atom.make<(WorktreeSetupCardProps & { readonly session: numb
   null,
 ).pipe(Atom.keepAlive);
 let detailsSheet: ViewController | undefined;
-let detailsNative: T3UIKit | undefined;
+let detailsNative: L3UIKit | undefined;
 let detailsSessions = 0;
-const uikit = () => (detailsNative ??= new T3UIKit());
+const uikit = () => (detailsNative ??= new L3UIKit());
 
 export function syncWorktreeSetupDetails(props: WorktreeSetupCardProps | null) {
   const current = appAtomRegistry.get(detailsAtom);

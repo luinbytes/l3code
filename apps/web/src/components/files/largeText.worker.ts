@@ -1,5 +1,5 @@
-import { filePreviewResponseSize } from "@t3tools/client-runtime/file-preview";
-import { createCsvPreviewDetector, parseDelimitedPreview } from "@t3tools/shared/delimitedPreview";
+import { filePreviewResponseSize } from "@l3tools/client-runtime/file-preview";
+import { createCsvPreviewDetector, parseDelimitedPreview } from "@l3tools/shared/delimitedPreview";
 import {
   LARGE_TEXT_MAX_BYTES,
   LARGE_TEXT_MAX_ROWS,

@@ -1,16 +1,16 @@
-import type { ReadAloudHighlight } from "@t3tools/client-runtime/read-aloud";
-import { fileLinkLabelParts } from "@t3tools/shared/fileLinks";
+import type { ReadAloudHighlight } from "@l3tools/client-runtime/read-aloud";
+import { fileLinkLabelParts } from "@l3tools/shared/fileLinks";
 import {
   readAloudFileParts,
   readAloudSourceAtShown,
   spokenWordAt,
   type ReadAloudCue,
-} from "@t3tools/shared/read-aloud";
+} from "@l3tools/shared/read-aloud";
 import { readAloudController } from "./readAloud";
 
-const BLOCK_HIGHLIGHT = "t3-read-aloud-block";
-const WORD_HIGHLIGHT = "t3-read-aloud-word";
-const HOVER_HIGHLIGHT = "t3-read-aloud-hover";
+const BLOCK_HIGHLIGHT = "l3-read-aloud-block";
+const WORD_HIGHLIGHT = "l3-read-aloud-word";
+const HOVER_HIGHLIGHT = "l3-read-aloud-hover";
 /** Text a listener never hears: controls, icons, labels the UI adds, and math markup. */
 const UNSPOKEN_SELECTOR =
   "svg, button, [role=button], [data-thread-find-ignore], [aria-hidden=true], .katex";

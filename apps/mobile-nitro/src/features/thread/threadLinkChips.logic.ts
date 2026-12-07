@@ -1,7 +1,7 @@
-import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
-import { normalizeMarkdownLinkDestination } from "@t3tools/shared/markdownLinks";
-import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
-import { relabelThreadLinks } from "@t3tools/shared/threadLinksCopy";
+import type { EnvironmentId, ScopedThreadRef } from "@l3tools/contracts";
+import { normalizeMarkdownLinkDestination } from "@l3tools/shared/markdownLinks";
+import { parseThreadLinkHref } from "@l3tools/shared/threadLinks";
+import { relabelThreadLinks } from "@l3tools/shared/threadLinksCopy";
 import { msg } from "gt-i18n";
 
 import type { MessageResolver } from "../../i18n/messages.ts";
