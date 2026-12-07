@@ -12,19 +12,41 @@ scripts/sync/sync-upstream.sh fold              # commit main's missing changes 
 scripts/sync/sync-upstream.sh sync --skip-checks # full sync, without typecheck/tests/build
 ```
 
-All three need a clean working tree and never touch it: assembly runs in temporary detached worktrees beside the checkout. `sync` writes a report (default `.git/sync-report.md`), then creates the branch `sync/upstream-<YYYYMMDD>` at the adopt commit as its last step. It fails if the branch already exists and never deletes a branch. See `--help` for refs and options. The codemod takes about 40 s per run; `sync` runs it twice. The codemod runs, install, i18n derivation and checks take the lock `/tmp/l3-heavy.lock` (`SYNC_HEAVY_LOCK`) with `flock` or macOS `lockf`. Without either tool the script fails unless `SYNC_HEAVY_LOCK=none` is set.
+Run these commands from a clean checkout. Assembly runs in detached worktrees beside the checkout. `sync` writes a report to `<git dir>/sync-report.md` and creates `sync/upstream-<YYYYMMDD>` as its last step. It refuses to replace an existing branch. Use `--help` for ref and path options.
 
-CI runs `sync` every three days and on demand (`.github/workflows/sync-upstream.yml`) in two jobs:
+The codemod takes about 40 seconds per run. `sync` runs it twice. Codemod runs, installs, i18n derivation, and checks take the lock `/tmp/l3-heavy.lock` with `flock` or macOS `lockf`. Override the path with `SYNC_HEAVY_LOCK`. Running without either tool requires `SYNC_HEAVY_LOCK=none`.
 
-- `assemble` runs the script, which installs and runs the assembled upstream code, so it gets a read-only token and no secrets. On success it uploads a git bundle of the sync branch and the report. A failed gate, conflict or domain hit fails it, and nothing is published.
-- `publish` runs no code from the assembled tree. It checks the branch name (`^sync/upstream-[0-9]{8}$`), that the bundle holds only that branch, and that the branch tip is an adopt commit: two parents, the first being the main SHA `assemble` recorded before running anything, and a subject starting `chore(sync): adopt upstream`. It does not verify the tree; the PR goes to human review. Then it pushes with `--force-with-lease=refs/heads/<branch>:`, which fails if the branch appeared meanwhile, and opens the PR. It uses the `SYNC_TOKEN` secret (a `luinbytes` token) so the PR's pushes trigger CI; without it, it falls back to the default token and logs a warning that CI will not run on the PR.
+| Exit | Result                                                                                                                                    |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| 0    | The new branch points to the adopt commit.                                                                                                |
+| 1    | A gate or operation failed. Read the error and the report if written.                                                                     |
+| 2    | The stack fails to apply to its own base. Repair `l3/stack` before retrying.                                                              |
+| 3    | The upstream replay hit a conflict. The branch points to the last clean pick and the manifest defaults to `<git dir>/sync-manifest.json`. |
 
-Sync branches are never force-pushed, since a branch may hold reviewed or amended commits. If `sync/upstream-<date>` already exists on origin, both jobs fail with a message saying so; merge or close its PR and delete the branch before rerunning that day. One exception: when the push succeeded but opening the PR failed, rerun the failed `publish` job. If the branch is on origin at exactly the bundle's commit and has no open PR, it opens the PR.
+CI runs `sync` every three days and on demand in [the sync workflow](../../.github/workflows/sync-upstream.yml).
+
+- `assemble` runs upstream code with read-only permissions and no secrets. On exit 0 or 3 it uploads the branch bundle and report. Exit 3 also uploads the manifest.
+- `publish` runs `scripts/sync/publish.sh` from trusted `main`. It verifies that the bundle holds exactly the sync branch. For exit 0 it checks the adopt commit's parents and subject before opening a PR. For exit 3 it checks the partial tip and upstream/codemod ancestry before opening or updating a `sync-blocked` issue. The workflow marks the run failed after the blocked issue is published.
+
+Set the CI secret `SYNC_TOKEN` to a token for `luinbytes` with write access to repository contents, pull requests, and issues. Local publishes use the active GitHub CLI credential or `GH_TOKEN` and check the account before writing. For a blocked run, `VERCEL_TOKEN` enables the optional Board notification. Set `VERCEL_BOARD_URL` to target a specific Board. To use the local Vercel CLI login, pass `--board`. Pass `--no-board` to skip the post. `--dry-run` prints the proposed commands and issue body without making external calls.
+
+The first push requires an empty remote ref. If the push worked but opening the PR or issue failed, rerun the publish job. It accepts the existing ref at the exact same tip and retries the PR or issue. An existing open PR also prevents a duplicate. When publishing after `finish`, a manifest permits an update only from its recorded partial tip and only if that tip is an ancestor of the adopt candidate.
+
+## Resolve a blocked sync
+
+The `sync-blocked` issue names upstream, the partial branch, and the first conflicting stack commit. It lists the status and conflict hunk count for each affected path, plus the full manifest. If the listing exceeds GitHub's issue limit, the issue gives per-commit totals and links to the workflow artifact. Later conflicts are estimates from a detached replay using the stack's side or deleting the path when the stack has no version. A zero hunk count can mean a binary or modify/delete conflict.
+
+1. Start a resolver thread in a separate checkout of the fork. Save the issue's manifest to an absolute path, or download `manifest.json` from the workflow. Use the issue's commands to fetch the partial branch and pinned stack. Verify the checked-out tip against `last_clean_sha`.
+2. Cherry-pick the issue's remaining SHAs in order with `git cherry-pick --keep-redundant-commits`. Resolve conflicts, stage the result, and continue. If Git refuses an empty resolution, run `git commit --allow-empty --no-edit` and continue any remaining picks. Keep every original commit subject.
+3. Switch off the sync branch to trusted `main`. Run `scripts/sync/sync-upstream.sh finish --branch <branch> --manifest <file>`. Use `--report <file>` to choose the report path. The manifest pins main and the stack. If you pass `--main` or `--stack`, their SHAs must match those pins.
+4. Run `scripts/sync/publish.sh --branch <branch> --manifest <file>`. If you chose a report path in step 3, pass it again. Close the issue after the PR opens. Lu approves and merges the PR.
+
+`finish` requires the manifest's codemod commit directly on upstream. It verifies the original stack suffix and compares its ordered subjects to the linear commits after the last clean pick. A conflict resolution can change the patch ID, so keep the subject and one commit per pick. The shared sync steps run from a detached worktree. They check domains, regenerate the lockfile and i18n catalogs, scan the candidate again, and run checks. The local branch advances to the adopt commit after the report is written.
 
 ## Gates
 
 - **Tree match.** Codemod plus `l3/stack` on the stack base must equal `main`, except derived files and `scripts/sync/gate-exclude.txt`. A failure lists each differing path: `A` only on main, `D` only in the stack, `M` different. It means a change on main is not in the stack, or codemod rules changed without rebuilding the codemod commit.
-- **Stack applies.** Only one conflict is auto-resolved: a stack commit deletes a file upstream modified (status `UD`), and `git diff-tree --no-renames --diff-filter=D` on that stack commit lists that exact path. It stays deleted and the report lists it. Any other conflict, including `UD` on an upstream rename target, stops the sync with exit 2; rebase the stack commit by hand.
+- **Stack applies.** Only one conflict is auto-resolved: a stack commit deletes a file upstream modified (status `UD`), and `git diff-tree --no-renames --diff-filter=D` on that stack commit lists that exact path. It stays deleted and the report lists it. Any other upstream conflict, including `UD` on an upstream rename target, produces the blocked branch and manifest with exit 3.
 - **Domain check.** After the stack, and again after the lockfile and i18n commit, no T3 domain may remain outside `scripts/rebrand/allowlist.txt`. It scans the committed tree (`git grep <sha>`), and the adopt commit is built on exactly that scanned commit. A grep error fails the sync.
 - **Typecheck, tests, desktop build.** Reported in the PR; a failure does not block it.
 
