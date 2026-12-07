@@ -295,6 +295,10 @@ One replay of each stack onto upstream `5e2cbe22b1` after its own codemod, resol
 
 At `5e2cbe22b1` the line rules remove 18 lines, all single-line properties or array elements; each affected file still parses.
 
+The scanner later became stricter: a line goes only when its single top-level comma is code (not in a comment), and import removal skips statements followed by a `with`/`assert` clause on a later line and anything after JSX. Re-running the codemod on `5e2cbe22b1` gives identical output for all 9,620 rewritten files.
+
+Upstream's local read-aloud feature downloads `audio.cpp` runtime builds from `pingdotgg/audio.cpp` GitHub releases. The owner kept it: these are GitHub release assets, not a T3-hosted service. `allowlist.txt` covers only `pingdotgg/audio\.cpp` (14 lines at `5e2cbe22b1`), until the fork publishes its own builds.
+
 ## Derived files
 
 | Files                                                    | Regeneration                                                                                                                                                                                                                                                                                                                                                                                                                    |

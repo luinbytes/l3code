@@ -4,6 +4,8 @@ pingdotgg/t3code
 [Pp]ing[Dd]ot[Gg][Gg]\\?/[Tt]3[Cc]ode
 # Upstream maintainer forks the vendored tarballs were built from (provenance, not a hosted service).
 pingdotgg/(react-native-screens|enriched-markdown|pierre)
+# Upstream's audio.cpp runtime builds are GitHub release assets (not a T3-hosted service); repoint when the fork publishes its own.
+pingdotgg/audio\.cpp
 # Test, eval and fixture data use "pingdotgg" as a sample GitHub owner; no network calls.
 ^([^:]*/)?[^:/]*\.(test|browser\.test|e2e)\.tsx?:[0-9]+:.*pingdotgg
 ^[^:]*/(testkit|test|fixtures)/[^:]*:[0-9]+:.*pingdotgg
