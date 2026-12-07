@@ -24,6 +24,9 @@ Report bugs in issues. Put feature requests in
 
 These rules apply to every outside contribution, including draft PRs. Maintainers can close a PR without a review.
 
+Target `nightly` for bug fixes, features, and upstream syncs. Merging the `nightly` promotion PR
+into `main` starts a release. See the [release runbook](docs/operations/03_release.md).
+
 <a id="prior-approval"></a>
 
 ### Fix a bug

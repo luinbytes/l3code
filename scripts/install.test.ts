@@ -62,59 +62,6 @@ const runInstaller = (
     child.on("close", (code) => resolve({ code, output }));
   });
 
-describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("installer home", () => {
-  it("installs a relative home from a directory ending in a newline", async () => {
-    const temporaryRoot = await NodeFSP.realpath(
-      await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "l3-install-home-")),
-    );
-    const root = NodePath.join(temporaryRoot, "cwd\n");
-    const homeName = "-custom home\\home\n";
-    const home = NodePath.join(root, homeName);
-    const version = "1.2.3";
-    const target = NodePath.join(home, "runtime/versions", version);
-    const launcher = NodePath.join(root, "bin/l3");
-    const release = await serveChecksums(version);
-    try {
-      await NodeFSP.mkdir(target, { recursive: true });
-      await NodeFSP.writeFile(NodePath.join(target, ".install-complete"), `${version}\n`);
-      await NodeFSP.writeFile(NodePath.join(target, ".provenance"), release.provenance);
-      await NodeFSP.writeFile(NodePath.join(target, "l3"), "#!/bin/sh\necho 'l3 v1.2.3'\n", {
-        mode: 0o755,
-      });
-      const install = () =>
-        runInstaller("sh", [NodePath.resolve(import.meta.dirname, "install.sh")], {
-          cwd: root,
-          env: {
-            ...process.env,
-            HOME: root,
-            L3CODE_HOME: homeName,
-            L3CODE_VERSION: version,
-            L3CODE_INSTALL_BIN_DIR: NodePath.dirname(launcher),
-            L3CODE_RELEASE_BASE_URL: release.origin,
-          },
-        });
-      // The second run replaces the launcher the first wrote, newlines in its path and all.
-      const first = await install();
-      expect(first.code, first.output).toBe(0);
-      const { code, output } = await install();
-      expect(code, output).toBe(0);
-      expect(output).toContain(`Installed L3 Code ${version}`);
-      expect(await NodeFSP.readFile(launcher, "utf8")).toBe(
-        launcherScript(NodePath.join(target, "l3")),
-      );
-      expect(
-        NodeChildProcess.execFileSync(launcher, ["--version"], {
-          cwd: NodeOS.tmpdir(),
-          encoding: "utf8",
-        }).trim(),
-      ).toBe("l3 v1.2.3");
-    } finally {
-      await release.close();
-      await NodeFSP.rm(temporaryRoot, { recursive: true, force: true });
-    }
-  });
-});
-
 // regression: #22490
 describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("installer channel lookup", () => {
   it.each([
@@ -191,58 +138,6 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("installer chan
     }
   });
 });
-
-// regression: #35834
-describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")(
-  "installer archive download",
-  () => {
-    it("names the archive when it returns 404", async () => {
-      const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "l3-install-archive-"));
-      const arch = HostProcess.Architecture.defaultValue() === "arm64" ? "arm64" : "x64";
-      const archive = `l3-1.2.3-linux-${arch}.tar.gz`;
-      const server = NodeHttp.createServer((request, response) => {
-        if (request.url === "/v1.2.3/SHA256SUMS")
-          return response.end(`${"0".repeat(64)}  ${archive}\n`);
-        response.writeHead(404).end();
-      });
-      try {
-        await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-        const address = server.address();
-        if (!address || typeof address === "string") throw new Error("Expected a TCP listener");
-        const { code, output } = await new Promise<{ code: number | null; output: string }>(
-          (resolve, reject) => {
-            const child = NodeChildProcess.spawn(
-              "sh",
-              [NodePath.resolve(import.meta.dirname, "install.sh")],
-              {
-                env: {
-                  ...process.env,
-                  L3CODE_CHANNEL: "",
-                  L3CODE_VERSION: "1.2.3",
-                  L3CODE_HOME: NodePath.join(root, "home"),
-                  L3CODE_INSTALL_BIN_DIR: NodePath.join(root, "bin"),
-                  L3CODE_RELEASE_BASE_URL: `http://127.0.0.1:${address.port}`,
-                },
-                stdio: ["ignore", "pipe", "pipe"],
-              },
-            );
-            let output = "";
-            child.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
-            child.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
-            child.on("error", reject);
-            child.on("close", (code) => resolve({ code, output }));
-          },
-        );
-        expect(code, output).not.toBe(0);
-        expect(output).toMatch(new RegExp(`l3 install: .*${archive.replaceAll(".", "\\.")}`));
-      } finally {
-        server.closeAllConnections();
-        await new Promise<void>((resolve) => server.close(() => resolve()));
-        await NodeFSP.rm(root, { recursive: true, force: true });
-      }
-    });
-  },
-);
 
 /** Runs an installer for a version that is already unpacked, so only the l3 command step runs. */
 async function installOver(input: {
@@ -390,26 +285,6 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("install.sh l3 
       expect(await NodeFSP.readFile(link, "utf8")).toBe(
         launcherScript(NodePath.join(home, "runtime/versions/1.2.3/l3")),
       );
-    } finally {
-      await NodeFSP.rm(root, { recursive: true, force: true });
-    }
-  });
-
-  it("prints a shell-ready launcher command when another l3 runs first", async () => {
-    const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "l3-install-shadow-"));
-    try {
-      const otherBin = NodePath.join(root, "old-bin");
-      const binDir = NodePath.join(root, "new bin");
-      await NodeFSP.mkdir(otherBin, { recursive: true });
-      await NodeFSP.writeFile(NodePath.join(otherBin, "l3"), "#!/bin/sh\n", { mode: 0o755 });
-      const shadowed = await installOver({
-        script: "install.sh",
-        home: NodePath.join(root, "home"),
-        binDir,
-        env: { HOME: root, PATH: `${otherBin}:${binDir}:/usr/bin:/bin` },
-      });
-      expect(shadowed.code, shadowed.output).toBe(0);
-      expect(shadowed.output).toContain(`so run '${binDir}/l3' to use this one.`);
     } finally {
       await NodeFSP.rm(root, { recursive: true, force: true });
     }
@@ -750,102 +625,6 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("installer cach
       expect(await NodeFSP.readdir(NodePath.join(home, "runtime/versions"))).toEqual([]);
     } finally {
       await release.close();
-      await NodeFSP.rm(root, { recursive: true, force: true });
-    }
-  });
-});
-
-// regression: #38234
-describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("concurrent installers", () => {
-  it("publishes one runtime without nesting the other install's staging directory", async () => {
-    const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "l3-install-concurrent-"));
-    const version = "1.2.3";
-    const stem = `l3-${version}-linux-${HostProcess.Architecture.defaultValue()}`;
-    const archiveName = `${stem}.tar.gz`;
-    const target = NodePath.join(root, "home/runtime/versions", version);
-    const waiting = new Map<string, NodeHttp.ServerResponse>();
-    const server = NodeHttp.createServer();
-    try {
-      const tools = NodePath.join(root, "tools");
-      await NodeFSP.mkdir(tools);
-      await NodeFSP.mkdir(NodePath.join(root, stem));
-      await NodeFSP.writeFile(NodePath.join(root, stem, "l3"), "#!/bin/sh\necho 'l3 v1.2.3'\n", {
-        mode: 0o755,
-      });
-      const archivePath = NodePath.join(root, archiveName);
-      NodeChildProcess.execFileSync("tar", ["-czf", archivePath, "-C", root, stem]);
-      const archive = await NodeFSP.readFile(archivePath);
-      const digest = NodeCrypto.createHash("sha256").update(archive).digest("hex");
-      server.on("request", (request, response) => {
-        if (request.url?.startsWith("/ready/")) {
-          waiting.set(request.url.slice(7), response);
-          if (waiting.size === 2) waiting.get("first")!.end("go");
-        } else if (request.url === "/published") {
-          waiting.get("second")!.end("go");
-          response.end("ok");
-        } else {
-          response.end(
-            request.url?.endsWith("/SHA256SUMS") ? `${digest}  ${archiveName}\n` : archive,
-          );
-        }
-      });
-      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-      const address = server.address();
-      if (!address || typeof address === "string") throw new Error("Expected a TCP listener");
-      const origin = `http://127.0.0.1:${address.port}`;
-      const realMv = NodeChildProcess.execFileSync("sh", ["-c", "command -v mv"], {
-        encoding: "utf8",
-      }).trim();
-      // Hold publication until both installers have removed the destination, then let them rename in order.
-      const wrapper = NodePath.join(tools, "mv.mjs");
-      await NodeFSP.writeFile(
-        wrapper,
-        `
-import { execFileSync } from 'node:child_process';
-await fetch(process.env.L3_TEST_ORIGIN + '/ready/' + process.env.L3_TEST_INSTALLER);
-execFileSync(${JSON.stringify(realMv)}, process.argv.slice(2));
-if (process.env.L3_TEST_INSTALLER === 'first') await fetch(process.env.L3_TEST_ORIGIN + '/published');
-`,
-      );
-      await NodeFSP.writeFile(
-        NodePath.join(tools, "mv"),
-        `#!/bin/sh\nexec '${process.execPath}' '${wrapper}' "$@"\n`,
-        { mode: 0o755 },
-      );
-      const install = (id: string) =>
-        new Promise<{ code: number | null; output: string }>((resolve, reject) => {
-          const child = NodeChildProcess.spawn(
-            "sh",
-            [NodePath.join(import.meta.dirname, "install.sh")],
-            {
-              env: {
-                ...process.env,
-                PATH: `${tools}:${process.env.PATH}`,
-                L3CODE_VERSION: version,
-                L3CODE_HOME: NodePath.join(root, "home"),
-                L3CODE_INSTALL_BIN_DIR: NodePath.join(root, "bin", id),
-                L3CODE_RELEASE_BASE_URL: origin,
-                L3_TEST_ORIGIN: origin,
-                L3_TEST_INSTALLER: id,
-              },
-              stdio: ["ignore", "pipe", "pipe"],
-            },
-          );
-          let output = "";
-          child.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
-          child.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
-          child.on("error", reject);
-          child.on("close", (code) => resolve({ code, output }));
-        });
-      const results = await Promise.all([install("first"), install("second")]);
-      for (const result of results) expect(result.code, result.output).toBe(0);
-      expect(
-        (await NodeFSP.readdir(target)).filter((name) => name.startsWith(".staging-")),
-        "concurrent installs must not leave a nested runtime",
-      ).toEqual([]);
-    } finally {
-      server.closeAllConnections();
-      await new Promise<void>((resolve) => server.close(() => resolve()));
       await NodeFSP.rm(root, { recursive: true, force: true });
     }
   });

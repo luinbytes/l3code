@@ -12,7 +12,6 @@ import sharp from "sharp";
 import { BRAND_MASTER_PATHS } from "./lib/brand-assets.ts";
 
 const ADAPTIVE_CANVAS = 432;
-const SPLASH_CANVAS = 1152;
 const OUTPUT_DIRECTORY = "apps/mobile/assets";
 
 export class AndroidIconRenderError extends Schema.TaggedError<AndroidIconRenderError>()(
@@ -48,11 +47,10 @@ export const renderAndroidIcons = Effect.fn("androidIcons.render")(function* (
   const whiteMark = mono.trim().replace("currentColor", "#fff");
   const themedMark = whiteMark.replace("<svg ", '<svg x="25%" y="25%" width="50%" height="50%" ');
 
-  // The launcher masks a central 72dp circle in 108dp. The splash applies the same ratio.
+  // The launcher masks a central 72dp circle in 108dp.
   const adaptive = yield* rasterize(ADAPTIVE_CANVAS, foreground);
   const monochrome = yield* rasterize(ADAPTIVE_CANVAS, themedMark);
   const tilePng = yield* rasterize(ADAPTIVE_CANVAS, background);
-  const splash = yield* rasterize(SPLASH_CANVAS, background + foreground);
   const notification = yield* rasterize(96, whiteMark);
 
   const outputs = [
@@ -60,9 +58,6 @@ export const renderAndroidIcons = Effect.fn("androidIcons.render")(function* (
     ["android-icon-mark.png", monochrome],
     ["android-icon-background-dev.png", tilePng],
     ["android-icon-background-nightly.png", tilePng],
-    ["android-splash-icon-dev.png", splash],
-    ["android-splash-icon-nightly.png", splash],
-    ["android-splash-icon-prod.png", splash],
     ["android-notification-icon.png", notification],
   ] as const;
   return new Map(outputs.map(([name, contents]) => [`${OUTPUT_DIRECTORY}/${name}`, contents]));

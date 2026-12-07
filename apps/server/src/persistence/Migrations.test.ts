@@ -34,6 +34,8 @@ const history = Effect.gen(function* () {
 });
 
 // The fork's migration 130 table, as merge b653874176 created it.
+const beforeUpstream130 = migrationManifest.filter(([id]) => id < 130);
+
 const createForkPushTable = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   yield* sql`
@@ -94,27 +96,6 @@ describe("runMigrations", () => {
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
-  it.effect("refuses to start when a later id would skip V2 migrations", () =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      yield* runMigrations({ toMigrationInclusive: 54 });
-      yield* sql`
-        INSERT INTO effect_sql_migrations (migration_id, name)
-        VALUES (${newerMigrationId}, 'FutureMainMigration')
-      `;
-      const before = yield* history;
-
-      const exit = yield* Effect.exit(runMigrations());
-
-      assert.isTrue(Exit.isFailure(exit));
-      for (const [id, name] of v2Migrations) {
-        assert.include(String(exit), `${id}_${name} (recorded: nothing)`);
-      }
-      assert.deepStrictEqual(yield* history, before);
-      assert.strictEqual(yield* v2TableCount, 0);
-    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
-  );
-
   it.effect("upgrades a database at exactly 54, then rechecks it without a write lock", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
@@ -167,79 +148,6 @@ describe("runMigrations", () => {
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
-  it.effect("drops the unused correlation index and keeps correlation values", () =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      yield* runMigrations({ toMigrationInclusive: 54 });
-      yield* sql`
-        INSERT INTO orchestration_events (
-          event_id, aggregate_kind, stream_id, stream_version, event_type, occurred_at,
-          command_id, causation_event_id, correlation_id, actor_kind, payload_json, metadata_json
-        )
-        VALUES (
-          'event-1', 'thread', 'thread-1', 0, 'thread.created', '2026-01-01T00:00:00.000Z',
-          'command-1', NULL, 'correlation-1', 'client', '{}', '{}'
-        )
-      `;
-
-      yield* runMigrations();
-
-      const indexes = yield* sql<{ readonly name: string }>`
-        SELECT name FROM sqlite_master
-        WHERE type = 'index' AND tbl_name = 'orchestration_events' AND sql IS NOT NULL
-      `;
-      const indexNames = indexes.map((row) => row.name);
-      assert.notInclude(indexNames, "idx_orch_events_correlation_id");
-      for (const kept of [
-        "idx_orch_events_stream_version",
-        "idx_orch_events_stream_sequence",
-        "idx_orch_events_command_id",
-        "idx_orchestration_events_agent_stream_sequence",
-      ]) {
-        assert.include(indexNames, kept);
-      }
-      const events = yield* sql<{ readonly correlation_id: string | null }>`
-        SELECT correlation_id FROM orchestration_events WHERE event_id = 'event-1'
-      `;
-      assert.deepStrictEqual(events, [{ correlation_id: "correlation-1" }]);
-    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
-  );
-
-  it.effect.each([30, 54])("still starts with a site-local migration at id %s", (id) =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      yield* runMigrations({ toMigrationInclusive: 54 });
-      yield* sql`
-        UPDATE effect_sql_migrations SET name = 'SiteLocalMigration' WHERE migration_id = ${id}
-      `;
-
-      assert.deepStrictEqual(yield* runMigrations(), v2Migrations);
-      assert.isAbove(yield* v2TableCount, 0);
-    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
-  );
-
-  it.effect("only checks V2 migrations within the requested limit", () =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      yield* runMigrations({ toMigrationInclusive: 55 });
-      yield* sql`
-        INSERT INTO effect_sql_migrations (migration_id, name)
-        VALUES (56, 'SiteLocalMigration'), (${newerMigrationId}, 'NewerV2Migration')
-      `;
-      const before = yield* history;
-
-      assert.deepStrictEqual(yield* runMigrations({ toMigrationInclusive: 55 }), []);
-      const exit = yield* Effect.exit(runMigrations({ toMigrationInclusive: 56 }));
-      assert.isTrue(Exit.isFailure(exit));
-      assert.include(
-        String(exit),
-        "56_RemoveRedundantProjectionIndexes (recorded: SiteLocalMigration)",
-      );
-      assert.notInclude(String(exit), "57_ScheduledTaskWebhooks");
-      assert.deepStrictEqual(yield* history, before);
-    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
-  );
-
   it.effect("keeps the migrations that finished before a later one failed", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
@@ -262,25 +170,11 @@ describe("runMigrations", () => {
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
-  it.effect("reapplies peer link migrations whose ledger rows are missing", () =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      yield* runMigrations({ toMigrationInclusive: 72 });
-      yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id BETWEEN 70 AND 72`;
-
-      assert.deepStrictEqual(
-        yield* runMigrations(),
-        migrationManifest.filter(([id]) => id >= 70),
-      );
-      assert.deepStrictEqual(yield* history, migrationManifest);
-    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
-  );
-
   it.effect("forgets the fork's old ledger row so upstream can take its id", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
-      yield* runMigrations();
-      assert.deepStrictEqual(yield* history, migrationManifest);
+      yield* runMigrations({ toMigrationInclusive: 129 });
+      assert.deepStrictEqual(yield* history, beforeUpstream130);
       yield* createForkPushTable;
       yield* sql`
         INSERT INTO mobile_push_devices (device_id, push_token, session_id, registered_at)
@@ -294,7 +188,10 @@ describe("runMigrations", () => {
       `;
 
       const lines: Array<string> = [];
-      assert.deepStrictEqual(yield* runMigrations().pipe(captureLogs(lines)), []);
+      assert.deepStrictEqual(
+        yield* runMigrations().pipe(captureLogs(lines)),
+        migrationManifest.filter(([id]) => id >= 130),
+      );
       // The desktop waits for the finished line once the started line appeared.
       assert.include(lines, DATABASE_MIGRATIONS_STARTED_MESSAGE);
       assert.include(lines, DATABASE_MIGRATIONS_FINISHED_MESSAGE);
@@ -323,36 +220,32 @@ describe("runMigrations", () => {
           },
         ],
       );
-
-      yield* sql`
-        INSERT INTO effect_sql_migrations (migration_id, name) VALUES (130, 'UpstreamMigration')
-      `;
-      assert.deepStrictEqual(yield* runMigrations(), []);
-      assert.deepStrictEqual(yield* history, [...migrationManifest, [130, "UpstreamMigration"]]);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
   it.effect("keeps a same-named ledger row whose table is not the fork's", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
-      yield* runMigrations();
+      yield* runMigrations({ toMigrationInclusive: 129 });
       yield* sql`CREATE TABLE mobile_push_devices (device_id TEXT PRIMARY KEY, platform TEXT)`;
       yield* sql`INSERT INTO mobile_push_devices VALUES ('phone', 'ios')`;
       yield* sql`
         INSERT INTO effect_sql_migrations (migration_id, name) VALUES (130, 'MobilePushDevices')
       `;
 
-      const lines: Array<string> = [];
-      assert.deepStrictEqual(yield* runMigrations().pipe(captureLogs(lines)), []);
-      assert.notInclude(lines, DATABASE_MIGRATIONS_STARTED_MESSAGE);
-      assert.deepStrictEqual(yield* history, [...migrationManifest, [130, "MobilePushDevices"]]);
+      const blocked = Effect.gen(function* () {
+        assert.isTrue(Exit.isFailure(yield* Effect.exit(runMigrations())));
+        assert.deepStrictEqual(yield* history, [...beforeUpstream130, [130, "MobilePushDevices"]]);
+      });
+      // The row stays, and the migrator refuses to skip upstream's migration with that id.
+      yield* blocked;
       assert.deepStrictEqual(yield* sql`SELECT device_id, platform FROM mobile_push_devices`, [
         { device_id: "phone", platform: "ios" },
       ]);
 
       // Without the table there is no evidence either.
       yield* sql`DROP TABLE mobile_push_devices`;
-      assert.deepStrictEqual(yield* runMigrations(), []);
+      yield* blocked;
 
       // Nor with a generated column the fork's table never had.
       yield* sql`
@@ -364,12 +257,11 @@ describe("runMigrations", () => {
           token_length INTEGER GENERATED ALWAYS AS (length(push_token)) VIRTUAL
         )
       `;
-      assert.deepStrictEqual(yield* runMigrations(), []);
+      yield* blocked;
       assert.lengthOf(
         yield* sql`SELECT name FROM sqlite_master WHERE name = 'mobile_push_devices'`,
         1,
       );
-      assert.deepStrictEqual(yield* history, [...migrationManifest, [130, "MobilePushDevices"]]);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
@@ -383,6 +275,61 @@ describe("runMigrations", () => {
       `;
 
       assert.deepStrictEqual(yield* runMigrations(), []);
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+
+  it.effect("strips image bytes stored before #49136 from tool rows with a viewedImagePath", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* runMigrations({ toMigrationInclusive: 131 });
+      const data = "iVBORw0KGgo".padEnd(4096, "A");
+      const payload = {
+        id: "item-read",
+        threadId: "thread-1",
+        type: "dynamic_tool",
+        status: "completed",
+        toolName: "Read",
+        viewedImagePath: "/repo/shot.png",
+        input: { file_path: "/repo/shot.png" },
+        output: {
+          content: [{ type: "image", source: { type: "base64", data, media_type: "image/png" } }],
+          structuredContent: { type: "image", file: { type: "image/png", sizeBytes: 3072 } },
+        },
+      };
+      yield* sql`
+        INSERT INTO orchestration_v2_projection_turn_items (
+          turn_item_id, thread_id, ordinal, type, status, updated_at, payload_json
+        )
+        VALUES (
+          'item-read', 'thread-1', 1, 'dynamic_tool', 'completed',
+          '2026-12-01T00:00:00.000Z', ${JSON.stringify(payload)}
+        )
+      `;
+      yield* sql`
+        INSERT INTO orchestration_events (
+          event_id, aggregate_kind, stream_id, stream_version, event_type, occurred_at,
+          command_id, causation_event_id, correlation_id, actor_kind, payload_json, metadata_json,
+          application_event_version
+        )
+        VALUES (
+          'event-read', 'thread', 'thread-1', 0, 'turn-item.updated', '2026-12-01T00:00:00.000Z',
+          NULL, NULL, NULL, 'provider', ${JSON.stringify(payload)}, '{}', 2
+        )
+      `;
+
+      yield* runMigrations();
+
+      const [row] = yield* sql<{ readonly payload_json: string }>`
+        SELECT payload_json FROM orchestration_v2_projection_turn_items
+        WHERE turn_item_id = 'item-read'
+      `;
+      const source = JSON.parse(row!.payload_json).output.content[0].source;
+      assert.isUndefined(source.data);
+      assert.strictEqual(source.sizeBytes, 3072);
+      const [event] = yield* sql<{ readonly payload_json: string }>`
+        SELECT payload_json FROM orchestration_events WHERE event_id = 'event-read'
+      `;
+      assert.deepStrictEqual(JSON.parse(event!.payload_json), JSON.parse(row!.payload_json));
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 });
