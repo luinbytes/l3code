@@ -9,7 +9,7 @@ import {
 } from "@l3tools/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
 
-import { canShareWithGuest } from "../features/threads/guestShareAvailability";
+import { canShareWithGuest } from "@l3tools/client-runtime/state/guest-share";
 
 export interface ThreadRowPermissions {
   readonly canOperateThread: boolean;

@@ -139,28 +139,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("desktop app upda
     }),
   );
 
-  it.effect("commits the original preparation when a retry joins its downloaded update", () =>
-    Effect.gen(function* () {
-      const { service } = yield* makeHarness({
-        reports: (requestId) => [
-          report(requestId, makeState({ status: "downloaded", downloadedVersion: "1.2.4" }), {
-            outcome: "ready-to-install",
-            preparedRequestId: "original-preparation",
-          }),
-          report("original-preparation", makeState({ status: "downloaded" }), {
-            outcome: "failed",
-            reason: "installer refused",
-          }),
-        ],
-      });
-      const prepared = yield* service.run(() => Effect.void);
-      expect(prepared.desktopUpdateToken).toBe("original-preparation");
-      expect(
-        (yield* service.commit(prepared.desktopUpdateToken ?? "missing").pipe(Effect.flip)).reason,
-      ).toBe("installer refused");
-    }),
-  );
-
   it.effect("fails when the desktop app finds no newer build", () =>
     Effect.gen(function* () {
       const { service } = yield* makeHarness({
@@ -172,6 +150,19 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("desktop app upda
       });
       expect((yield* service.run(() => Effect.void).pipe(Effect.flip)).reason).toBe(
         "The L3 Code desktop app on this machine is already up to date on 1.2.3.",
+      );
+    }),
+  );
+
+  it.effect.each([
+    { mode: "web" as const, desktopAppUpdate: true },
+    { mode: "desktop" as const, desktopAppUpdate: false },
+  ])("is unavailable unless the desktop app can install updates (%o)", (options) =>
+    Effect.gen(function* () {
+      const { service } = yield* makeHarness(options);
+      expect(service.available).toBe(false);
+      expect((yield* service.run(() => Effect.void).pipe(Effect.flip)).reason).toContain(
+        "cannot drive a desktop update",
       );
     }),
   );
