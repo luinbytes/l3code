@@ -80,3 +80,11 @@ Never in the stack and never tree-gated (`:(top,exclude)pnpm-lock.yaml` and `:(t
 
 - `pnpm-lock.yaml`: `pnpm install --no-frozen-lockfile` (`SYNC_PNPM` overrides the command).
 - `apps/{web,mobile,desktop}/src/i18n/translations/*.json`: `scripts/sync/i18n-derive.ts` runs `gt generate` in each app, carries each translation from the codemod commit's T3-English hash to the new L3-English hash, then merges each key three ways: upstream, `main` and the stack's previous codemod commit as the base, each rekeyed from its own `en.json`, so a `main` correction follows its key when the English hash moves. The side that changed from the base wins, even when it changed back to the English seed, so fork-only corrections survive. Without a deciding base, a side holding the seed or lacking the key yields. When both changed and differ, `main` wins and the report lists the key as an i18n conflict.
+
+## Follow-ups
+
+- **Read-aloud runtime downloads.** Upstream's local read-aloud feature downloads `audio.cpp` runtime builds from `pingdotgg/audio.cpp` GitHub release assets. The owner decided to keep the feature and allow-list those URLs for now; see `scripts/rebrand/allowlist.txt`. Repoint the downloads to L3's release assets once L3 publishes builds that include the audio runtime:
+  - Publish the audio runtime as release assets in `.github/workflows/release.yml`.
+  - Repoint the download URLs in `packages/audio-cpp/src/runtime.ts` and `apps/*/LocalSpeechSynthesis*`. Grep for `audio.cpp`.
+  - Drop the allowlist line.
+  - Fix the comment at `packages/audio-cpp/src/runtime.ts:1`. The codemod rewrites it to say `L3 release` workflow, but it means upstream's workflow.
