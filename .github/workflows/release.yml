@@ -14,7 +14,7 @@ on:
       dry_run:
         description: Build and smoke test without tagging or publishing
         type: boolean
-        default: true
+        default: false
 
 permissions:
   contents: read
@@ -54,7 +54,12 @@ jobs:
           git init --quiet
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
           git sparse-checkout set --no-cone '/*' '!/.repos/'
-          git fetch --depth=1 --filter=blob:none --tags origin "$source_sha"
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            git fetch --filter=blob:none --tags origin "$source_sha" \
+              +refs/heads/main:refs/remotes/origin/main
+          else
+            git fetch --depth=1 --filter=blob:none --tags origin "$source_sha"
+          fi
           git checkout --detach "$source_sha"
           if [[ "$GITHUB_EVENT_NAME" == push ]] &&
              [[ "$(git rev-parse --verify "$GITHUB_REF^{commit}")" != "$(git rev-parse HEAD)" ]]; then
@@ -75,6 +80,17 @@ jobs:
             version=$(git tag --points-at HEAD --sort=-version:refname | sed -n 's/^v//p' |
               awk -v stable="$stable" '$0 ~ stable && !found { print; found = 1 }')
             if [[ -z "$version" ]]; then
+              if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+                if ! git merge-base --is-ancestor origin/main HEAD; then
+                  echo 'Skipping superseded promotion. The current main tip is outside its history.'
+                  exit 0
+                fi
+                descendant_tags=$(git tag --list 'v*.*.*' --contains HEAD)
+                if awk -v stable="$stable" 'substr($0, 2) ~ stable { found = 1 } END { exit !found }' <<< "$descendant_tags"; then
+                  echo 'Skipping superseded promotion. A descendant already has a stable release tag.'
+                  exit 0
+                fi
+              fi
               package_versions=$(jq -r '.version | split("-")[0] | split("+")[0]' \
                 apps/desktop/package.json apps/server/package.json)
               tag_versions=$(git tag --list 'v*.*.*' | sed 's/^v//')
@@ -99,11 +115,14 @@ jobs:
             echo "commit=$(git rev-parse HEAD)"
           } >> "$GITHUB_OUTPUT"
       - uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
+        if: steps.release.outputs.version != ''
         with:
           node-version-file: package.json
           run-install: false
       - uses: pnpm/action-setup@078e9d416474b29c0c387560859308974f7e9c53 # v6.0.1
+        if: steps.release.outputs.version != ''
       - name: Install build and smoke test dependencies
+        if: steps.release.outputs.version != ''
         run: |
           rustup default stable
           sudo apt-get update
@@ -111,6 +130,7 @@ jobs:
           pnpm install --frozen-lockfile
           vp run --filter @l3tools/desktop ensure:electron
       - name: Build versioned desktop and CLI
+        if: steps.release.outputs.version != ''
         env:
           APP_VERSION: ${{ steps.release.outputs.version }}
           L3CODE_DESKTOP_VERSION: ${{ steps.release.outputs.version }}
@@ -126,6 +146,7 @@ jobs:
           (cd release && sha256sum -- L3-Code-x86_64.AppImage *.deb latest-linux.yml \
             "l3-$APP_VERSION-linux-x64.tar.gz" > SHA256SUMS)
       - name: Smoke test Linux artifacts
+        if: steps.release.outputs.version != ''
         env:
           VERSION: ${{ steps.release.outputs.version }}
         run: |
@@ -143,6 +164,7 @@ jobs:
           (cd "$RUNNER_TEMP" && "$appimage" --appimage-extract >/dev/null)
           xvfb-run -a node scripts/smoke-desktop-app.ts --executable "$RUNNER_TEMP/squashfs-root/l3code"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.release.outputs.version != ''
         with:
           name: linux-x64
           if-no-files-found: error
@@ -157,7 +179,7 @@ jobs:
 
   publish:
     needs: linux
-    if: github.event_name != 'workflow_dispatch' || !inputs.dry_run
+    if: needs.linux.outputs.version != '' && (github.event_name != 'workflow_dispatch' || !inputs.dry_run)
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -186,7 +208,21 @@ jobs:
           if state=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease \
             --jq 'if .isPrerelease then "prerelease" elif .isDraft then "draft" else "published" end'); then
             case "$state" in
-              published) exit 0 ;;
+              published)
+                published_dir=$(mktemp -d "$RUNNER_TEMP/published-release.XXXXXX")
+                if ! gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$published_dir" \
+                  --pattern L3-Code-x86_64.AppImage --pattern latest-linux.yml --pattern '*.deb' \
+                  --pattern "l3-$VERSION-linux-x64.tar.gz" --pattern SHA256SUMS ||
+                  ! (cd "$published_dir" &&
+                    checksums=$(sha256sum -- L3-Code-x86_64.AppImage *.deb latest-linux.yml \
+                      "l3-$VERSION-linux-x64.tar.gz" | LC_ALL=C sort) &&
+                    [[ "$checksums" == "$(LC_ALL=C sort SHA256SUMS)" ]]); then
+                  echo "::error::$tag is missing published release assets or has an invalid SHA256SUMS."
+                  exit 1
+                fi
+                echo "Verified published release assets for $tag."
+                exit 0
+                ;;
               draft) gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber release/* ;;
               *) echo "::error::$tag already has a prerelease."; exit 1 ;;
             esac
