@@ -765,6 +765,8 @@ describe("source file scroll", () => {
       await anchored;
       await mouse("mouseMoved", startRect.left + 80, nearEdgeY);
       await mouse("mouseMoved", startRect.left + 80, outsideEdgeY);
+      // Chromium's selection autoscroll moves once per frame, so it slows with the frame rate: the
+      // 100-line shift takes about 0.5s on an idle machine and over 1s with the CPU contended.
       await vi.waitFor(() => {
         const firstMounted = Number(rows()[0]?.getAttribute("data-line"));
         if (direction === "down") {
@@ -772,7 +774,7 @@ describe("source file scroll", () => {
         } else {
           expect(firstMounted).toBeLessThanOrEqual(targetFirstMounted);
         }
-      });
+      }, 5_000);
       await mouse("mouseReleased", startRect.left + 80, outsideEdgeY);
 
       const overlayRanges = shadowRoot()!.querySelectorAll("[data-selection-range]");

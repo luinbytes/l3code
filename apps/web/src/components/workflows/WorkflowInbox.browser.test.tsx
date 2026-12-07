@@ -1000,16 +1000,20 @@ describe("WorkflowInbox long lists", () => {
     await expect.element(questions).toHaveFocus();
     await expect.element(screen.getByText("r0: bug or intended?")).toBeVisible();
     const options = () => questions.element().querySelectorAll("[role=option]");
+    const mounted = (posinset: number) =>
+      [...options()].some((row) => row.getAttribute("aria-posinset") === String(posinset));
     expect(options().length).toBeLessThan(100);
     expect(options()[0]).toHaveAttribute("aria-setsize", "300");
+    // Each press rerenders the inbox, so press only as far as a row that starts unmounted.
+    expect(mounted(41)).toBe(false);
 
-    await userEvent.keyboard("j".repeat(120));
-    await expect.element(screen.getByText("r120: bug or intended?")).toBeVisible();
+    await userEvent.keyboard("j".repeat(40));
+    await expect.element(screen.getByText("r40: bug or intended?")).toBeVisible();
     const picked = document.getElementById(
       questions.element().getAttribute("aria-activedescendant")!,
     );
-    expect(picked?.textContent).toContain("Run 120");
-    expect(picked).toHaveAttribute("aria-posinset", "121");
+    expect(picked?.textContent).toContain("Run 40");
+    expect(picked).toHaveAttribute("aria-posinset", "41");
     await expect.element(picked!).toBeInViewport();
     expect(options().length).toBeLessThan(100);
 
@@ -1021,7 +1025,7 @@ describe("WorkflowInbox long lists", () => {
     const named = document.getElementById(
       questions.element().getAttribute("aria-activedescendant")!,
     );
-    expect(named?.textContent).toContain("Run 120");
+    expect(named?.textContent).toContain("Run 40");
   });
 
   it("lays rows out at their own height when the interface font is larger", async () => {
