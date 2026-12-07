@@ -270,6 +270,16 @@ describe("ServerSettings project overrides across versions", () => {
       addedByNewerServer: { mode: "kept" },
     });
   });
+
+  it("loads a settings file that still holds the retired OTLP endpoints", () => {
+    const settings = decodeServerSettings({
+      environmentIcon: "laptop",
+      observability: { otlpTracesUrl: "http://localhost:4318" },
+    });
+
+    expect(settings.environmentIcon).toBe("laptop");
+    expect(settings).not.toHaveProperty("observability");
+  });
 });
 
 describe("resolveProjectProviderInstanceEnabled", () => {

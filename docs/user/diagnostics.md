@@ -16,10 +16,9 @@ Configure under **Settings → Maintenance** (per environment):
 
 Open **Settings → Maintenance → Diagnostics** (select an environment) to inspect:
 
-- Live server logs and recent failures
+- Recent warnings, errors, and failures from the server's trace files
 - Trace spans and CPU/memory resource history
 - Running child processes (with controls to signal or stop them)
-- **OpenTelemetry export** (OTLP HTTP endpoints; see [Export diagnostics](https://github.com/luinbytes/l3code/blob/main/docs/operations/04_observability.md#local-otlp-stack-grafana-lgtm))
 
 On mobile, startup crashes from the last 7 days are recorded under **Settings → Diagnostics** for bug reports.
 
