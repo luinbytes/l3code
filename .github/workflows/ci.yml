@@ -1,6 +1,6 @@
 name: CI
 
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
 
 permissions:
   contents: read
@@ -31,4 +31,28 @@ jobs:
       - run: vp run knip:check
       - run: vp run i18n:check
       - run: node apps/web/node_modules/playwright/cli.js install --with-deps --only-shell chromium
-      - run: vp run test
+      # The web suite runs in test-web: sharing this runner's 4 vCPUs with the desktop and
+      # server suites starved its Chromium tests of frames and timed them out.
+      - run: vp run --filter '!@l3tools/monorepo' --filter '!@l3tools/web' test
+
+  test-web:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        # Fetch the public repo without the action's submodule credential cleanup.
+        run: |
+          git init --quiet
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git sparse-checkout set --no-cone '/*' '!/.repos/'
+          git fetch --depth=1 --filter=blob:none --no-tags origin "$GITHUB_SHA"
+          git checkout --detach "$GITHUB_SHA"
+      - uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
+        with:
+          node-version-file: package.json
+          run-install: false
+      - uses: pnpm/action-setup@078e9d416474b29c0c387560859308974f7e9c53 # v6.0.1
+      - name: Install browser secret helper build libraries
+        run: sudo apt-get update && sudo apt-get install -y libsecret-1-dev pkg-config
+      - run: pnpm install --frozen-lockfile
+      - run: node apps/web/node_modules/playwright/cli.js install --with-deps --only-shell chromium
+      - run: vp run --filter @l3tools/web test
