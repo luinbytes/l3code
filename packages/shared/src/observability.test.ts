@@ -1,6 +1,5 @@
-import { assert, describe, expect, it } from "@effect/vitest";
+import { assert, describe, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Deferred from "effect/Deferred";
 import * as Fiber from "effect/Fiber";
@@ -20,7 +19,6 @@ import {
   makeLocalFileTracer,
   makeTraceSink,
   type TraceRecord,
-  OtlpHeadersFromString,
 } from "./observability.ts";
 
 describe("errorTag", () => {
@@ -101,7 +99,6 @@ describe("observability", () => {
   it.effect("samples only fast successful routine spans in the local file", () =>
     Effect.gen(function* () {
       const names: Array<string> = [];
-      const delegates: Array<Tracer.Span> = [];
       const tracer = yield* makeLocalFileTracer({
         filePath: "unused",
         maxBytes: 1024,
@@ -115,19 +112,12 @@ describe("observability", () => {
           flushSync: () => {},
           close: () => Effect.void,
         },
-        delegate: Tracer.make({
-          span: (options) => {
-            const span = new Tracer.NativeSpan(options);
-            span._spanId = "1".repeat(14) + (options.name === "sample" ? "00" : "01");
-            delegates.push(span);
-            return span;
-          },
-        }),
       });
       for (const name of ["fast", "routine", "sample", "slow", "failed", "logged", "other"]) {
         const span = yield* Effect.makeSpan(name).pipe(
           Effect.provideService(Tracer.Tracer, tracer),
         );
+        Object.assign(span, { spanId: "1".repeat(14) + (name === "sample" ? "00" : "01") });
         if (name === "routine") span.attribute("l3.trace.routine", true);
         else if (name !== "other") span.attribute("db.system.name", "sqlite");
         if (name === "logged") span.event("diagnostic", span.status.startTime);
@@ -137,10 +127,6 @@ describe("observability", () => {
         );
       }
       assert.deepEqual(names, ["sample", "slow", "failed", "logged", "other"]);
-      assert.deepEqual(
-        delegates.map((span) => span.status._tag),
-        Array(7).fill("Ended"),
-      );
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 
@@ -277,7 +263,7 @@ describe("observability", () => {
       }),
     );
 
-    it.effect("keeps WebSocket credentials out of trace files and exported spans", () =>
+    it.effect("keeps WebSocket credentials out of trace files", () =>
       Effect.gen(function* () {
         const fileSystem = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
@@ -289,20 +275,12 @@ describe("observability", () => {
           maxFiles: 2,
           batchWindowMs: 10_000,
         });
-        const delegates: Array<Tracer.NativeSpan> = [];
         const tracer = yield* makeLocalFileTracer({
           filePath: tracePath,
           maxBytes: 1024 * 1024,
           maxFiles: 2,
           batchWindowMs: 10_000,
           sink,
-          delegate: Tracer.make({
-            span: (options) => {
-              const span = new Tracer.NativeSpan(options);
-              delegates.push(span);
-              return span;
-            },
-          }),
         });
         const url = "/ws?wsTicket=ticket-secret&dpop=proof-secret&clientSurface=web";
 
@@ -323,22 +301,10 @@ describe("observability", () => {
         yield* sink.close();
 
         const written = yield* fileSystem.readFileString(tracePath);
-        const exported = delegates.map((span) =>
-          JSON.stringify({
-            attributes: Object.fromEntries(span.attributes),
-            events: span.events.map(([, , attributes]) => attributes),
-            exit:
-              span.status._tag === "Ended" && Exit.isFailure(span.status.exit)
-                ? Cause.pretty(span.status.exit.cause)
-                : "",
-          }),
-        );
-        for (const text of [written, ...exported]) {
-          assert.notInclude(text, "ticket-secret");
-          assert.notInclude(text, "proof-secret");
-        }
+        assert.notInclude(written, "ticket-secret");
+        assert.notInclude(written, "proof-secret");
         assert.include(written, "wsTicket=<redacted>&dpop=<redacted>&clientSurface=web");
-        assert.include(exported.join("\n"), "effect.cause");
+        assert.include(written, "effect.cause");
       }),
     );
 
@@ -397,24 +363,5 @@ describe("observability", () => {
         );
       }),
     );
-  });
-});
-
-describe("OtlpHeadersFromString", () => {
-  const decode = Schema.decodeUnknownSync(OtlpHeadersFromString);
-
-  it.each([
-    {
-      name: "decodes percent-encoded values",
-      input: "authorization=Basic%20abc%3D%3D,x-tenant=l3",
-      expected: { authorization: "Basic abc==", "x-tenant": "l3" },
-    },
-    {
-      name: "keeps literal equals signs inside a value",
-      input: "authorization=Bearer abc==",
-      expected: { authorization: "Bearer abc==" },
-    },
-  ])("$name", ({ input, expected }) => {
-    expect(decode(input)).toEqual(expected);
   });
 });

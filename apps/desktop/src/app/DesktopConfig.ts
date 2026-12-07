@@ -1,4 +1,3 @@
-import { OtlpHeadersFromString, OtlpProtocol } from "@l3tools/shared/observability";
 import * as Config from "effect/Config";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Option from "effect/Option";
@@ -45,16 +44,6 @@ export const DesktopConfig = Config.all({
   commitHashOverride: trimmedString("L3CODE_COMMIT_HASH"),
   desktopLanHostOverride: trimmedString("L3CODE_DESKTOP_LAN_HOST"),
   desktopHttpsEndpointUrls: commaSeparatedStrings("L3CODE_DESKTOP_HTTPS_ENDPOINTS"),
-  otlpTracesUrl: trimmedString("L3CODE_OTLP_TRACES_URL"),
-  otlpMetricsUrl: trimmedString("L3CODE_OTLP_METRICS_URL"),
-  otlpLogsUrl: trimmedString("L3CODE_OTLP_LOGS_URL"),
-  otlpExportIntervalMs: Config.Int("L3CODE_OTLP_EXPORT_INTERVAL_MS").pipe(
-    Config.withDefault(10_000),
-  ),
-  otlpHeaders: Config.schema(OtlpHeadersFromString, "L3CODE_OTLP_HEADERS").pipe(Config.option),
-  otlpProtocol: Config.schema(OtlpProtocol, "L3CODE_OTLP_PROTOCOL").pipe(
-    Config.withDefault("http/json"),
-  ),
   desktopLauncherPath: trimmedString("L3CODE_DESKTOP_LAUNCHER_PATH"),
   appImagePath: trimmedString("APPIMAGE"),
   disableAutoUpdate: optionalBoolean("L3CODE_DISABLE_AUTO_UPDATE"),
