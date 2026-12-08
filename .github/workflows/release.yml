@@ -265,14 +265,13 @@ jobs:
           pnpm install --frozen-lockfile
           catalog=apps/mobile/node_modules/react-native/gradle/libs.versions.toml
           catalog_version() { sed -n "s/^$1 = \"\(.*\)\"$/\1/p" "$catalog"; }
-          compile_sdk=$(catalog_version compileSdk)
           build_tools=$(catalog_version buildTools)
           ndk=$(catalog_version ndkVersion)
-          test -n "$compile_sdk" && test -n "$build_tools" && test -n "$ndk"
+          test -n "$build_tools" && test -n "$ndk"
           # yes dies of SIGPIPE when sdkmanager exits; pipefail would fail the step.
           { yes 2>/dev/null || :; } | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
-            "platforms;android-$compile_sdk" "build-tools;$build_tools" "ndk;$ndk" >/dev/null
+          # AGP downloads the compileSdk platform itself; the smoke test needs build-tools on a known path.
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;$build_tools" "ndk;$ndk" >/dev/null
           echo "BUILD_TOOLS=$ANDROID_HOME/build-tools/$build_tools" >> "$GITHUB_ENV"
           echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
       - name: Build versioned APK
