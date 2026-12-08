@@ -300,7 +300,7 @@ jobs:
           apk="release/L3-Code-$VERSION-android.apk"
           certs=$("$BUILD_TOOLS/apksigner" verify --print-certs "$apk")
           printf '%s\n' "$certs"
-          signers=$(sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p' <<< "$certs" | sort -u)
+          signers=$(sed -n 's/^.*Signer.* certificate SHA-256 digest: //p' <<< "$certs" | sort -u)
           if [[ "$signers" != "$EXPECTED_SIGNER_SHA256" ]]; then
             echo "::error::APK signer is not the pinned public React Native debug key."
             exit 1
