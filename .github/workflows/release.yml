@@ -192,12 +192,20 @@ jobs:
           vp run --filter @l3tools/desktop ensure:electron
       - name: Build versioned Intel DMG
         env:
-          # The Intel runner defaults to Xcode 16.4. Apple Speech needs the macOS 26 SDK.
-          DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
           APP_VERSION: ${{ needs.linux.outputs.version }}
           L3CODE_DESKTOP_VERSION: ${{ needs.linux.outputs.version }}
         run: |
+          # Apple Speech needs the macOS 26 SDK.
+          shopt -s nullglob
+          xcodes=(/Applications/Xcode_26*.app)
+          if (( ${#xcodes[@]} == 0 )); then
+            echo "::error::No Xcode 26 installation found in /Applications."
+            exit 1
+          fi
+          xcode=$(printf '%s\n' "${xcodes[@]}" | sort -V | tail -n 1)
+          sudo xcode-select -s "$xcode"
           xcodebuild -version
+          xcrun --sdk macosx --show-sdk-version
           node scripts/update-release-package-versions.ts "$APP_VERSION"
           vp run build:desktop
           vp run dist:desktop:dmg:x64 --skip-build
@@ -298,16 +306,17 @@ jobs:
             case "$state" in
               published)
                 published_dir=$(mktemp -d "$RUNNER_TEMP/published-release.XXXXXX")
-                deb="L3-Code-$VERSION-amd64.deb"
-                cli="l3-$VERSION-linux-x64.tar.gz"
-                dmg="L3-Code-$VERSION-x64.dmg"
-                if ! gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$published_dir" \
-                  --pattern L3-Code-x86_64.AppImage --pattern latest-linux.yml --pattern "$deb" \
-                  --pattern "$cli" --pattern "$dmg" --pattern SHA256SUMS ||
+                if ! gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$published_dir" --pattern '*' ||
                   ! (cd "$published_dir" &&
-                    checksums=$(sha256sum -- L3-Code-x86_64.AppImage "$deb" latest-linux.yml "$cli" "$dmg" | LC_ALL=C sort) &&
-                    [[ "$checksums" == "$(LC_ALL=C sort SHA256SUMS)" ]]); then
-                  echo "::error::$tag is missing published release assets or has an invalid SHA256SUMS."
+                    expected=$( { printf '%s\n' SHA256SUMS; cut -c 67- SHA256SUMS; } | LC_ALL=C sort) &&
+                    actual=$(find . -maxdepth 1 -type f -print | sed 's|^\./||' | LC_ALL=C sort) &&
+                    [[ "$expected" == "$actual" ]] && sha256sum --check --strict SHA256SUMS); then
+                  echo "::error::$tag published assets do not match SHA256SUMS."
+                  exit 1
+                fi
+                # v1.0.1 was published with Linux assets only.
+                if [[ "$tag" != v1.0.1 && ! -f "$published_dir/L3-Code-$VERSION-x64.dmg" ]]; then
+                  echo "::error::$tag is missing its published Intel DMG."
                   exit 1
                 fi
                 echo "Verified published release assets for $tag."
@@ -318,5 +327,11 @@ jobs:
             esac
           else
             gh release create "$tag" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --generate-notes release/*
+          fi
+          local_assets=$(find release -maxdepth 1 -type f -print | sed 's|^release/||' | LC_ALL=C sort)
+          remote_assets=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | LC_ALL=C sort)
+          if [[ "$local_assets" != "$remote_assets" ]]; then
+            echo "::error::$tag draft assets do not match the local release files."
+            exit 1
           fi
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false
