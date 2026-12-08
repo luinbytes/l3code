@@ -51,4 +51,5 @@ l3 thread list
 ```
 
 - Pass `--worktree <base-branch>`, `--title` / `--generate-title`, `--provider <id> --model <slug>`, `--option id=value` (e.g. `reasoningEffort=high` for Codex, `effort=high` for Claude), or `-` to read the prompt from stdin.
+- `l3 thread send` defaults to `--mode queue`, which delivers the message on the next turn of a busy thread. Use `--mode steer` to send the message to a running turn, or `--mode restart` to interrupt and restart it. Use `--mode auto` to let the server choose whether to start a turn, steer, or queue.
 - `--wait` prints the reply and exits `1` on failure/stop or `2` when waiting for user input. Add `--json` for structured output including the thread ID.
