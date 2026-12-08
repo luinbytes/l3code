@@ -99,6 +99,7 @@ See [00_development.md](docs/operations/00_development.md) for setup, ports, see
 - Open a ready PR against nightly when the task is finished, unless told not to.
 - Open PRs ready for review. Name the exact head SHA in reviews and reports.
 - Keep commits and PRs free of AI or model attribution, `Co-Authored-By` trailers, and generated-by lines.
+- Every user-visible change adds an entry under `## Unreleased` in `CHANGELOG.md` in the same PR: a plain-language line for users, and a line under `### Technical notes` for developers.
 - `origin` is not always GitHub. Check `git remote get-url origin` before your first forge command and use that forge's CLI and skill. See [Forge mirror](docs/operations/00_development.md#forge-mirror-optional).
 - Conventional commit titles, plain language: `fix(web): new threads no longer spike CPU`.
 - Body: the problem in a sentence or two, then how you fixed it. In Verification, list your proof (including ephemeral repro output or captures); `Tests kept: none` is normal when a fix does not clear the keep bar.
