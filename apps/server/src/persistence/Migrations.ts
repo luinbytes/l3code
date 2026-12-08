@@ -6,6 +6,7 @@ import * as SqlError from "effect/sql/SqlError";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as DatabaseMigrationProgress from "./DatabaseMigrationProgress.ts";
+import { IN_PLACE_MODE, type DataMode } from "@l3tools/shared/dataHome";
 import {
   DATABASE_MIGRATION_PROGRESS_MESSAGE,
   DATABASE_MIGRATIONS_FAILED_MESSAGE,
@@ -417,6 +418,15 @@ const forgetStaleForkMigration = Effect.fn("forgetStaleForkMigration")(function*
   );
 });
 
+export interface RunMigrationsOptions {
+  readonly toMigrationInclusive?: number | undefined;
+  readonly dataMode?: DataMode | undefined;
+}
+
+// In-place databases still serve upstream, which owns and uses this table.
+const shouldDropAgentFeedback = ({ dataMode, toMigrationInclusive }: RunMigrationsOptions) =>
+  dataMode !== IN_PLACE_MODE && toMigrationInclusive === undefined;
+
 export const checkMigrations = Effect.fn("checkMigrations")(function* (throughId?: number) {
   const sql = yield* SqlClient.SqlClient;
   const tables = yield* sql`
@@ -444,6 +454,24 @@ export const checkMigrations = Effect.fn("checkMigrations")(function* (throughId
   return { latest: result.latest, preview: result.preview, staleFork };
 });
 
+/** Validates the recorded history and says whether runMigrations would write anything. */
+export const checkPendingMigrations = Effect.fn("checkPendingMigrations")(function* (
+  options: RunMigrationsOptions = {},
+) {
+  const sql = yield* SqlClient.SqlClient;
+  const check = yield* checkMigrations(options.toMigrationInclusive);
+  const dropAgentFeedback =
+    shouldDropAgentFeedback(options) &&
+    (yield* sql`SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'agent_feedback'`)
+      .length > 0;
+  const pending =
+    check.staleFork ||
+    check.preview ||
+    dropAgentFeedback ||
+    check.latest < (options.toMigrationInclusive ?? BUILD_MIGRATION_HEAD);
+  return { ...check, dropAgentFeedback, pending };
+});
+
 export const isDatabaseBusy = (cause: unknown) =>
   SqlError.isSqlError(cause) && cause.reason._tag === "LockTimeoutError";
 
@@ -459,21 +487,17 @@ export const checkDatabaseFile = Effect.fn("checkDatabaseFile")(function* (
 
 const run = Migrator.make({});
 
-export interface RunMigrationsOptions {
-  readonly toMigrationInclusive?: number | undefined;
-}
-
-export const runMigrations = Effect.fn("runMigrations")(function* ({
-  toMigrationInclusive,
-}: RunMigrationsOptions = {}) {
+export const runMigrations = Effect.fn("runMigrations")(function* (
+  options: RunMigrationsOptions = {},
+) {
+  const { toMigrationInclusive } = options;
   const progress = yield* Effect.serviceOption(DatabaseMigrationProgress.DatabaseMigrationProgress);
   const {
     latest: latestRecordedId,
     preview,
     staleFork,
-  } = yield* checkMigrations(toMigrationInclusive);
-  const hasPending =
-    staleFork || preview || latestRecordedId < (toMigrationInclusive ?? BUILD_MIGRATION_HEAD);
+    pending: hasPending,
+  } = yield* checkPendingMigrations(options);
   // The desktop waits past its readiness budget until a finished or failed line follows this one.
   if (hasPending) yield* Effect.log(DATABASE_MIGRATIONS_STARTED_MESSAGE);
   const executedMigrations = yield* Effect.gen(function* () {
@@ -501,6 +525,11 @@ export const runMigrations = Effect.fn("runMigrations")(function* ({
         );
       }
       executed.push(...(yield* run({ loader: makeMigrationLoader(id) })));
+    }
+    // Checked after migrating: a fresh database only gets the table from migration 108.
+    if (hasPending && shouldDropAgentFeedback(options)) {
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`DROP TABLE IF EXISTS agent_feedback`;
     }
     return executed;
   }).pipe(

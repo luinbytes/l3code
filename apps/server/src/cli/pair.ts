@@ -5,6 +5,7 @@ import {
   ORCHESTRATION_PROTOCOL_VERSION,
   PortSchema,
 } from "@l3tools/contracts";
+import { IN_PLACE_MODE, dataModeOf } from "@l3tools/shared/dataHome";
 import { resolveWorktreeL3Home } from "@l3tools/shared/devHome";
 import * as HostProcess from "@l3tools/shared/HostProcess";
 import { formatHostForUrl, isWildcardHost } from "@l3tools/shared/hostClassification";
@@ -32,7 +33,7 @@ import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as ServerConfig from "../config.ts";
 import * as ManagedLimits from "../policy/managedLimits.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
-import { resolveBaseDir } from "../os-jank.ts";
+import { dataHomeInput, resolveBaseDir } from "../os-jank.ts";
 import {
   type PersistedServerRuntimeState,
   isProcessAlive,
@@ -340,6 +341,7 @@ const makePairServerConfig = Effect.fn(function* (input: {
     variant === "dev" ? DEV_VARIANT_PLACEHOLDER_URL : undefined,
     {},
   );
+  const dataMode = dataModeOf(baseDir, yield* dataHomeInput());
   return ServerConfig.make({
     logLevel: input.logLevel,
     traceMinLevel: "Info",
@@ -352,6 +354,7 @@ const makePairServerConfig = Effect.fn(function* (input: {
     host: state.host,
     cwd: process.cwd(),
     baseDir,
+    ...(dataMode === IN_PLACE_MODE ? { dataMode } : {}),
     ...derivedPaths,
     staticDir: undefined,
     devUrl,

@@ -2,16 +2,12 @@ import { assert, describe, it } from "@effect/vitest";
 import { MspError } from "@muse-code/sdk";
 import {
   EnvironmentId,
-  MessageId,
   MUSE_DEFAULT_MODEL,
-  NodeId,
   type OrchestrationV2ProviderThread,
   ProviderInstanceId,
   ProviderSessionId,
   ProviderThreadId,
   ProviderTurnId,
-  RunAttemptId,
-  RunId,
   ThreadId,
 } from "@l3tools/contracts";
 import * as McpProviderSessions from "@l3tools/provider-core/server/McpProviderSessions";
@@ -131,7 +127,7 @@ describe("MuseAdapterV2", () => {
         yield* sessions.set({ ...baseConfig, capabilities: new Set(browser ? ["preview"] : []) });
         const fake = yield* makeMuse();
         fake.host.initializeResult.grantedCapabilities.push("sessionMcp");
-        const { harness, thread } = yield* openMuse(fake, { initialNativeThreadId: nativeId });
+        yield* openMuse(fake, { initialNativeThreadId: nativeId });
         const call = yield* fake.takeCall(nativeId ? "session/resume" : "session/start");
         assert.deepStrictEqual(call.params.config, {
           mcpServers: {
@@ -144,25 +140,6 @@ describe("MuseAdapterV2", () => {
           },
         });
         yield* sessions.clear(THREAD_ID);
-        yield* harness.session.startTurn({
-          appThread: thread.appThread,
-          threadId: thread.threadId,
-          runId: RunId.make("run-feedback-1"),
-          runOrdinal: 1,
-          providerTurnOrdinal: 1,
-          attemptId: RunAttemptId.make("attempt-feedback-1"),
-          rootNodeId: NodeId.make("root-feedback-1"),
-          providerThread: thread.currentProviderThread(),
-          message: AdapterHarness.turnMessage("Hello Muse", {
-            messageId: MessageId.make("message-feedback-1"),
-          }),
-          modelSelection: MODEL_SELECTION,
-          runtimePolicy: harness.defaultRuntimePolicy,
-          agentFeedback: "auto",
-        });
-        const turnInputJson = JSON.stringify((yield* fake.takeCall("turn/start")).params.input);
-        assert.match(turnInputJson, /l3_feedback/);
-        assert.equal(turnInputJson.includes("## L3 Code browser"), browser);
       }
     }).pipe(Effect.scoped, Effect.provide(MUSE_TEST_LAYER)),
   );

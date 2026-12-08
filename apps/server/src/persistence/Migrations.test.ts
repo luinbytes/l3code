@@ -168,6 +168,21 @@ describe("runMigrations", () => {
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
+  it.effect("records migration 121 when L3 already dropped agent feedback", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* runMigrations({ toMigrationInclusive: 120 });
+      yield* sql`DROP TABLE agent_feedback`;
+
+      yield* runMigrations({ toMigrationInclusive: 121 });
+      assert.deepStrictEqual((yield* history).at(-1), [121, "AgentFeedbackErrorCode"]);
+      assert.deepStrictEqual(
+        yield* sql`SELECT name FROM sqlite_master WHERE name = 'agent_feedback'`,
+        [],
+      );
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+
   it.effect("forgets the fork's old ledger row so upstream can take its id", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;

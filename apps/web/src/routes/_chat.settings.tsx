@@ -56,11 +56,7 @@ function SettingsScopeBoundary({ pathname, children }: { pathname: string; child
     select: (location) => (location.pathname === pathname ? location.hash : ""),
   });
   const searchTarget = getSettingsSearchTargetScope(hash);
-  const requiredCapability = searchTarget?.agentFeedbackOnly
-    ? "agentFeedback"
-    : searchTarget?.promptImprovementOnly
-      ? "promptImprovement"
-      : null;
+  const requiredCapability = searchTarget?.promptImprovementOnly ? "promptImprovement" : null;
   const capabilityAvailability = requiredCapability
     ? {
         eligibleEnvironmentIds: environments
@@ -70,13 +66,11 @@ function SettingsScopeBoundary({ pathname, children }: { pathname: string; child
               environment.serverConfig?.environment.capabilities[requiredCapability] === true,
           )
           .map((environment) => environment.environmentId),
-        isTargetAvailable:
-          // With no connection, the prompt improvement row shows the reconnect state itself.
-          (connectedEnvironments.length > 0 || requiredCapability === "promptImprovement") &&
-          connectedEnvironments.every(
-            (environment) =>
-              environment.serverConfig?.environment.capabilities[requiredCapability] === true,
-          ),
+        // With no connection, the prompt improvement row shows the reconnect state itself.
+        isTargetAvailable: connectedEnvironments.every(
+          (environment) =>
+            environment.serverConfig?.environment.capabilities[requiredCapability] === true,
+        ),
       }
     : null;
   const targetAvailability =
