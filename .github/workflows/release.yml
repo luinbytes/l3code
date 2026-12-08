@@ -308,17 +308,28 @@ jobs:
                 published_dir=$(mktemp -d "$RUNNER_TEMP/published-release.XXXXXX")
                 if ! gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$published_dir" --pattern '*' ||
                   ! (cd "$published_dir" &&
-                    expected=$( { printf '%s\n' SHA256SUMS; cut -c 67- SHA256SUMS; } | LC_ALL=C sort) &&
+                    expected=$( { printf '%s\n' SHA256SUMS; cut -c 67- SHA256SUMS | sed 's|^\./||'; } | LC_ALL=C sort) &&
                     actual=$(find . -maxdepth 1 -type f -print | sed 's|^\./||' | LC_ALL=C sort) &&
                     [[ "$expected" == "$actual" ]] && sha256sum --check --strict SHA256SUMS); then
                   echo "::error::$tag published assets do not match SHA256SUMS."
                   exit 1
                 fi
+                required_assets=(
+                  L3-Code-x86_64.AppImage
+                  "L3-Code-$VERSION-amd64.deb"
+                  latest-linux.yml
+                  "l3-$VERSION-linux-x64.tar.gz"
+                )
                 # v1.0.1 was published with Linux assets only.
-                if [[ "$tag" != v1.0.1 && ! -f "$published_dir/L3-Code-$VERSION-x64.dmg" ]]; then
-                  echo "::error::$tag is missing its published Intel DMG."
-                  exit 1
+                if [[ "$tag" != v1.0.1 ]]; then
+                  required_assets+=("L3-Code-$VERSION-x64.dmg")
                 fi
+                for asset in "${required_assets[@]}"; do
+                  if [[ ! -f "$published_dir/$asset" ]]; then
+                    echo "::error::$tag is missing published asset $asset."
+                    exit 1
+                  fi
+                done
                 echo "Verified published release assets for $tag."
                 exit 0
                 ;;
