@@ -90,8 +90,11 @@ jobs:
             exit 0
           fi
           # GitHub closes issues only from PRs merged into main, so repeat the nightly PRs' closing keywords.
-          prs=$(gh api --paginate "$repo/compare/main...$sha" --jq '.commits[].commit.message' \
-            | sed -nE "s|^Merge pull request #([0-9]+) from $GITHUB_REPOSITORY_OWNER/.*|\1|p" | sort -un)
+          # Match by merge commit, not message: fork merges name the fork, and upstream merges use t3code numbers.
+          commits=$(gh api --paginate "$repo/compare/main...$sha" --jq '.commits[].sha')
+          prs=$(gh pr list --repo "$GITHUB_REPOSITORY" --base nightly --state merged --limit 200 \
+            --json number,mergeCommit --jq '.[] | "\(.mergeCommit.oid) \(.number)"' \
+            | awk 'NR == FNR { c[$1]; next } $1 in c { print $2 }' <(printf '%s\n' $commits) - | sort -un)
           body='Promote nightly to main after the required checks pass.'
           issues=''
           for n in $prs; do
