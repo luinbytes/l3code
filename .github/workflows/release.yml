@@ -269,7 +269,8 @@ jobs:
           build_tools=$(catalog_version buildTools)
           ndk=$(catalog_version ndkVersion)
           test -n "$compile_sdk" && test -n "$build_tools" && test -n "$ndk"
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
+          # yes dies of SIGPIPE when sdkmanager exits; pipefail would fail the step.
+          { yes 2>/dev/null || :; } | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
             "platforms;android-$compile_sdk" "build-tools;$build_tools" "ndk;$ndk" >/dev/null
           echo "BUILD_TOOLS=$ANDROID_HOME/build-tools/$build_tools" >> "$GITHUB_ENV"
