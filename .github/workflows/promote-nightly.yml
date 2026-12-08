@@ -89,12 +89,24 @@ jobs:
             echo 'Nightly has no new commits to promote.'
             exit 0
           fi
+          # GitHub closes issues only from PRs merged into main, so repeat the nightly PRs' closing keywords.
+          prs=$(gh api --paginate "$repo/compare/main...$sha" --jq '.commits[].commit.message' \
+            | sed -nE "s|^Merge pull request #([0-9]+) from $GITHUB_REPOSITORY_OWNER/.*|\1|p" | sort -un)
+          body='Promote nightly to main after the required checks pass.'
+          issues=''
+          for n in $prs; do
+            body+=$'\n'"- #$n"
+            issues+=$(gh api "$repo/pulls/$n" --jq '.body // ""' \
+              | grep -oiE '\b(close[sd]?|fix(e[sd])?|resolve[sd]?):? +#[0-9]+\b' | grep -oE '[0-9]+$' || true)$'\n'
+          done
+          for n in $(sort -un <<< "$issues"); do body+=$'\n'"Closes #$n"; done
           pr=$(gh api --method GET "$repo/pulls" -f state=open -f base=main \
             -f "head=$GITHUB_REPOSITORY_OWNER:nightly" --jq '.[0].number // empty')
           if [[ -z "$pr" ]]; then
             pr=$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head nightly \
-              --title 'chore(release): promote nightly' \
-              --body 'Promote nightly to main after the required checks pass.')
+              --title 'chore(release): promote nightly' --body "$body")
+          else
+            gh pr edit "$pr" --repo "$GITHUB_REPOSITORY" --body "$body"
           fi
           gh pr merge "$pr" --repo "$GITHUB_REPOSITORY" --auto --merge --match-head-commit "$NIGHTLY_SHA"
 
