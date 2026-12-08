@@ -25,6 +25,13 @@ dependencies {
   testImplementation 'org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2'
 }
 
+// ML Kit GenAI ships Kotlin 2.4 metadata. Remove this when React Native upgrades its Kotlin 2.2 compiler to 2.3 or newer.
+tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+  compilerOptions {
+    freeCompilerArgs.add('-Xskip-metadata-version-check')
+  }
+}
+
 tasks.withType(Test).configureEach {
   systemProperty 'robolectric.dependency.repo.url', 'https://repo.maven.apache.org/maven2'
   javaLauncher = javaToolchains.launcherFor {
