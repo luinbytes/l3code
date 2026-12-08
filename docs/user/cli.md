@@ -52,4 +52,3 @@ Run `l3 data status` to inspect your data source. See [existing data](./install.
 | `l3 browser setup` | One-time Linux host setup (AppArmor sandbox profile, libraries, fonts) for the headless preview browser.   |
 | `l3 trace summary` | Summarize local server trace latency and errors (`--since 30m`, `--limit 50`).                             |
 | `l3 triage`        | Launch Claude Code, Codex, or Antigravity in your terminal with the L3 triage playbook.                    |
-| `l3 feedback`      | Send or inspect agent feedback reports (`list [--json]`, `--kind`, `--subject`, `--expected`, `--actual`). |
