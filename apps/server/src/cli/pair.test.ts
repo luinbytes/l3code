@@ -7,19 +7,23 @@ import * as NodePath from "node:path";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { AuthStandardClientScopes, ORCHESTRATION_PROTOCOL_VERSION } from "@l3tools/contracts";
+import { IN_PLACE_MODE, writeDataSource } from "@l3tools/shared/dataHome";
 import * as NetService from "@l3tools/shared/Net";
 import * as HostProcess from "@l3tools/shared/HostProcess";
+import * as NodeSqliteClient from "@l3tools/shared/nodeSqliteClient";
 import { assert, describe, expect, it } from "@effect/vitest";
 import * as Cause from "effect/Cause";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import { FetchHttpClient } from "effect/http";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 import * as TestConsole from "effect/testing/TestConsole";
 import { Command } from "effect/cli";
@@ -30,6 +34,7 @@ import {
   SERVICE_LAUNCHER_PROTOCOL,
 } from "../cloud/serviceProtocol.ts";
 import * as ServiceLauncherClient from "../cloud/serviceLauncherClient.ts";
+import { runMigrations } from "../persistence/Migrations.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as ServerOwnership from "../serverOwnership.ts";
 import {
@@ -319,6 +324,48 @@ describe("l3 pair", () => {
         off: () => undefined,
       }),
     ),
+  );
+
+  it.effect("pairs with an in-place server while preserving its agent feedback table", () =>
+    withDescriptorServer((origin) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const home = yield* fs.makeTempDirectoryScoped({ prefix: "l3-pair-in-place-" });
+        const legacyHome = NodePath.join(home, "upstream");
+        writeDataSource(home, IN_PLACE_MODE, legacyHome);
+
+        const stateDir = NodePath.join(legacyHome, "userdata");
+        const statePath = NodePath.join(stateDir, "server-runtime.json");
+        yield* persistServerRuntimeState({
+          path: statePath,
+          state: yield* makePersistedServerRuntimeState({
+            config: { host: "127.0.0.1", devUrl: undefined },
+            port: Number(new URL(origin).port),
+          }),
+        });
+        const database = NodeSqliteClient.layer({
+          filename: NodePath.join(stateDir, "statev2.sqlite"),
+        });
+        yield* runMigrations({ dataMode: IN_PLACE_MODE }).pipe(Effect.provide(database));
+        yield* ServerOwnership.holdServerOwnershipLock(statePath);
+
+        const output = yield* captureStdout(
+          runCli(["pair"]).pipe(
+            Effect.provideService(HostProcess.HomeDirectory, home),
+            Effect.provideService(HostProcess.WorkingDirectory, home),
+            Effect.provideService(HostProcess.Environment, {}),
+            Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} }))),
+          ),
+        );
+
+        assert.include(output, `Pairing URL: ${origin}/pair#token=`);
+        const tables = yield* Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          return yield* sql`SELECT name FROM sqlite_schema WHERE type = 'table' AND name = 'agent_feedback'`;
+        }).pipe(Effect.provide(database));
+        assert.deepEqual(tables, [{ name: "agent_feedback" }]);
+      }).pipe(Effect.scoped),
+    ).pipe(Effect.provide(layerCliRuntime)),
   );
 
   it.effect("refuses --tailscale before turning on Serve when the policy keeps clients local", () =>

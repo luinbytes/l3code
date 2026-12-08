@@ -481,7 +481,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         JSON.stringify({
           requireConnectDeviceApproval: true,
           githubStarPromptDismissed: true,
-          agentFeedback: { mode: "auto", upstreamOnly: { depth: 2 } },
+          storageCleanup: { worktreeOnMerge: true, upstreamOnly: { depth: 2 } },
         }),
       );
       yield* serverSettings.updateSettings({ enablePreviewTunnel: false });
@@ -491,13 +491,13 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         requireConnectDeviceApproval: true,
         githubStarPromptDismissed: true,
         enablePreviewTunnel: false,
-        agentFeedback: { mode: "auto", upstreamOnly: { depth: 2 } },
+        storageCleanup: { worktreeOnMerge: true, upstreamOnly: { depth: 2 } },
       });
 
       // Clearing a known field still clears it; the upstream app's own field stays.
-      yield* serverSettings.updateSettings({ agentFeedback: { mode: "off" } });
+      yield* serverSettings.updateSettings({ storageCleanup: { worktreeOnMerge: false } });
       const cleared = JSON.parse(yield* fileSystem.readFileString(serverConfig.settingsPath));
-      assert.deepEqual(cleared.agentFeedback, { upstreamOnly: { depth: 2 } });
+      assert.deepEqual(cleared.storageCleanup, { upstreamOnly: { depth: 2 } });
 
       // A default-valued selection is written whole, so its upstream field keeps it decodable.
       const selection = encodeModelSelection(DEFAULT_SERVER_SETTINGS.textGenerationModelSelection);
@@ -2531,8 +2531,8 @@ it.effect("publishes edits made before the restored settings watch is registered
                       Stream.concat(Stream.never),
                     );
                   }
-                  if (directory !== active) return fs.watch(directory, options);
-                  if (yield* Deferred.isDone(replaced)) {
+                  // Native events on the settings symlink can enqueue an unrelated snapshot.
+                  if (directory === active && (yield* Deferred.isDone(replaced))) {
                     yield* Deferred.succeed(registering, undefined);
                     yield* Deferred.await(allowRegistration);
                   }
