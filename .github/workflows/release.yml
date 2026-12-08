@@ -231,8 +231,99 @@ jobs:
           compression-level: 0
           path: release/L3-Code-${{ needs.linux.outputs.version }}-x64.dmg
 
+  android:
+    needs: linux
+    if: needs.linux.outputs.version != ''
+    runs-on: ubuntu-24.04
+    env:
+      # SHA-256 of the public React Native debug key in Expo's prebuild template (android/app/debug.keystore).
+      EXPECTED_SIGNER_SHA256: fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c
+    steps:
+      - name: Checkout release source
+        env:
+          RELEASE_COMMIT: ${{ needs.linux.outputs.commit }}
+        run: |
+          git init --quiet
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git sparse-checkout set --no-cone '/*' '!/.repos/'
+          git fetch --depth=1 --filter=blob:none origin "$RELEASE_COMMIT"
+          git checkout --detach "$RELEASE_COMMIT"
+      - uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
+        with:
+          node-version-file: package.json
+          run-install: false
+      - uses: pnpm/action-setup@078e9d416474b29c0c387560859308974f7e9c53 # v6.0.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-android-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: gradle-android-
+      - name: Install build dependencies
+        run: |
+          pnpm install --frozen-lockfile
+          catalog=apps/mobile/node_modules/react-native/gradle/libs.versions.toml
+          catalog_version() { sed -n "s/^$1 = \"\(.*\)\"$/\1/p" "$catalog"; }
+          compile_sdk=$(catalog_version compileSdk)
+          build_tools=$(catalog_version buildTools)
+          ndk=$(catalog_version ndkVersion)
+          test -n "$compile_sdk" && test -n "$build_tools" && test -n "$ndk"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+            "platforms;android-$compile_sdk" "build-tools;$build_tools" "ndk;$ndk" >/dev/null
+          echo "BUILD_TOOLS=$ANDROID_HOME/build-tools/$build_tools" >> "$GITHUB_ENV"
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+      - name: Build versioned APK
+        working-directory: apps/mobile
+        env:
+          VERSION: ${{ needs.linux.outputs.version }}
+          APP_VARIANT: production
+          EXPO_NO_GIT_STATUS: "1"
+          L3CODE_MOBILE_VERSION: ${{ needs.linux.outputs.version }}
+          ORG_GRADLE_PROJECT_reactNativeArchitectures: armeabi-v7a,arm64-v8a
+        run: |
+          IFS=. read -r major minor patch <<< "$VERSION"
+          if (( minor > 999 || patch > 999 )); then
+            echo "::error::Android versionCode needs minor and patch below 1000."
+            exit 1
+          fi
+          export L3CODE_ANDROID_VERSION_CODE=$((major * 1000000 + minor * 1000 + patch))
+          pnpm exec expo prebuild --clean --platform android
+          (cd android && ./gradlew :app:assembleRelease -x lintVitalAnalyzeRelease -x lintVitalRelease --no-daemon)
+          install -D android/app/build/outputs/apk/release/app-release.apk "../../release/L3-Code-$VERSION-android.apk"
+          echo "::notice::L3-Code-$VERSION-android.apk is signed with the public React Native debug key: stable across releases, not a private release key."
+      - name: Smoke test APK
+        env:
+          VERSION: ${{ needs.linux.outputs.version }}
+        run: |
+          apk="release/L3-Code-$VERSION-android.apk"
+          certs=$("$BUILD_TOOLS/apksigner" verify --print-certs "$apk")
+          printf '%s\n' "$certs"
+          signers=$(sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p' <<< "$certs" | sort -u)
+          if [[ "$signers" != "$EXPECTED_SIGNER_SHA256" ]]; then
+            echo "::error::APK signer is not the pinned public React Native debug key."
+            exit 1
+          fi
+          badging=$("$BUILD_TOOLS/aapt2" dump badging "$apk")
+          package=${badging%%$'\n'*}
+          printf '%s\n' "$package"
+          IFS=. read -r major minor patch <<< "$VERSION"
+          expected="package: name='com.l3tools.l3code' versionCode='$((major * 1000000 + minor * 1000 + patch))' versionName='$VERSION' "
+          if [[ "$package" != "$expected"* ]]; then
+            echo "::error::APK badging does not match com.l3tools.l3code $VERSION."
+            exit 1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android
+          if-no-files-found: error
+          overwrite: true
+          compression-level: 0
+          path: release/L3-Code-${{ needs.linux.outputs.version }}-android.apk
+
   assets:
-    needs: [linux, macos]
+    needs: [linux, macos, android]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -243,13 +334,17 @@ jobs:
         with:
           name: macos-x64
           path: release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android
+          path: release
       - name: Generate and verify release checksums
         working-directory: release
         env:
           VERSION: ${{ needs.linux.outputs.version }}
         run: |
           sha256sum -- L3-Code-x86_64.AppImage "L3-Code-$VERSION-amd64.deb" latest-linux.yml \
-            "l3-$VERSION-linux-x64.tar.gz" "L3-Code-$VERSION-x64.dmg" > SHA256SUMS
+            "l3-$VERSION-linux-x64.tar.gz" "L3-Code-$VERSION-x64.dmg" "L3-Code-$VERSION-android.apk" > SHA256SUMS
           sha256sum --check --strict SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -323,6 +418,10 @@ jobs:
                 # v1.0.1 was published with Linux assets only.
                 if [[ "$tag" != v1.0.1 ]]; then
                   required_assets+=("L3-Code-$VERSION-x64.dmg")
+                fi
+                # v1.0.1 and v1.0.2 were published without the Android APK.
+                if [[ "$tag" != v1.0.1 && "$tag" != v1.0.2 ]]; then
+                  required_assets+=("L3-Code-$VERSION-android.apk")
                 fi
                 for asset in "${required_assets[@]}"; do
                   if [[ ! -f "$published_dir/$asset" ]]; then
