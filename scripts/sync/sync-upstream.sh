@@ -5,7 +5,7 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-Usage: scripts/sync/sync-upstream.sh [gate|fold|sync|finish] [options]
+Usage: scripts/sync/sync-upstream.sh [gate|fold|sync|finish|extract] [options]
 
 Commands:
   gate   Rebuild the stack on its own base (codemod + l3/stack) and require the
@@ -22,6 +22,10 @@ Commands:
          and exits 3.
   finish Verify the resolved stack on --branch against the blocked manifest,
          then run the remaining sync gates and advance the branch to the adopt commit.
+  extract
+         Extend the stack with one commit per merged nightly PR since the last
+         checkpoint it reproduces, up to --main (default origin/main), then run the
+         gate. Prints the new tip; --push moves l3/stack there.
 
 Options:
   --upstream <ref>      upstream ref (default upstream/main)
@@ -39,6 +43,9 @@ Options:
   --keep-upstream <path> finish: permit leaving this path upstream (repeatable)
   --decisions <file>    finish: read keep-upstream decisions with a stack SHA, path and reason
   --date <YYYYMMDD>     sync: branch date (default today, UTC)
+  --since <ref>         extract: last checkpoint the stack already holds (default: found by tree match)
+  --no-gate             extract: skip the codemod gate (tree arithmetic only)
+  --push                extract: push the gated tip to origin's l3/stack
   -h, --help            show this help
 
 Environment:
@@ -62,7 +69,7 @@ REBRAND_FILES="l3-codemod.ts rules.json allowlist.txt"
 
 command_name=sync
 case "${1:-}" in
-  gate | fold | sync | finish)
+  gate | fold | sync | finish | extract)
     command_name=$1
     shift
     ;;
@@ -82,6 +89,9 @@ allow_empty=""
 keep_upstream=()
 decisions_file=""
 verify_only=0
+since=""
+gate_extract=1
+push_stack=0
 date_stamp=$(date -u +%Y%m%d)
 
 need_value() {
@@ -116,6 +126,9 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     --date) need_value "$@"; date_stamp=$2; shift 2 ;;
+    --since) need_value "$@"; since=$2; shift 2 ;;
+    --no-gate) gate_extract=0; shift ;;
+    --push) push_stack=1; shift ;;
     -h | --help) usage; exit 0 ;;
     *) echo "sync-upstream: unknown argument: $1" >&2; usage >&2; exit 64 ;;
   esac
@@ -123,6 +136,15 @@ done
 
 if [[ $command_name != finish && ( $verify_only -eq 1 || ${#keep_upstream[@]} -gt 0 || -n "$decisions_file" ) ]]; then
   echo "sync-upstream: --verify-only, --keep-upstream and --decisions are only for finish" >&2
+  exit 64
+fi
+
+if [[ $command_name != extract && ( -n "$since" || $gate_extract -eq 0 || $push_stack -eq 1 ) ]]; then
+  echo "sync-upstream: --since, --no-gate and --push are only for extract" >&2
+  exit 64
+fi
+if [[ $command_name == extract && $push_stack -eq 1 && $gate_extract -eq 0 ]]; then
+  echo "sync-upstream: --push requires the gate" >&2
   exit 64
 fi
 
@@ -178,6 +200,7 @@ elif [[ -n "$sync_branch" ]]; then
 else
   sync_branch="sync/upstream-$date_stamp"
 fi
+if [[ $command_name == extract ]]; then main_ref=${main_ref:-refs/remotes/origin/main}; fi
 main_ref=${main_ref:-refs/remotes/origin/$base}
 
 # Serialise heavy steps with other processes on this machine: flock (Linux), lockf (macOS).
@@ -228,11 +251,9 @@ resolve() {
 upstream_sha=$(resolve "$upstream_ref")
 main_sha=$(resolve "$main_ref")
 stack_sha=$(resolve "$stack_ref")
+# The stack as read from --stack; sync and finish extend it in memory up to their base commit.
+stack_source=$stack_sha
 if [[ $command_name == finish ]]; then
-  if [[ "$stack_sha" != "$pinned_stack" ]]; then
-    echo "sync-upstream: the trusted stack ref must match the manifest SHA $pinned_stack" >&2
-    exit 1
-  fi
   if ! git merge-base --is-ancestor "$pinned_main" "$main_sha"; then
     echo "sync-upstream: $main_sha must descend from the manifest's base $pinned_main" >&2
     exit 1
@@ -289,7 +310,7 @@ trap cleanup EXIT
 wgit() {
   local tree=$1
   shift
-  git -C "$tree" -c core.hooksPath=/dev/null -c rerere.enabled=false "$@"
+  git -C "$tree" -c core.hooksPath=/dev/null -c rerere.enabled=false -c commit.gpgSign=false "$@"
 }
 
 # new_worktree <name> <commit> [git worktree add options]: sets new_path. Beside the checkout, not in /tmp.
@@ -328,8 +349,6 @@ load_codemod() {
   done
   load_allow_patterns "$work/rebrand/allowlist.txt"
 }
-load_codemod "${codemod_from:-$stack_ref}"
-
 run_codemod() {
   local tree=$1 upstream_short=$2
   if [[ -e "$tree/scripts/rebrand" ]]; then
@@ -465,13 +484,13 @@ write_blocked_manifest() {
   done
   mkdir -p "$(dirname "$manifest")"
   if ! jq -n --arg upstream "$upstream_sha" --arg main "$main_sha" --arg base "$base" --arg stack_ref "$stack_ref" \
-    --arg stack "$stack_sha" --arg source "$codemod_source" --arg codemod "$new_codemod_commit" \
+    --arg stack "$stack_sha" --arg stack_source "$stack_source" --arg source "$codemod_source" --arg codemod "$new_codemod_commit" \
     --arg branch "$sync_branch" --arg last_clean "$last_clean_sha" --arg first "$conflict_commit" \
     --argjson commits_behind "$upstream_count" --slurpfile commits "$work/remaining.jsonl" \
     --slurpfile auto_resolved_ud "$work/auto-resolved.jsonl" '
       {
         schema_version: 1, upstream_sha: $upstream, main_sha: $main, base_branch: $base, stack_ref: $stack_ref,
-        stack_sha: $stack, codemod_source_sha: $source, codemod_sha: $codemod, sync_branch: $branch,
+        stack_sha: $stack, stack_source_sha: $stack_source, codemod_source_sha: $source, codemod_sha: $codemod, sync_branch: $branch,
         last_clean_sha: $last_clean, first_conflicting_sha: $first, commits_behind: $commits_behind,
         remaining_shas: [$commits[].sha], commits: $commits, auto_resolved_ud: $auto_resolved_ud,
         totals: {
@@ -490,12 +509,21 @@ write_blocked_manifest() {
   echo "Manifest: $manifest"
 }
 
-# gate-exclude.txt comes from the main ref: one pathspec per line; whole lines starting with # are comments.
-excludes=("${DERIVED_EXCLUDES[@]}")
-while IFS= read -r line; do
-  line=$(printf '%s' "$line" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
-  [[ -z "$line" || "$line" == "#"* ]] || excludes+=(":(top,exclude)$line")
-done < <(git show "$main_sha:scripts/sync/gate-exclude.txt" 2>/dev/null || true)
+# load_excludes <commit>: the derived excludes plus that commit's gate-exclude.txt (one pathspec per
+# line; whole lines starting with # are comments). exclude_paths holds the same pathspecs, positive.
+excludes=()
+exclude_paths=()
+load_excludes() {
+  local line
+  excludes=("${DERIVED_EXCLUDES[@]}")
+  while IFS= read -r line; do
+    line=$(printf '%s' "$line" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+    [[ -z "$line" || "$line" == "#"* ]] || excludes+=(":(top,exclude)$line")
+  done < <(git show "$1:scripts/sync/gate-exclude.txt" 2>/dev/null || true)
+  exclude_paths=()
+  for line in "${excludes[@]}"; do exclude_paths+=(":(top${line#":(top,exclude"}"); done
+}
+load_excludes "$main_sha"
 
 gate_tree=""
 gate_codemod=""
@@ -527,6 +555,222 @@ run_gate() {
   echo "Tree-match gate passed: codemod + $stack_ref reproduces $main_ref."
   gate_status=0
 }
+
+# Stack extraction: the stack tip's tree is the rebuild (codemod commit plus linear picks on one
+# upstream base), so each merged nightly PR becomes one stack commit by tree arithmetic alone.
+upstream_base_of() { git merge-base "$1" "$upstream_sha" 2>/dev/null || true; }
+
+extract_fail() {
+  echo "sync-upstream: extract: $*" >&2
+  exit 1
+}
+
+# checkpoint_identity <checkpoint>: author and dates every commit extracted from it carries.
+x_name="" x_email="" x_author_date="" x_commit_date=""
+checkpoint_identity() {
+  x_name=$(git log -1 --format=%an "$1")
+  x_email=$(git log -1 --format=%ae "$1")
+  x_author_date=$(git log -1 --date=raw --format=%ad "$1")
+  x_commit_date=$(git log -1 --date=raw --format=%cd "$1")
+}
+
+# commit_checkpoint <tree> <parent> <checkpoint>: deterministic commit; sets x_new.
+x_new=""
+commit_checkpoint() {
+  local tree=$1 parent=$2 checkpoint=$3 subject title number pr_pattern='^Merge pull request #([0-9]+) from '
+  subject=$(git log -1 --format=%s "$checkpoint")
+  if [[ "$subject" =~ $pr_pattern ]]; then
+    number=${BASH_REMATCH[1]}
+    title=$(git log -1 --format=%b "$checkpoint" | sed -n '/[^[:space:]]/{p;q;}')
+    [[ -z "$title" ]] || subject="$title (#$number)"
+  fi
+  printf '%s\n\nL3-Extracted-From: %s\n' "$subject" "$checkpoint" >"$work/extract-message"
+  checkpoint_identity "$checkpoint"
+  x_new=$(GIT_AUTHOR_NAME=$x_name GIT_AUTHOR_EMAIL=$x_email GIT_AUTHOR_DATE=$x_author_date \
+    GIT_COMMITTER_NAME=$x_name GIT_COMMITTER_EMAIL=$x_email GIT_COMMITTER_DATE=$x_commit_date \
+    git commit-tree --no-gpg-sign "$tree" -p "$parent" -F "$work/extract-message")
+}
+
+# compose_tree <checkpoint> <tip>: the checkpoint's tree, with excluded and derived paths from tip.
+# Sets x_tree and proves both halves.
+x_tree=""
+compose_tree() {
+  local checkpoint=$1 tip=$2 index="$work/extract-index" tip_index="$work/extract-tip-index"
+  rm -f "$index" "$tip_index"
+  GIT_INDEX_FILE=$index git read-tree "$checkpoint"
+  GIT_INDEX_FILE=$tip_index git read-tree "$tip"
+  GIT_INDEX_FILE=$index git ls-files -z -- "${exclude_paths[@]}" >"$work/extract-drop"
+  GIT_INDEX_FILE=$index git update-index -z --force-remove --stdin <"$work/extract-drop"
+  GIT_INDEX_FILE=$tip_index git ls-files -s -z -- "${exclude_paths[@]}" >"$work/extract-keep"
+  GIT_INDEX_FILE=$index git update-index -z --index-info <"$work/extract-keep"
+  x_tree=$(GIT_INDEX_FILE=$index git write-tree)
+  git diff-tree -r --quiet --ignore-submodules=none "$x_tree" "$checkpoint" -- . "${excludes[@]}" ||
+    extract_fail "the tree built for $checkpoint differs from it on gated paths"
+  git diff-tree -r --quiet --ignore-submodules=none "$x_tree" "$tip" -- "${exclude_paths[@]}" ||
+    extract_fail "the tree built for $checkpoint differs from $tip on excluded paths"
+}
+
+# rebase_onto_sync <checkpoint> <previous checkpoint> <old tip> <old base> <new base>: the stack the
+# merged sync PR adopted, plus old-stack commits it lacks. Sets x_new; at the first conflict the
+# rest is left to the residue commit.
+x_resolved=""
+rebase_onto_sync() {
+  local checkpoint=$1 previous=$2 old_tip=$3 old_base=$4 new_base=$5
+  local sha subject short adopt="" adopts=0 candidate resolved replay="" commit tree
+  while read -r sha subject; do
+    short=${subject#"chore(sync): adopt upstream "}
+    [[ "$short" != "$subject" && "$short" =~ ^[0-9a-f]{7,40}$ && "$new_base" == "$short"* ]] || continue
+    adopt=$sha
+    adopts=$((adopts + 1))
+  done < <(git log --format='%H %s' --fixed-strings --grep='chore(sync): adopt upstream ' "$checkpoint" "^$previous")
+  [[ $adopts -eq 1 ]] ||
+    extract_fail "$checkpoint moves the upstream base to $new_base but holds $adopts adopt commits for it; expected 1"
+  candidate=$(git rev-parse --verify --quiet "$adopt^2") || extract_fail "adopt commit $adopt has no second parent"
+  resolved=$candidate
+  if [[ "$(git log -1 --format=%s "$candidate")" == 'chore(sync): regenerate the lockfile and i18n catalogs' ]]; then
+    resolved=$(git rev-parse "$candidate^")
+  fi
+  stack_base=$new_base
+  load_stack "$resolved"
+  [[ "$(git rev-parse "$codemod_commit^")" == "$new_base" ]] ||
+    extract_fail "the codemod commit of $resolved does not sit on the upstream base $new_base"
+  for commit in $stack_commits; do git log -1 --format=%s "$commit"; done >"$work/extract-subjects"
+  stack_base=$old_base
+  load_stack "$old_tip"
+  for commit in $stack_commits; do
+    grep -Fxq -- "$(git log -1 --format=%s "$commit")" "$work/extract-subjects" || replay="$replay $commit"
+  done
+  x_resolved=$resolved
+  x_new=$resolved
+  [[ -n "$replay" ]] || return 0
+  echo "Replaying old-stack commits missing from the synced stack $resolved:"
+  for commit in $replay; do git log -1 --format='  %h %s' "$commit"; done
+  new_worktree "extract-$(git rev-parse --short "$checkpoint")" "$resolved" --detach
+  tree=$new_path
+  checkpoint_identity "$checkpoint"
+  export GIT_COMMITTER_NAME=$x_name GIT_COMMITTER_EMAIL=$x_email GIT_COMMITTER_DATE=$x_commit_date
+  pick_stack "$tree" 0 "$replay"
+  unset GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL GIT_COMMITTER_DATE
+  if [[ $pick_status -ne 0 ]]; then
+    echo "The residue commit for $(git rev-parse --short "$checkpoint") absorbs the rest exactly."
+  fi
+  x_new=$(git -C "$tree" rev-parse HEAD)
+  [[ -z "$dropped" ]] || printf 'Dropped as already applied:\n%s' "$dropped"
+  conflict_commit="" conflict_paths="" dropped="" auto_resolved="" pick_status=0
+  git worktree remove --force "$tree"
+}
+
+# extract_stack <target> <stack tip>: sets x_tip, x_line, x_from and x_commits (oldest first).
+x_tip="" x_line="" x_from="" x_commits=""
+extract_stack() {
+  local target=$1 tip=$2 first second extra candidate checkpoint previous line_base checkpoint_base
+  load_excludes "$target"
+  resolve "refs/remotes/origin/$base" >/dev/null
+  # Promotion merges into main lead to the nightly line. PR merges on nightly can look the same
+  # (tree of the second parent), so descend only from commits nightly does not contain.
+  x_line=$target
+  while ! git merge-base --is-ancestor "$x_line" "refs/remotes/origin/$base" &&
+    read -r _ first second extra <<<"$(git rev-list --parents -n 1 "$x_line")" &&
+    [[ -n "$second" && -z "$extra" ]] &&
+    [[ "$(git rev-parse "$x_line^{tree}")" == "$(git rev-parse "$second^{tree}")" ]] &&
+    git merge-base --is-ancestor "$first" "$second"; do
+    x_line=$second
+  done
+  line_base=$(upstream_base_of "$tip")
+  if [[ -n "$since" ]]; then
+    x_from=$(resolve "$since")
+    git merge-base --is-ancestor "$x_from" "$x_line" || extract_fail "--since $since is not on the line of $target"
+  else
+    x_from=""
+    while IFS= read -r candidate; do
+      if git diff-tree -r --quiet --ignore-submodules=none "$tip" "$candidate" -- . "${excludes[@]}" &&
+        [[ "$(upstream_base_of "$candidate")" == "$line_base" ]]; then
+        x_from=$candidate
+        break
+      fi
+    done < <(git rev-list --first-parent "$x_line" "^$line_base")
+    [[ -n "$x_from" ]] ||
+      extract_fail "no commit on the first-parent line of $x_line matches $tip; pass --since <checkpoint>"
+  fi
+  echo "Extracting $(git rev-parse --short "$x_from")..$(git rev-parse --short "$x_line") onto $(git rev-parse --short "$tip")."
+  x_commits=""
+  previous=$x_from
+  for checkpoint in $(git rev-list --reverse --first-parent "$x_from..$x_line"); do
+    checkpoint_base=$(upstream_base_of "$checkpoint")
+    if [[ "$checkpoint_base" != "$line_base" ]]; then
+      rebase_onto_sync "$checkpoint" "$previous" "$tip" "$line_base" "$checkpoint_base"
+      echo "Rebased onto the stack adopted by $(git rev-parse --short "$checkpoint"): $x_resolved"
+      # Earlier extracted commits are now replayed below or absorbed by this checkpoint's residue.
+      x_commits=""
+      if [[ "$x_new" != "$x_resolved" ]]; then
+        x_commits="$(git rev-list --reverse "$x_resolved..$x_new")"$'\n'
+      fi
+      tip=$x_new
+      line_base=$checkpoint_base
+    fi
+    compose_tree "$checkpoint" "$tip"
+    if [[ "$x_tree" != "$(git rev-parse "$tip^{tree}")" ]]; then
+      commit_checkpoint "$x_tree" "$tip" "$checkpoint"
+      tip=$x_new
+      x_commits="$x_commits$tip"$'\n'
+    fi
+    previous=$checkpoint
+  done
+  x_tip=$tip
+  stack_base=$(upstream_base_of "$x_tip")
+  load_stack "$x_tip"
+}
+
+case "$command_name" in
+  sync)
+    extract_stack "$main_sha" "$stack_sha"
+    stack_sha=$x_tip
+    ;;
+  finish)
+    extract_stack "$pinned_main" "$stack_sha"
+    if [[ "$x_tip" != "$pinned_stack" ]]; then
+      echo "sync-upstream: extracting $stack_ref up to $pinned_main gives $x_tip, not the manifest's stack $pinned_stack" >&2
+      echo "  If l3/stack moved since the sync, pass the tip it had then with --stack <ref>." >&2
+      exit 1
+    fi
+    stack_sha=$x_tip
+    load_excludes "$main_sha"
+    ;;
+  extract)
+    extract_stack "$main_sha" "$stack_sha"
+    stack_sha=$x_tip
+    if [[ "$stack_sha" == "$stack_source" ]]; then
+      echo "Nothing to extract: $stack_ref already reproduces $(git rev-parse --short "$x_line")."
+      echo "Stack tip: $stack_sha"
+      exit 0
+    fi
+    echo "Extracted commits:"
+    for commit in $x_commits; do git log -1 --format='  %h %s' "$commit"; done
+    if [[ $gate_extract -eq 1 ]]; then
+      echo "Verifying that the extracted stack reproduces $main_ref with its own committed codemod..."
+      load_codemod "$stack_sha"
+      run_gate
+      if [[ $gate_status -ne 0 ]]; then
+        echo "sync-upstream: the extracted stack $stack_sha does not pass the gate; not pushing it." >&2
+        echo "  If scripts/rebrand changed, rebuild the codemod commit with scripts/sync/sync-upstream.sh fold." >&2
+        exit "$gate_status"
+      fi
+    fi
+    echo "Stack tip: $stack_sha"
+    if git merge-base --is-ancestor "$stack_source" "$stack_sha"; then
+      push_command=(git push origin "$stack_sha:refs/heads/l3/stack")
+    else
+      push_command=(git push origin "$stack_sha:refs/heads/l3/stack" "--force-with-lease=refs/heads/l3/stack:$stack_source")
+    fi
+    if [[ $push_stack -eq 1 ]]; then
+      "${push_command[@]}"
+    else
+      echo "Push it with: ${push_command[*]}"
+    fi
+    exit 0
+    ;;
+esac
+load_codemod "${codemod_from:-$stack_sha}"
 
 if [[ "$command_name" == gate ]]; then
   run_gate
@@ -620,17 +864,11 @@ render_report() {
     echo
     echo "- Upstream: \`$upstream_sha\` ($upstream_count commits since the stack base \`$(git rev-parse --short "$stack_base")\`)"
     echo "- Branch: \`$sync_branch\` into \`$base\` (base commit \`$main_sha\`)"
+    if [[ "$stack_sha" != "$stack_source" ]]; then
+      echo "- Stack: \`$stack_ref\` at \`$stack_source\`, extracted up to the base as \`$stack_sha\`"
+    fi
     if [[ -n "$stack_tip" ]]; then
-      echo "- New stack tip: \`$stack_tip\`."
-      if [[ "$base" == nightly ]]; then
-        echo "  After this PR merges, move l3/stack there:"
-        echo
-        echo "  \`\`\`sh"
-        echo "  git push origin $stack_tip:refs/heads/l3/stack --force-with-lease=l3/stack:$stack_sha"
-        echo "  \`\`\`"
-      else
-        echo "  Keep l3/stack at its current tip for this trial base."
-      fi
+      echo "- New stack tip: \`$stack_tip\`. The promotion of this PR to main moves l3/stack onto it."
     fi
     echo
     echo "## Gates"

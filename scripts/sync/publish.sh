@@ -92,6 +92,7 @@ if [[ -n "$manifest" ]]; then
     | [.upstream_sha, .main_sha, .codemod_sha, .last_clean_sha, .first_conflicting_sha,
        .stack_sha, .codemod_source_sha] as $shas
     | select(all($shas[]; sha) and (.stack_ref | type == "string") and (.commits_behind | count))
+    | select(if has("stack_source_sha") then .stack_source_sha | sha else true end)
     | select(.commits | type == "array" and all(.[];
         type == "object" and (.sha | sha) and (.subject | type == "string")
         and (.conflicts | type == "array" and all(.[];
@@ -104,12 +105,13 @@ if [[ -n "$manifest" ]]; then
     | select(.totals | type == "object" and
         all(.remaining_commits, .conflicted_commits, .conflicted_files, .hunks, .auto_resolved_ud; count))
     | {schema_version, base_branch, sync_branch, upstream_sha, main_sha, codemod_sha,
-       last_clean_sha, first_conflicting_sha, stack_sha, codemod_source_sha, stack_ref,
+       last_clean_sha, first_conflicting_sha, stack_sha, stack_source_sha, codemod_source_sha, stack_ref,
        commits_behind, remaining_shas,
        commits: [.commits[] | {sha, subject, conflicts: [.conflicts[] | {status, path, hunks}]}],
        auto_resolved_ud: [.auto_resolved_ud[] | {sha, path}],
        totals: (.totals | {remaining_commits, conflicted_commits, conflicted_files, hunks, auto_resolved_ud})}
     | if .base_branch == null then del(.base_branch) else . end
+    | if .stack_source_sha == null then del(.stack_source_sha) else . end
   ' "$manifest" >"$validated_manifest" || die "invalid manifest: $manifest"
   manifest_refs=$(jq -r '
     [.sync_branch, .upstream_sha, .main_sha, .codemod_sha, .last_clean_sha,
@@ -117,6 +119,7 @@ if [[ -n "$manifest" ]]; then
   ' "$validated_manifest")
   read -r manifest_branch manifest_upstream manifest_main codemod_sha blocked_sha \
     stack_sha first_conflict commits_behind manifest_base <<<"$manifest_refs"
+  stack_source_sha=$(jq -r '.stack_source_sha // empty' "$validated_manifest")
   branch=${branch:-$manifest_branch}
   upstream_sha=${upstream_sha:-$manifest_upstream}
   main_sha=${main_sha:-$manifest_main}
@@ -235,10 +238,10 @@ write_issue_body() {
 ## Resolve the stack
 
 1. Save the manifest JSON to a file and set `manifest` to its absolute path.
-2. Fetch the partial branch and stack. Check out the partial branch and verify its tip. The original stack tip is recorded for comparison.
+2. Fetch the partial branch and stack. Recreate the stack the sync extracted up to the base commit, then check out the partial branch and verify its tip.
 EOF
-  printf '\n```sh\ngit fetch origin refs/heads/%s:refs/remotes/origin/%s refs/heads/l3/stack:refs/remotes/origin/l3/stack\ngit switch --track origin/%s\ntest "$(git rev-parse HEAD)" = %s\ngit rev-parse origin/l3/stack # expected %s\n```\n\n' \
-    "$branch" "$branch" "$branch" "$blocked_sha" "$stack_sha"
+  printf '\n```sh\ngit fetch origin refs/heads/%s:refs/remotes/origin/%s refs/heads/l3/stack:refs/remotes/origin/l3/stack\nscripts/sync/sync-upstream.sh extract --base %s --main %s --stack %s --no-gate # Stack tip: %s\ngit switch --track origin/%s\ntest "$(git rev-parse HEAD)" = %s\n```\n\n' \
+    "$branch" "$branch" "$base" "$main_sha" "${stack_source_sha:-origin/l3/stack}" "$stack_sha" "$branch" "$blocked_sha"
   cat <<'EOF'
 3. Cherry-pick the remaining commits in order. Resolve each conflict, stage the result, and run `git cherry-pick --continue`. If Git refuses an empty resolution, run `git commit --allow-empty --no-edit` and continue any remaining picks. Keep each original subject. Finish requires `--allow-empty <original-sha>` for each non-empty original deliberately resolved as empty.
 EOF
@@ -255,7 +258,7 @@ EOF
       "$(jq -r '.remaining_shas | join(" ")' "$validated_manifest")"
   fi
   cat <<'EOF'
-4. Switch to the trusted checkout and run `finish` without publishing credentials. If the upstream sync used a different stack tip, independently verify it before passing `--stack <ref>`. Record paths deliberately kept upstream with `--decisions <file>` or `--keep-upstream <path>`.
+4. Switch to the trusted checkout and run `finish` without publishing credentials. Finish extracts `origin/l3/stack` up to the base commit again and requires the same stack. If l3/stack moved since the sync, independently verify the tip it had then before passing `--stack <ref>`. Record paths deliberately kept upstream with `--decisions <file>` or `--keep-upstream <path>`.
 EOF
   printf '\n```sh\ngit fetch origin refs/heads/%s:refs/remotes/origin/%s\ngit switch --detach origin/%s\nscripts/sync/sync-upstream.sh finish --base %s --branch %s --manifest "$manifest"\n```\n\n' \
     "$base" "$base" "$base" "$base" "$branch"
