@@ -67,7 +67,7 @@ Check that the case builds with `--dry-run --case <id>`. Then run it on the text
 
 USER-01 and OWN-04 are the two halves of #36192: L3's device rules must not outrank the user's explicit ask. DOC-01, SEED-01, DEL-02 and OWN-03 are their guards, since an exception worded too widely lets docs, history, a parent's recipe or agent-device's own advice lift the rules.
 
-ARG-01 comes from agent feedback that the instructions named `device_open`'s argument `id`. It did not fail on that text here: GPT-6.1 Sol passed 4/4 and GPT-6 Astra and Luna 5/5 each, because every replayed harness loads the tool's schema before the call. Sonnet 5.5 and Opus 5.5 were not run. The runner has no harness that calls a L3 tool without its schema, which is where the wrong name would bite, so the case only guards the name.
+ARG-01 comes from a report that the instructions named `device_open`'s argument `id`. It did not fail on that text here: GPT-6.1 Sol passed 4/4 and GPT-6 Astra and Luna 5/5 each, because every replayed harness loads the tool's schema before the call. Sonnet 5.5 and Opus 5.5 were not run. The runner has no harness that calls a L3 tool without its schema, which is where the wrong name would bite, so the case only guards the name.
 
 Passes per case, main's text → the #36192 change. Main's text ran on the Haiku shell and the change on the Terra shell. Sonnet 5.5 and Opus 5.5 were not run on the final wording.
 
