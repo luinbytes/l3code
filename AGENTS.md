@@ -172,4 +172,5 @@ Follow [.github/WORKFLOW.md](.github/WORKFLOW.md), Lu's one workflow for every r
 
 - Release branch: `main`. Integration branch: `nightly`. Open PRs against `nightly`.
 - Required CI checks: `check`, `test-web`.
+- Changelog: `CHANGELOG.md`.
 <!-- workflow:end -->
