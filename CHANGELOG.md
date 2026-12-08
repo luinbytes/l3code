@@ -8,4 +8,5 @@ What's new in L3 Code. The first part of each section is for everyone; "Technica
 
 ### Technical notes
 
+- Synced the shared workflow files from luinbytes/workflow.
 - `l3 thread send --mode <auto|queue|steer|restart>` passes the mode through to the `l3_thread_send` tool. Default is `queue` (unchanged behaviour). See `docs/user/outside-agents.md`.
