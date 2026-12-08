@@ -192,9 +192,12 @@ jobs:
           vp run --filter @l3tools/desktop ensure:electron
       - name: Build versioned Intel DMG
         env:
+          # The Intel runner defaults to Xcode 16.4. Apple Speech needs the macOS 26 SDK.
+          DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
           APP_VERSION: ${{ needs.linux.outputs.version }}
           L3CODE_DESKTOP_VERSION: ${{ needs.linux.outputs.version }}
         run: |
+          xcodebuild -version
           node scripts/update-release-package-versions.ts "$APP_VERSION"
           vp run build:desktop
           vp run dist:desktop:dmg:x64 --skip-build
