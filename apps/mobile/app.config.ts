@@ -16,6 +16,19 @@ const appleTeamId = repoEnv.L3CODE_APPLE_TEAM_ID?.trim();
 const expoOwner = repoEnv.L3CODE_EXPO_OWNER?.trim();
 const easProjectId = repoEnv.L3CODE_EAS_PROJECT_ID?.trim() || undefined;
 
+const androidVersionCodeValue = repoEnv.L3CODE_ANDROID_VERSION_CODE?.trim();
+const androidVersionCode = androidVersionCodeValue ? Number(androidVersionCodeValue) : undefined;
+if (
+  androidVersionCode !== undefined &&
+  !(
+    Number.isInteger(androidVersionCode) &&
+    androidVersionCode > 0 &&
+    androidVersionCode <= 2147483647
+  )
+) {
+  throw new Error("L3CODE_ANDROID_VERSION_CODE must be an integer between 1 and 2147483647.");
+}
+
 const personalTeamBundleIdentifier = repoEnv.L3CODE_IOS_PERSONAL_TEAM_BUNDLE_ID?.trim();
 const IOS_BUNDLE_IDENTIFIER_PATTERN = /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/;
 
@@ -274,6 +287,8 @@ const config: ExpoConfig = {
   android: {
     icon: variant.assets.appIcon,
     package: variant.androidPackage,
+    // GitHub release APKs set this; EAS builds keep their remote auto-incremented versionCode.
+    ...(androidVersionCode ? { versionCode: androidVersionCode } : {}),
     ...(repoEnv.L3CODE_ANDROID_GOOGLE_SERVICES_FILE
       ? { googleServicesFile: repoEnv.L3CODE_ANDROID_GOOGLE_SERVICES_FILE }
       : {}),
