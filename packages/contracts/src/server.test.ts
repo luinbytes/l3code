@@ -677,12 +677,7 @@ describe("SERVER_SETTINGS_DEFAULTS_DIGEST", () => {
     >;
     const digestInput = {
       defaults: encodedDefaults,
-      nested: [
-        "agentFeedback",
-        "cloudSpeechCredentials",
-        "sourceControlWritingStyle",
-        "storageCleanup",
-      ],
+      nested: ["cloudSpeechCredentials", "sourceControlWritingStyle", "storageCleanup"],
       legacy: [
         "projectAgentBrowserAccessOverrides",
         "projectAutoPullOverrides",

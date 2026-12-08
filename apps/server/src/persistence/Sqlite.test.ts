@@ -8,6 +8,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import * as HostProcess from "@l3tools/shared/HostProcess";
+import { IN_PLACE_MODE } from "@l3tools/shared/dataHome";
 import * as NodeSqliteClient from "@l3tools/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -103,6 +104,54 @@ const latestRecordedMigrationId = Effect.gen(function* () {
 });
 
 const layerL3Home = ServerConfig.layerTest(process.cwd(), { prefix: "l3-sqlite-cli-" });
+
+it.layer(NodeServices.layer)("layerConfig", (it) => {
+  it.effect.each(["l3", IN_PLACE_MODE] as const)(
+    "cleans up agent feedback only for L3-owned data (%s)",
+    (dataMode) =>
+      Effect.gen(function* () {
+        const config = yield* ServerConfig.ServerConfig;
+        yield* Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          yield* runMigrations({ toMigrationInclusive: 133 });
+          yield* sql`
+            INSERT INTO agent_feedback (id, created_at, kind, subject, expected, actual, workaround, source)
+            VALUES ('feedback-1', '2026-12-01T00:00:00.000Z', 'bug', 'subject', '', '', '', 'cli')
+          `;
+          yield* sql`
+            INSERT INTO effect_sql_migrations (migration_id, name) VALUES (134, 'UpstreamMigration')
+          `;
+        }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: config.dbPath })));
+
+        const open = Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          assert.lengthOf(
+            yield* sql`SELECT name FROM sqlite_schema WHERE type = 'table' AND name = 'agent_feedback'`,
+            dataMode === IN_PLACE_MODE ? 1 : 0,
+          );
+          if (dataMode === IN_PLACE_MODE) {
+            assert.deepStrictEqual(yield* sql`SELECT id FROM agent_feedback`, [
+              { id: "feedback-1" },
+            ]);
+          }
+          assert.deepStrictEqual(
+            yield* sql`SELECT name FROM effect_sql_migrations WHERE migration_id IN (108, 121, 134)
+              ORDER BY migration_id`,
+            ["AgentFeedback", "AgentFeedbackErrorCode", "UpstreamMigration"].map((name) => ({
+              name,
+            })),
+          );
+          return yield* sql`PRAGMA schema_version`;
+        }).pipe(
+          Effect.provide(SqlitePersistence.layerConfig),
+          Effect.provideService(ServerConfig.ServerConfig, { ...config, dataMode }),
+        );
+
+        const schema = yield* open;
+        assert.deepStrictEqual(yield* open, schema);
+      }).pipe(Effect.provide(layerL3Home)),
+  );
+});
 
 it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("layerCliConfig", (it) => {
   it.effect("does not migrate a L3 home a running server owns", () =>
