@@ -16,8 +16,11 @@ Usage: scripts/sync/publish.sh [options]
   --board                post to the Board using local Vercel authentication if needed
   --no-board             skip the Board post
   --dry-run              verify local inputs and print planned writes without contacting services
-  --stack <sha>          publish this extracted l3/stack tip from --bundle instead of a sync branch
+  --stack <sha>          publish this extracted l3/stack tip from --bundle instead of a sync branch;
+                         it must equal trusted extraction from --stack-from up to --main-sha
   --stack-from <sha>     the l3/stack tip it was extracted from (the push lease)
+  --bootstrap            with --stack, locally: the one-time push over a stack without trailers,
+                         confirmed by typing the candidate SHA
   -h, --help             show this help
 EOF
 }
@@ -39,6 +42,7 @@ board=auto
 dry_run=0
 stack_candidate=""
 stack_from=""
+bootstrap=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -57,6 +61,7 @@ while [[ $# -gt 0 ]]; do
       esac
       shift 2 ;;
     --blocked) blocked=1; shift ;;
+    --bootstrap) bootstrap=1; shift ;;
     --board) board=yes; shift ;;
     --no-board) board=no; shift ;;
     --dry-run) dry_run=1; shift ;;
@@ -66,6 +71,8 @@ while [[ $# -gt 0 ]]; do
 done
 
 repo=luinbytes/l3code
+here=$(cd "$(dirname "$0")" && pwd)
+upstream_ref=refs/remotes/upstream/main
 if ! [[ "$base" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_./-]*$ ]] || ! git check-ref-format --branch "$base" >/dev/null 2>&1; then
   die "expected a plain branch name for --base"
 fi
@@ -112,24 +119,74 @@ codemod_of() {
   echo "$codemod"
 }
 
-# Publishes a candidate extracted by a credential-free job. Runs no candidate code: it checks the
-# bundle, the tree on gated paths and the history shape, then pushes with an exact lease.
+# extracted_from <commit>: the L3-Extracted-From values in its trailer block, with the same pinned
+# "Key: value" grammar as sync-upstream.sh, never Git's trailer.* settings. Keep the two in step.
+extracted_from() {
+  git cat-file commit "$1" | awk -v key="L3-Extracted-From: " '
+    !body { if ($0 == "") body = 1; next }
+    { line[++n] = $0 }
+    END {
+      while (n > 0 && line[n] == "") n--
+      for (start = n; start > 0 && line[start] != ""; start--) ;
+      if (start == 0) exit
+      for (i = start + 1; i <= n; i++) if (line[i] !~ /^[A-Za-z0-9-]+: / && line[i] !~ /^[ \t]/) exit
+      for (i = start + 1; i <= n; i++) if (index(line[i], key) == 1) { printf "%s%s", sep, substr(line[i], length(key) + 1); sep = " " }
+    }'
+}
+
+# trusted_extract <stack>: this checkout's extractor, without the gate, on the trusted refs only. It is
+# tree arithmetic and runs no codemod or candidate code. Prints the tip it computes.
+trusted_extract() {
+  local out
+  if ! out=$(SYNC_HEAVY_LOCK=none "$here/sync-upstream.sh" extract --no-gate --no-fetch --base "$base" \
+    --upstream "$upstream_ref" --main "$main_sha" --stack "$1" 2>&1); then
+    printf '%s\n' "$out" >&2
+    die "trusted extraction from $1 up to $main_sha failed"
+  fi
+  printf '%s\n' "$out" >&2
+  sed -n 's/^Stack tip: //p' <<<"$out"
+}
+
+# authenticate: outside a dry run, the GitHub credential must act as luinbytes; git pushes with it.
+publisher=luinbytes
+authenticate() {
+  [[ $dry_run -eq 0 ]] || return 0
+  GH_TOKEN=${GH_TOKEN:-$(gh auth token --hostname github.com)}
+  export GH_TOKEN GH_HOST=github.com
+  publisher=$(gh api user --hostname github.com --jq .login)
+  [[ "$publisher" == luinbytes ]] || die "GitHub credential must act as luinbytes"
+  SYNC_GIT_AUTH="Authorization: Basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+  export SYNC_GIT_AUTH
+}
+
+# push_ref <lease> <sha> <ref>: an exact-lease push with the authenticated credential (empty lease: new ref).
+push_ref() {
+  run git --config-env=http.https://github.com/.extraheader=SYNC_GIT_AUTH -c core.hooksPath=/dev/null \
+    push "--force-with-lease=$3:$1" origin "$2:$3"
+}
+
+# Publishes a candidate extracted by a credential-free job. Runs no candidate code: it recomputes the
+# extraction from trusted refs, requires the bundle to hold exactly that tip, then pushes with an exact lease.
 publish_stack() {
-  local value fetched line tree_diff codemod old_codemod adopt subject resolved shape="" commit from
+  local value fetched line tree_diff expected codemod commit answer
   local -a excludes
   for value in "$stack_candidate" "$stack_from" "$main_sha"; do
     [[ "$value" =~ ^[0-9a-f]{40}$ ]] || die "--stack, --stack-from and --main-sha need full SHAs"
   done
-  [[ -n "$bundle" ]] || die "--stack needs --bundle"
   [[ "$(git rev-parse --verify --quiet refs/remotes/origin/l3/stack)" == "$stack_from" ]] ||
     die "origin/l3/stack is not at $stack_from; extract again from its current tip"
   git merge-base --is-ancestor "$main_sha" refs/remotes/origin/main || die "$main_sha is not on origin/main"
-  [[ "$(git bundle list-heads "$bundle")" == "$stack_candidate refs/heads/l3-stack-candidate" ]] ||
-    die "the bundle must hold only refs/heads/l3-stack-candidate at $stack_candidate"
-  git bundle verify --quiet "$bundle"
-  git fetch --quiet --no-tags -- "$bundle" refs/heads/l3-stack-candidate
-  fetched=$(git rev-parse --verify 'FETCH_HEAD^{commit}')
-  [[ "$fetched" == "$stack_candidate" ]] || die "the bundle holds $fetched, not $stack_candidate"
+  if [[ -n "$bundle" ]]; then
+    [[ "$(git bundle list-heads "$bundle")" == "$stack_candidate refs/heads/l3-stack-candidate" ]] ||
+      die "the bundle must hold only refs/heads/l3-stack-candidate at $stack_candidate"
+    git bundle verify --quiet "$bundle"
+    git fetch --quiet --no-tags -- "$bundle" refs/heads/l3-stack-candidate
+    fetched=$(git rev-parse --verify 'FETCH_HEAD^{commit}')
+    [[ "$fetched" == "$stack_candidate" ]] || die "the bundle holds $fetched, not $stack_candidate"
+  elif [[ $bootstrap -eq 0 ]]; then
+    die "--stack needs --bundle"
+  fi
+  git cat-file -e "$stack_candidate^{commit}" 2>/dev/null || die "$stack_candidate is not a local commit"
 
   # Keep in step with DERIVED_EXCLUDES in sync-upstream.sh; gate-exclude.txt comes from the target.
   excludes=(':(top,exclude)pnpm-lock.yaml' ':(top,exclude,glob)apps/web/src/i18n/translations/*.json'
@@ -144,41 +201,37 @@ publish_stack() {
     die "$stack_candidate differs from $main_sha on gated paths"
   fi
 
-  codemod=$(codemod_of "$stack_candidate")
-  if git merge-base --is-ancestor "$stack_from" "$stack_candidate"; then
-    shape="fast-forward from $stack_from"
-    for commit in $(git rev-list "$stack_from..$stack_candidate"); do
-      from=$(git log -1 --format='%(trailers:key=L3-Extracted-From,valueonly,separator=%x20)' "$commit")
-      if ! [[ "$from" =~ ^[0-9a-f]{40}$ ]] || ! git merge-base --is-ancestor "$from" "$main_sha"; then
-        die "$commit does not name a checkpoint on $main_sha in L3-Extracted-From"
-      fi
-    done
+  if [[ $bootstrap -eq 0 ]]; then
+    expected=$(trusted_extract "$stack_from")
+    [[ "$expected" == "$stack_candidate" ]] ||
+      die "trusted extraction from $stack_from gives ${expected:-nothing}, not the candidate $stack_candidate"
+    echo "Verified $stack_candidate: trusted extraction from $stack_from up to $main_sha gives exactly this tip."
   else
-    # A rebase must sit on the stack a merged sync PR adopted, on an upstream base that moved forward.
-    old_codemod=$(codemod_of "$stack_from")
-    git merge-base --is-ancestor "$old_codemod^" "$codemod^" ||
-      die "$stack_candidate moves the upstream base backwards"
-    while read -r adopt subject; do
-      [[ "$subject" == "chore(sync): adopt upstream "* ]] || continue
-      for resolved in "$adopt^2" "$adopt^2^"; do
-        resolved=$(git rev-parse --verify --quiet "$resolved^{commit}") || continue
-        if git merge-base --is-ancestor "$codemod" "$resolved" &&
-          git merge-base --is-ancestor "$resolved" "$stack_candidate"; then
-          shape="rebase onto $resolved, adopted by $adopt"
-        fi
-      done
-    done < <(git log --format='%H %s' --fixed-strings --grep='chore(sync): adopt upstream ' "$main_sha" "^$stack_from")
-    [[ -n "$shape" ]] || die "$stack_candidate neither extends $stack_from nor sits on a stack adopted on $main_sha"
-    from=$(git log -1 --format='%(trailers:key=L3-Extracted-From,valueonly,separator=%x20)' "$stack_candidate")
-    if ! [[ "$from" =~ ^[0-9a-f]{40}$ ]] || ! git merge-base --is-ancestor "$from" "$main_sha"; then
-      die "$stack_candidate does not name a checkpoint on $main_sha in L3-Extracted-From"
+    # No trailer to resume from, so nothing can recompute the start: a person confirms it, never CI.
+    [[ -z "${CI:-}${GITHUB_ACTIONS:-}" ]] || die "--bootstrap is a manual local push; it never runs in CI"
+    codemod=$(codemod_of "$stack_from")
+    for commit in $(git rev-list --first-parent "$codemod..$stack_from"); do
+      [[ -z "$(extracted_from "$commit")" ]] ||
+        die "$stack_from already records L3-Extracted-From in $commit; publish without --bootstrap"
+    done
+    expected=$(trusted_extract "$stack_candidate")
+    [[ "$expected" == "$stack_candidate" ]] ||
+      die "$stack_candidate is not complete up to $main_sha: extracting from it gives ${expected:-nothing}"
+    echo "Bootstrap: $stack_from has no L3-Extracted-From trailer, so the start of $stack_candidate cannot be recomputed."
+    echo "It has the gated tree of $main_sha and records its own provenance up to it."
+    if [[ $dry_run -eq 0 ]]; then
+      echo "Confirm that 'sync-upstream.sh extract --stack $stack_from --since <checkpoint>' printed this tip with the gate passing."
+      printf 'Type the full candidate SHA to push it: ' >&2
+      IFS= read -r answer </dev/tty || die "--bootstrap needs a terminal to confirm"
+      [[ "$answer" == "$stack_candidate" ]] || die "bootstrap not confirmed"
     fi
   fi
-  echo "Verified $stack_candidate: $shape, same gated tree as $main_sha."
   require_origin
-  run git push origin "$stack_candidate:refs/heads/l3/stack" "--force-with-lease=refs/heads/l3/stack:$stack_from"
+  authenticate
+  push_ref "$stack_from" "$stack_candidate" refs/heads/l3/stack
 }
 
+if [[ $bootstrap -eq 1 && -z "$stack_candidate" ]]; then die "--bootstrap needs --stack"; fi
 if [[ -n "$stack_candidate$stack_from" ]]; then
   publish_stack
   exit 0
@@ -201,6 +254,7 @@ if [[ -n "$manifest" ]]; then
        .stack_sha, .codemod_source_sha] as $shas
     | select(all($shas[]; sha) and (.stack_ref | type == "string") and (.commits_behind | count))
     | select(if has("stack_source_sha") then .stack_source_sha | sha else true end)
+    | select(if has("extract_since") then .extract_since | sha else true end)
     | select(.commits | type == "array" and all(.[];
         type == "object" and (.sha | sha) and (.subject | type == "string")
         and (.conflicts | type == "array" and all(.[];
@@ -213,13 +267,14 @@ if [[ -n "$manifest" ]]; then
     | select(.totals | type == "object" and
         all(.remaining_commits, .conflicted_commits, .conflicted_files, .hunks, .auto_resolved_ud; count))
     | {schema_version, base_branch, sync_branch, upstream_sha, main_sha, codemod_sha,
-       last_clean_sha, first_conflicting_sha, stack_sha, stack_source_sha, codemod_source_sha, stack_ref,
+       last_clean_sha, first_conflicting_sha, stack_sha, stack_source_sha, extract_since, codemod_source_sha, stack_ref,
        commits_behind, remaining_shas,
        commits: [.commits[] | {sha, subject, conflicts: [.conflicts[] | {status, path, hunks}]}],
        auto_resolved_ud: [.auto_resolved_ud[] | {sha, path}],
        totals: (.totals | {remaining_commits, conflicted_commits, conflicted_files, hunks, auto_resolved_ud})}
     | if .base_branch == null then del(.base_branch) else . end
     | if .stack_source_sha == null then del(.stack_source_sha) else . end
+    | if .extract_since == null then del(.extract_since) else . end
   ' "$manifest" >"$validated_manifest" || die "invalid manifest: $manifest"
   manifest_refs=$(jq -r '
     [.sync_branch, .upstream_sha, .main_sha, .codemod_sha, .last_clean_sha,
@@ -228,6 +283,7 @@ if [[ -n "$manifest" ]]; then
   read -r manifest_branch manifest_upstream manifest_main codemod_sha blocked_sha \
     stack_sha first_conflict commits_behind manifest_base <<<"$manifest_refs"
   stack_source_sha=$(jq -r '.stack_source_sha // empty' "$validated_manifest")
+  extract_since=$(jq -r '.extract_since // empty' "$validated_manifest")
   branch=${branch:-$manifest_branch}
   upstream_sha=${upstream_sha:-$manifest_upstream}
   main_sha=${main_sha:-$manifest_main}
@@ -334,8 +390,9 @@ write_issue_body() {
 1. Save the manifest JSON to a file and set `manifest` to its absolute path.
 2. Fetch the partial branch and stack. Recreate the stack the sync extracted up to the base commit, then check out the partial branch and verify its tip.
 EOF
-  printf '\n```sh\ngit fetch origin refs/heads/%s:refs/remotes/origin/%s refs/heads/l3/stack:refs/remotes/origin/l3/stack\nscripts/sync/sync-upstream.sh extract --base %s --main %s --stack %s --no-gate # Stack tip: %s\ngit switch --track origin/%s\ntest "$(git rev-parse HEAD)" = %s\n```\n\n' \
-    "$branch" "$branch" "$base" "$main_sha" "${stack_source_sha:-origin/l3/stack}" "$stack_sha" "$branch" "$blocked_sha"
+  printf '\n```sh\ngit fetch origin refs/heads/%s:refs/remotes/origin/%s refs/heads/l3/stack:refs/remotes/origin/l3/stack\nscripts/sync/sync-upstream.sh extract --base %s --main %s --stack %s%s --no-gate # Stack tip: %s\ngit switch --track origin/%s\ntest "$(git rev-parse HEAD)" = %s\n```\n\n' \
+    "$branch" "$branch" "$base" "$main_sha" "${stack_source_sha:-origin/l3/stack}" "${extract_since:+ --since $extract_since}" \
+    "$stack_sha" "$branch" "$blocked_sha"
   cat <<'EOF'
 3. Cherry-pick the remaining commits in order. Resolve each conflict, stage the result, and run `git cherry-pick --continue`. If Git refuses an empty resolution, run `git commit --allow-empty --no-edit` and continue any remaining picks. Keep each original subject. Finish requires `--allow-empty <original-sha>` for each non-empty original deliberately resolved as empty.
 EOF
@@ -368,7 +425,6 @@ EOF
   fi
 }
 
-publisher=luinbytes
 if [[ $blocked -eq 1 ]]; then
   title="Sync blocked: upstream ${upstream_sha:0:10} (${branch#sync/upstream-})"
   issue_marker="<!-- l3-sync:partial=$blocked_sha -->"
@@ -393,12 +449,7 @@ if [[ $dry_run -eq 1 ]]; then
   remote_sha=""
   if [[ $blocked -eq 0 ]]; then remote_sha=$blocked_sha; fi
 else
-  GH_TOKEN=${GH_TOKEN:-$(gh auth token --hostname github.com)}
-  export GH_TOKEN GH_HOST=github.com
-  publisher=$(gh api user --hostname github.com --jq .login)
-  [[ "$publisher" == luinbytes ]] || die "GitHub credential must act as luinbytes"
-  SYNC_GIT_AUTH="Authorization: Basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
-  export SYNC_GIT_AUTH
+  authenticate
   remote=$(git ls-remote --heads "$push_urls" "$ref")
   remote_sha=${remote%%[[:space:]]*}
 fi
@@ -415,8 +466,7 @@ else
     lease=$blocked_sha
   fi
   [[ "$remote_sha" == "$lease" ]] || die "$branch on origin does not match the expected ref; refusing the push"
-  run git --config-env=http.https://github.com/.extraheader=SYNC_GIT_AUTH -c core.hooksPath=/dev/null \
-    push --force-with-lease="$ref:$lease" origin "$tip:$ref"
+  push_ref "$lease" "$tip" "$ref"
 fi
 
 if [[ $blocked -eq 0 ]]; then

@@ -113,6 +113,20 @@ grep -q 'Push it with' <<<"$out" && fail "printed a push with nothing to push: $
 out=$(extract --stack "$stack" --main main --since "$pr12") && fail "--since at the target skipped the gate: $out"
 grep -q 'Tree-match gate FAILED' <<<"$out" || fail "expected a gate failure: $out"
 
+# Round 2, finding 5: a bootstrap that extracts nothing still records its checkpoint, so the next run resumes.
+out=$(extract --stack "$stack" --main "$nightly0" --since "$nightly0") || fail "bootstrap at its target: $out"
+marker=$(tip_of "$out")
+[[ "$(git rev-parse "$marker^")" == "$stack" && "$(trailer "$marker")" == "$nightly0" &&
+  "$(git rev-parse "$marker^{tree}")" == "$(git rev-parse "$stack^{tree}")" ]] || fail "no empty bootstrap marker: $out"
+grep -q 'Tree-match gate passed' <<<"$out" || fail "the gate did not pass over the empty marker: $out"
+out=$(x --stack "$marker" --main main) || fail "resume after the marker: $out"
+[[ "$(git rev-list --count "$marker..$(tip_of "$out")")" == 1 ]] ||
+  fail "resume after the marker: $out"
+
+# Round 2, finding 3: --since cannot override a trailer, so it can never fold two PRs into one commit.
+out=$(x --stack "$tip1" --main main --since "$nightly0") && fail "--since overrode a trailer: $out"
+grep -q -e '--since is only for a stack without' <<<"$out" || fail "--since with a trailer: unexpected failure: $out"
+
 # Finding 2: a second promotion extracts only its own PR, titled by the PR.
 start_pr 14
 printf 'e\n' >e.txt
@@ -175,11 +189,13 @@ upstream1=$(git rev-parse HEAD)
 git switch --quiet --detach "$upstream1"
 printf 'l3 a\n' >a.txt
 commit_all "chore(sync): apply the L3 rebrand codemod to upstream $(git rev-parse --short "$upstream1")"
+codemod1=$(git rev-parse HEAD)
 git cherry-pick "$stack^..$s20" >/dev/null
 resolved=$(git rev-parse HEAD)
 printf 'lock sync\n' >pnpm-lock.yaml
 commit_all "chore(sync): regenerate the lockfile and i18n catalogs"
-adopt=$(git commit-tree "HEAD^{tree}" -p "$pr20" -p HEAD -m "chore(sync): adopt upstream $(git rev-parse --short "$upstream1")")
+# Round 2, finding 2: older syncs named upstream with core.abbrev, which can be shorter than 7.
+adopt=$(git commit-tree "HEAD^{tree}" -p "$pr20" -p HEAD -m "chore(sync): adopt upstream $(git rev-parse --short=5 "$upstream1")")
 git switch --quiet nightly
 printf 'y 1\n' >y.txt
 git add y.txt
@@ -208,7 +224,11 @@ git diff --quiet "$t23" "$pr23" -- . ':(exclude)pnpm-lock.yaml' || fail "sync: g
   fail "sync: missing empty provenance record"
 again=$(x --stack "$t23" --main main) || fail "rerun after the sync: $again"
 [[ "$(tip_of "$again")" == "$t23" ]] || fail "rerun after the sync moved the tip"
-out=$(x --stack "$t23" --main main --since "$pr22") && fail "extracted a pre-sync checkpoint onto the synced stack: $out"
+git switch --quiet --detach "$codemod1"
+git cherry-pick "$stack" >/dev/null
+synced_legacy=$(git rev-parse HEAD)
+git switch --quiet nightly
+out=$(x --stack "$synced_legacy" --main main --since "$pr22") && fail "extracted a pre-sync checkpoint onto the synced stack: $out"
 grep -q "does not sit on the stack's upstream base" <<<"$out" || fail "pre-sync --since: unexpected failure: $out"
 
 out=$(x --stack "$stack" --main main --since "$nightly0") || fail "everything at once: $out"
@@ -224,21 +244,138 @@ git config --unset i18n.logOutputEncoding
 git config --unset merge.renames
 [[ "$(tip_of "$out")" == "$t23" ]] || fail "local Git config changed the extracted SHA"
 
-# Finding 1 and 9: the trusted publisher checks bundle, tree and shape, and pushes with a lease.
-git update-ref refs/remotes/origin/l3/stack "$stack"
-publish_candidate() {
-  git update-ref refs/heads/l3-stack-candidate "$1"
-  git bundle create --quiet "$root/stack.bundle" refs/heads/l3-stack-candidate "^$stack" "^$2"
-  git update-ref -d refs/heads/l3-stack-candidate
-  "$publish" --dry-run --stack "$1" --stack-from "$stack" --main-sha "$2" --bundle "$root/stack.bundle" 2>&1
+# Round 2, finding 4: trailer.* settings cannot hide or invent provenance.
+git config trailer.separators '#'
+git config trailer.from.key L3-Extracted-From
+again=$(x --stack "$t23" --main main) || fail "trailer config: rerun: $again"
+out=$(x --stack "$stack" --main main --since "$nightly0") || fail "trailer config: from the start: $out"
+git config --unset trailer.separators
+git config --unset trailer.from.key
+grep -q '^Nothing to extract' <<<"$again" && [[ "$(tip_of "$out")" == "$t23" ]] ||
+  fail "trailer config changed provenance: $again $out"
+
+# Round 2, finding 2: every adopt claim must verify; a sync residue carried by a later sync is no claim.
+claim() {
+  git update-ref refs/remotes/origin/nightly "$1"
+  x --stack "$t23" --main "$1"
 }
+side=$(git commit-tree "$pr23^{tree}" -p "$pr23" -m "side")
+forged=$(git commit-tree "$pr23^{tree}" -p "$pr23" -p "$side" -m "chore(sync): adopt upstream main")
+out=$(claim "$forged") && fail "a two-parent commit claimed an adoption without naming upstream: $out"
+grep -q 'claims an adoption' <<<"$out" || fail "forged adopt: unexpected failure: $out"
+forged=$(git commit-tree "$pr23^{tree}" -p "$pr23" -m "chore(sync): adopt upstream $upstream1")
+out=$(claim "$forged") && fail "a single-parent commit claimed an adoption: $out"
+grep -q 'with an adopt subject but no adopt commit' <<<"$out" || fail "single-parent claim: unexpected failure: $out"
+git switch --quiet upstream
+printf 'upstream k\n' >k.txt
+commit_all "upstream: third"
+upstream2=$(git rev-parse HEAD)
+git switch --quiet --detach "$upstream2"
+printf 'l3 a\n' >a.txt
+commit_all "chore(sync): apply the L3 rebrand codemod to upstream $(git rev-parse --short "$upstream2")"
+git cherry-pick --allow-empty --keep-redundant-commits "$codemod1..$t23" >/dev/null
+adopt2=$(git commit-tree "HEAD^{tree}" -p "$pr23" -p HEAD -m "chore(sync): adopt upstream $upstream2")
+git switch --quiet nightly
+git merge --quiet --no-ff "$adopt2" -m "Merge pull request #25 from example/sync2" -m "chore(sync): adopt upstream again"
+pr25=$(git rev-parse HEAD)
+git log --format=%s "$pr23..$pr25" | grep -x 'chore(sync): adopt upstream (#23)' >/dev/null ||
+  fail "the second sync lacks the carried residue"
+out=$(claim "$pr25") || fail "a sync carrying an earlier sync residue: $out"
+[[ "$(git rev-parse "$(git log -1 --first-parent --format=%H --grep='^chore(sync): apply the L3' "$(tip_of "$out")")^")" == "$upstream2" ]] ||
+  fail "second sync: the stack does not sit on upstream2: $out"
+git reset --quiet --hard "$pr23"
+git update-ref refs/remotes/origin/nightly nightly
+# shellcheck disable=SC2016 # matches the script's source text
+grep -Fq -- '-m "chore(sync): adopt upstream $upstream_sha")' "$script" || fail "sync no longer names upstream by its full SHA"
+
+# Round 2, finding 7: a legacy commit matches only the same patch, never just the same subject.
+git switch --quiet --detach "$stack"
+printf 'old\n' >h.txt
+commit_all "fix: same subject"
+legacy=$(git rev-parse HEAD)
+git switch --quiet --detach "$codemod1"
+git cherry-pick "$stack" >/dev/null
+printf 'new\n' >i.txt
+commit_all "fix: same subject"
+adopt3=$(git commit-tree "HEAD^{tree}" -p "$legacy" -p HEAD -m "chore(sync): adopt upstream $upstream1")
+git switch --quiet -c side-nightly "$legacy"
+git merge --quiet --no-ff "$adopt3" -m "Merge pull request #30 from example/sync3" -m "chore(sync): adopt upstream side"
+git update-ref refs/remotes/origin/side-nightly HEAD
+side30=$(git rev-parse HEAD)
+git switch --quiet nightly
+out=$(x --base side-nightly --stack "$legacy" --main "$side30" --since "$legacy") || fail "legacy patch match: $out"
+lx=$(tip_of "$out")
+[[ "$(git log -1 --format=%s "$lx~1")" == "fix: same subject" && "$(git diff-tree -r --no-commit-id --name-only "$lx~1")" == h.txt ]] ||
+  fail "a distinct legacy patch with a matching subject was collapsed: $(git log --format='%h %s' -3 "$lx")"
+
+# Round 2, findings 1 and 6: the trusted publisher recomputes the extraction and pushes only as luinbytes.
 git update-ref refs/remotes/origin/main main
+git update-ref refs/remotes/upstream/main upstream
 promotion15=$(git rev-parse main^1)
-out=$(publish_candidate "$tip2" "$promotion15") || fail "fast-forward publish: $out"
-grep -Fq -e "--force-with-lease=refs/heads/l3/stack:$stack" <<<"$out" || fail "fast-forward publish: no lease: $out"
-out=$(publish_candidate "$t23" "$(git rev-parse main)") || fail "rebase publish: $out"
-grep -q 'rebase onto' <<<"$out" || fail "rebase publish: $out"
-out=$(publish_candidate "$tip1" "$(git rev-parse main)") && fail "published a stale tree: $out"
+publish_candidate() { # <candidate> <old tip> <main> [publish options]
+  local candidate=$1 from=$2 main=$3
+  shift 3
+  git update-ref refs/remotes/origin/l3/stack "$from"
+  git update-ref refs/heads/l3-stack-candidate "$candidate"
+  git bundle create --quiet "$root/stack.bundle" refs/heads/l3-stack-candidate "^$from" "^$main"
+  git update-ref -d refs/heads/l3-stack-candidate
+  GIT_ALLOW_PROTOCOL='file' "$publish" --stack "$candidate" --stack-from "$from" --main-sha "$main" \
+    --bundle "$root/stack.bundle" "$@" 2>&1
+}
+out=$(publish_candidate "$tip2" "$tip1" "$promotion15" --dry-run) || fail "fast-forward publish: $out"
+grep -Fq -e "--force-with-lease=refs/heads/l3/stack:$tip1" <<<"$out" || fail "fast-forward publish: no lease: $out"
+out=$(publish_candidate "$t23" "$s20" "$(git rev-parse main)" --dry-run) || fail "rebase publish: $out"
+grep -q 'trusted extraction from' <<<"$out" || fail "rebase publish: $out"
+out=$(publish_candidate "$tip1" "$stack" "$(git rev-parse main)" --dry-run) && fail "published a stale tree: $out"
 grep -q 'differs from' <<<"$out" || fail "stale tree: unexpected failure: $out"
+# Same final tree and plausible trailers, but not the history trusted extraction gives.
+forged=$(git commit-tree "$tip2^{tree}" -p "$tip1" -m "feat: something else" -m "L3-Extracted-From: $(trailer "$tip2")")
+out=$(publish_candidate "$forged" "$tip1" "$promotion15" --dry-run) && fail "published a forged fast-forward: $out"
+grep -q 'trusted extraction from .* gives' <<<"$out" || fail "forged fast-forward: unexpected failure: $out"
+forged=$(git commit-tree "$t23^{tree}" -p "$resolved" -m "$(git log -1 --format=%B "$t23")")
+out=$(publish_candidate "$forged" "$s20" "$(git rev-parse main)" --dry-run) && fail "published a forged rebase: $out"
+grep -q 'trusted extraction from .* gives' <<<"$out" || fail "forged rebase: unexpected failure: $out"
+# A trailer-less old stack cannot be recomputed: only a confirmed local --bootstrap pushes over it.
+out=$(publish_candidate "$tip2" "$stack" "$promotion15" --dry-run) && fail "published over a trailer-less stack: $out"
+grep -q 'bootstrap it once' <<<"$out" || fail "trailer-less publish: unexpected failure: $out"
+out=$(publish_candidate "$tip2" "$stack" "$promotion15" --dry-run --bootstrap) || fail "bootstrap publish: $out"
+grep -Fq -e "--force-with-lease=refs/heads/l3/stack:$stack" <<<"$out" || fail "bootstrap publish: no lease: $out"
+out=$(CI=true publish_candidate "$tip2" "$stack" "$promotion15" --dry-run --bootstrap) && fail "bootstrap ran in CI: $out"
+out=$(publish_candidate "$tip2" "$tip1" "$promotion15" --dry-run --bootstrap) && fail "bootstrap over a trailer: $out"
+grep -q 'publish without --bootstrap' <<<"$out" || fail "bootstrap over a trailer: unexpected failure: $out"
+mkdir -p "$root/bin"
+printf '#!/bin/sh\ncase "$*" in "auth token"*) echo token ;; "api user"*) echo someone-else ;; *) exit 1 ;; esac\n' >"$root/bin/gh"
+chmod +x "$root/bin/gh"
+out=$(PATH="$root/bin:$PATH" GH_TOKEN=token publish_candidate "$tip2" "$tip1" "$promotion15") && fail "pushed as another account: $out"
+grep -q 'must act as luinbytes' <<<"$out" || fail "stack push skipped the identity check: $out"
+
+# Round 2, finding 5: a blocked sync from a bootstrap records --since, and finish uses it. A v1 manifest
+# whose stack is the trusted stack itself still passes by equality.
+manifest_for() { # <extra JSON> <stack sha> <remaining...>
+  jq -n --arg u "$upstream1" --arg m "$nightly0" --arg s "$2" --arg src "$stack" --arg c "$codemod1" \
+    --argjson extra "$1" --args '$ARGS.positional as $r | {schema_version: 1, upstream_sha: $u, main_sha: $m,
+      base_branch: "nightly", stack_ref: "refs/remotes/origin/l3/stack", stack_sha: $s, stack_source_sha: $src,
+      codemod_source_sha: $src, codemod_sha: $c, sync_branch: "sync/upstream-20990101", last_clean_sha: $c,
+      first_conflicting_sha: $r[0], commits_behind: 1, remaining_shas: $r,
+      commits: [$r[] | {sha: ., subject: "s", conflicts: []}], auto_resolved_ud: [],
+      totals: {remaining_commits: ($r | length), conflicted_commits: 0, conflicted_files: 0, hunks: 0, auto_resolved_ud: 0}}
+      + $extra' "${@:3}"
+}
+finish() { SYNC_HEAVY_LOCK=none "$script" finish --no-fetch --verify-only --branch sync/upstream-20990101 --stack "$stack" "$@" 2>&1; }
+manifest_for "{\"extract_since\": \"$nightly0\"}" "$marker" "$stack" "$marker" >"$root/since.json"
+git branch sync/upstream-20990101 "$codemod1"
+out=$(GIT_ALLOW_PROTOCOL='file' "$publish" --blocked --dry-run --no-board --manifest "$root/since.json" 2>&1) || fail "blocked publish: $out"
+grep -Fq -- "--stack $stack --since $nightly0 --no-gate" <<<"$out" || fail "resolver commands omit --since: $out"
+git switch --quiet sync/upstream-20990101
+git cherry-pick "$stack" >/dev/null
+git cherry-pick --allow-empty --keep-redundant-commits "$marker" >/dev/null
+git switch --quiet nightly
+out=$(finish --manifest "$root/since.json") || fail "finish did not extract from the manifest's start: $out"
+git branch -f sync/upstream-20990101 "$codemod1"
+git switch --quiet sync/upstream-20990101
+git cherry-pick "$stack" >/dev/null
+git switch --quiet nightly
+manifest_for '{}' "$stack" "$stack" >"$root/v1.json"
+out=$(finish --manifest "$root/v1.json") || fail "a v1 manifest at the trusted stack no longer finishes: $out"
 
 echo "extract self-check passed"

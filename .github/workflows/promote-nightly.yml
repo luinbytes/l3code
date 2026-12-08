@@ -4,11 +4,6 @@ on:
   schedule:
     - cron: "17 9 */3 * *"
   workflow_dispatch:
-    inputs:
-      since:
-        description: "Bootstrap only: the checkpoint a trailer-less l3/stack reproduces (extract --since)"
-        required: false
-        default: ""
   push:
     branches: [main]
   pull_request:
@@ -148,14 +143,11 @@ jobs:
         env:
           MAIN_SHA: ${{ steps.refs.outputs.main_sha }}
           OLD_TIP: ${{ steps.refs.outputs.old_tip }}
-          SINCE: ${{ inputs.since }}
           SYNC_HEAVY_LOCK: none
         run: |
           set -o pipefail
           mkdir -p "$RUNNER_TEMP/stack"
-          args=(--no-fetch --main "$MAIN_SHA" --stack "$OLD_TIP")
-          if [[ -n "$SINCE" ]]; then args+=(--since "$SINCE"); fi
-          scripts/sync/sync-upstream.sh extract "${args[@]}" | tee "$RUNNER_TEMP/stack/extract.log"
+          scripts/sync/sync-upstream.sh extract --no-fetch --main "$MAIN_SHA" --stack "$OLD_TIP" | tee "$RUNNER_TEMP/stack/extract.log"
           tip=$(sed -n 's/^Stack tip: //p' "$RUNNER_TEMP/stack/extract.log")
           [[ "$tip" =~ ^[0-9a-f]{40}$ ]]
           if [[ "$tip" != "$OLD_TIP" ]]; then
@@ -171,7 +163,8 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Holds the push token and runs only trusted main: verifies the candidate, then pushes with a lease.
+  # Holds the push token and runs only trusted main: recomputes the extraction without the gate from the
+  # trusted refs, requires the bundle to hold exactly that tip, then pushes with a lease.
   publish-stack:
     needs: extract-stack
     if: needs.extract-stack.outputs.candidate != ''
@@ -187,11 +180,15 @@ jobs:
         run: |
           git init --quiet
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git remote add upstream https://github.com/pingdotgg/t3code.git
           git sparse-checkout set --no-cone '/*' '!/.repos/'
           git fetch --quiet --no-tags origin +refs/heads/main:refs/remotes/origin/main \
             +refs/heads/nightly:refs/remotes/origin/nightly \
             +refs/heads/l3/stack:refs/remotes/origin/l3/stack
+          git fetch --quiet --no-tags upstream +refs/heads/main:refs/remotes/upstream/main
           git checkout --quiet --detach refs/remotes/origin/main
+          git config user.name luinbytes
+          git config user.email 42706009+luinbytes@users.noreply.github.com
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: stack
@@ -202,12 +199,10 @@ jobs:
           CANDIDATE: ${{ needs.extract-stack.outputs.candidate }}
           OLD_TIP: ${{ needs.extract-stack.outputs.old_tip }}
           MAIN_SHA: ${{ needs.extract-stack.outputs.main_sha }}
+        # publish.sh checks that the token acts as luinbytes and pushes with it.
         run: |
           : "${GH_TOKEN:?Set PROMOTION_TOKEN to a token for luinbytes}"
-          test "$(gh api user --jq .login)" = luinbytes
           auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
           echo "::add-mask::$auth"
-          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" \
-            GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth"
           scripts/sync/publish.sh --stack "$CANDIDATE" --stack-from "$OLD_TIP" --main-sha "$MAIN_SHA" \
             --bundle "$RUNNER_TEMP/stack/stack.bundle"
