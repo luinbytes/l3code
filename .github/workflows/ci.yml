@@ -2,16 +2,21 @@ name: CI
 
 on:
   push:
-    # l3/stack carries the patch stack without its derived pnpm-lock.yaml (see scripts/sync/SYNC.md); it cannot install standalone.
-    branches-ignore: [l3/stack]
+    # l3/stack is excluded because it lacks the derived pnpm-lock.yaml.
+    branches: [nightly, main]
   pull_request:
   workflow_dispatch:
+
+# Cancel superseded PR runs; push and dispatch runs each get their own group and never cancel.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
-  check:
+  lint-and-test:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
@@ -37,9 +42,50 @@ jobs:
       - run: vp run knip:check
       - run: vp run i18n:check
       - run: node apps/web/node_modules/playwright/cli.js install --with-deps --only-shell chromium
-      # The web suite runs in test-web: sharing this runner's 4 vCPUs with the desktop and
-      # server suites starved its Chromium tests of frames and timed them out.
-      - run: vp run --filter '!@l3tools/monorepo' --filter '!@l3tools/web' test
+      # The web suite runs in test-web and the server suite runs in test-server.
+      - run: vp run --filter '!@l3tools/monorepo' --filter '!@l3tools/web' --filter '!l3' test
+
+  test-server:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - name: Checkout
+        # Fetch the public repo without the action's submodule credential cleanup.
+        run: |
+          git init --quiet
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git sparse-checkout set --no-cone '/*' '!/.repos/'
+          git fetch --depth=1 --filter=blob:none --no-tags origin "$GITHUB_SHA"
+          git checkout --detach "$GITHUB_SHA"
+      - uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
+        with:
+          node-version-file: package.json
+          run-install: false
+      - uses: pnpm/action-setup@078e9d416474b29c0c387560859308974f7e9c53 # v6.0.1
+      - name: Install browser secret helper build libraries
+        run: sudo apt-get update && sudo apt-get install -y libsecret-1-dev pkg-config
+      - run: pnpm install --frozen-lockfile
+      - run: node apps/web/node_modules/playwright/cli.js install --with-deps --only-shell chromium
+      # Each runner keeps fileParallelism disabled, and weightedShardSequencer.ts splits by recorded duration.
+      - run: vp run --filter l3 test --shard ${{ matrix.shard }}/${{ strategy.job-total }}
+
+  # Branch protection requires check by name. It passes only when all dependencies pass.
+  # always() runs the gate on failed or cancelled dependencies so check reports failure.
+  check:
+    if: ${{ always() }}
+    needs: [lint-and-test, test-server]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require every job to pass
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$RESULTS" | jq -e 'all(.[]; .result == "success")' > /dev/null
 
   test-web:
     runs-on: ubuntu-24.04
