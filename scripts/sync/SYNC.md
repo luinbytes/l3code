@@ -2,13 +2,14 @@
 
 ## Model
 
-`upstream/main` stays pristine. The branch `l3/stack` holds an upstream commit (the stack base), then one codemod commit (`chore(sync): apply the L3 rebrand codemod ...`), then the hand-written L3 patch stack. A sync takes a newer upstream commit, runs the codemod from `scripts/rebrand/`, cherry-picks the stack onto it, regenerates derived files, runs the gates and opens a PR into the base branch. The PR's last commit has the selected base commit as its first parent, so it merges without conflicts and records upstream ancestry.
+`upstream/main` stays pristine. The branch `l3/stack` holds an upstream commit (the stack base), then one codemod commit (`chore(sync): apply the L3 rebrand codemod ...`), then the hand-written L3 patch stack. Nobody edits the stack by hand: each promotion to `main` extracts the merged nightly PRs onto it (see [Extraction](#extraction)). A sync takes a newer upstream commit, runs the codemod from `scripts/rebrand/`, cherry-picks the stack onto it, regenerates derived files, runs the gates and opens a PR into the base branch. The PR's last commit has the selected base commit as its first parent, so it merges without conflicts and records upstream ancestry.
 
 ## Run it
 
 ```sh
-scripts/sync/sync-upstream.sh gate              # does l3/stack still reproduce nightly?
-scripts/sync/sync-upstream.sh fold              # commit nightly's missing changes onto the stack
+scripts/sync/sync-upstream.sh extract           # extend l3/stack up to origin/main, gate it, print the push
+scripts/sync/sync-upstream.sh gate              # does l3/stack itself reproduce nightly?
+scripts/sync/sync-upstream.sh fold              # manual fallback: commit nightly's missing changes onto the stack
 scripts/sync/sync-upstream.sh sync --skip-checks # skip the six checks listed under Gates
 ```
 
@@ -38,9 +39,9 @@ The first push requires an empty remote ref. If the push worked but opening the 
 
 The `sync-blocked` issue names the target base, upstream, the partial branch and the first conflicting stack commit. It lists the status and conflict hunk count for each affected path, plus the full manifest. Larger listings use per-commit counts or overall totals with a reference to the manifest. When only overall totals fit, the resolver command reads the pick list from the saved manifest. Later conflicts are estimates from a detached replay using the stack's side or deleting the path when the stack has no version. A zero hunk count can mean a binary or modify/delete conflict.
 
-1. Start a resolver thread in a separate checkout of the fork. Save the issue's manifest to an absolute path, or download `manifest.json` from the workflow. Use the issue's commands to fetch the partial branch and pinned stack. Verify the checked-out tip against `last_clean_sha`.
+1. Start a resolver thread in a separate checkout of the fork. Save the issue's manifest to an absolute path, or download `manifest.json` from the workflow. Use the issue's commands to fetch the partial branch and recreate the extracted stack, whose commits exist only locally. Verify the checked-out tip against `last_clean_sha`.
 2. Cherry-pick the issue's remaining SHAs in order with `git cherry-pick --keep-redundant-commits`. Resolve conflicts, stage the result, and continue. If Git refuses an empty resolution, run `git commit --allow-empty --no-edit` and continue any remaining picks. Keep every original commit subject.
-3. Switch to the trusted base checkout. With publishing credentials absent from the environment, run `scripts/sync/sync-upstream.sh finish --branch <branch> --manifest <file>`. Finish checks the manifest against `origin/l3/stack` by default. If that ref moved since assembly, verify the original stack tip independently and pass it with `--stack <ref>`. Use `--report <file>` to choose the report path.
+3. Switch to the trusted base checkout. With publishing credentials absent from the environment, run `scripts/sync/sync-upstream.sh finish --branch <branch> --manifest <file>`. Finish extracts `origin/l3/stack` up to the manifest's base commit again and requires the manifest's stack SHA. If l3/stack moved since assembly, verify the original stack tip (`stack_source_sha`) independently and pass it with `--stack <ref>`. Use `--report <file>` to choose the report path.
 4. From the trusted checkout, run `scripts/sync/publish.sh --branch <branch> --manifest <file>` with publishing credentials. If you passed `--main` to `finish`, pass the SHA of that commit as `--main-sha`. If you chose a report path in step 3, pass it again. Close the issue after the PR opens. Lu approves and merges the PR.
 
 `finish` replays the clean prefix on the recorded upstream and codemod commit, skipping empty and already-applied picks as `sync` does. The replay must match the partial branch's tree and clean commits. Each remaining stack commit must have a corresponding resolved commit in order, with its original subject. For every path changed by the original, the resolved commit must change that path, contain the stack's version, or have an explicit decision to keep the upstream version. Hunk-level fidelity is checked by PR review.
@@ -57,26 +58,35 @@ Assembled code runs from a detached worktree with `env -i` and an allowlist for 
 
 ## Gates
 
-- **Tree match.** Codemod plus `l3/stack` on the stack base must equal `nightly` or the selected base, except derived files and `scripts/sync/gate-exclude.txt`. A failure lists differing paths. `A` is only on the base, `D` is only in the stack, and `M` is different. Fold missing base changes or rebuild the codemod commit if its rules changed.
+- **Tree match.** Codemod plus the stack on the stack base must equal `nightly` or the selected base, except derived files and `scripts/sync/gate-exclude.txt`. `sync` and `extract` gate the extracted stack; `gate` and `fold` gate `l3/stack` as it is. A failure lists differing paths. `A` is only on the base, `D` is only in the stack, and `M` is different. It usually means the codemod rules changed: rebuild the codemod commit with `fold`.
 - **Stack applies.** Only one conflict is auto-resolved: a stack commit deletes a file upstream modified (status `UD`), and `git diff-tree --no-renames --diff-filter=D` on that stack commit lists that exact path. It stays deleted and the report lists it. Any other upstream conflict, including `UD` on an upstream rename target, produces the blocked branch and manifest with exit 3.
 - **Domain check.** After the stack, and again after the lockfile and i18n commit, no T3 domain may remain outside `scripts/rebrand/allowlist.txt`. It scans the committed tree (`git grep <sha>`), and the adopt commit is built on exactly that scanned commit. A grep error fails the sync.
 - **Typecheck, lint, Knip, i18n check, tests, desktop build.** `sync` and `finish` run these in order and report each result with a log tail on failure. Failures are non-blocking. `--skip-checks` skips all six.
 
+## Extraction
+
+`extract` turns merged work into stack commits by tree arithmetic. The stack tip's tree is the rebuild (upstream base, codemod commit, linear picks), so no codemod run is needed until the gate.
+
+- **Line.** Start at `--main` (default `origin/main`). While that commit is not on `origin/<base>` and is a merge whose tree equals its second parent's, step to the second parent. A promotion merge leads to the nightly tip this way. The checkpoints are the first-parent commits of that line: one per merged nightly PR.
+- **Start.** The last checkpoint already extracted is the newest commit on the line with the stack's upstream base and the stack tip's tree on gated paths. Nothing is stored, so a rerun finds the line tip and produces no commits. `--since <checkpoint>` sets the start by hand, for bootstrapping a stack that matches no checkpoint. The first checkpoint then absorbs the difference.
+- **Normal checkpoint.** Its tree on gated paths, plus the stack tip's derived and gate-excluded paths, becomes one commit on the stack, unless nothing changed. Additions, edits, deletions and mode changes are all captured. Upstream content outside the PR's changes never enters the stack. The subject is the PR title with `(#N)`, and the body has the trailer `L3-Extracted-From: <checkpoint>`.
+- **Sync checkpoint.** A checkpoint whose upstream base moved merged a sync PR. Extraction takes the stack under its `chore(sync): adopt upstream <base>` commit (without the lockfile and i18n commit). Then it cherry-picks the old-stack commits whose subjects that stack lacks, skipping empty picks. At the first conflict it stops, and the checkpoint's residue commit absorbs the rest exactly. Its push needs `--force-with-lease`, because the stack moves to the new base.
+- **Determinism.** Author, committer and dates come from the checkpoint, and nothing is signed, so every run on the same inputs gives the same SHAs on any machine.
+- **Gate.** After producing commits, `extract` runs the tree-match gate with the new tip's own committed codemod rules. A change to `scripts/rebrand` rules fails it on purpose. Then run `fold` to rebuild the codemod commit. `extract` prints the push only after the gate passes, and `--push` performs it. `--no-gate` does tree arithmetic only and never pushes.
+
+The [promotion workflow](../../.github/workflows/promote-nightly.yml) runs `extract --push` on every push to `main`. `sync` and `finish` run the same extraction in memory up to their base commit, so unpromoted nightly PRs never block a sync. The sync manifest records that extracted tip as `stack_sha` and the `l3/stack` it started from as `stack_source_sha`.
+
 ## Contribution rule
 
-Every hand-written L3 change that the codemod does not produce must reach `l3/stack`: cherry-pick it there after its PR merges, or run `fold` before the next sync. Otherwise the tree-match gate fails.
+Merge hand-written L3 changes into `nightly` as usual. They reach `l3/stack` at the next promotion, one commit per PR. Do not push to `l3/stack` by hand.
 
-Rename changes go in `scripts/rebrand/rules.json` and `allowlist.txt`, never as hand edits of renamed output. After changing the rules, rebuild the codemod commit. When the base's `scripts/rebrand` differs from the stack's, `fold` assembles with the base's codemod, replays the stack, adds the fold commit, and re-runs the gate on the result with its own committed rules. Whenever the regenerated codemod commit's tree differs from the stack's, the fold sits on the rebuilt stack. Only when that passes does it print the push, with `--force-with-lease` when history was rewritten.
+Rename changes go in `scripts/rebrand/rules.json` and `allowlist.txt`, never as hand edits of renamed output. After changing the rules, rebuild the codemod commit. The promotion's gate fails until you do. When the base's `scripts/rebrand` differs from the stack's, `fold` assembles with the base's codemod, replays the stack, adds the fold commit, and re-runs the gate on the result with its own committed rules. Whenever the regenerated codemod commit's tree differs from the stack's, the fold sits on the rebuilt stack. Only when that passes does it print the push, with `--force-with-lease` when history was rewritten. `fold` stays the manual fallback for any stack the gate rejects.
 
 To drop a path on purpose, mark it in AUDIT.md and add its pathspec to `scripts/sync/gate-exclude.txt`.
 
 ## After a sync PR merges
 
-After a sync PR merges into `nightly`, move `l3/stack` to the stack tip named in the PR body. Keep `l3/stack` at its current tip after trial-base merges.
-
-```sh
-git push origin <stack tip sha>:refs/heads/l3/stack --force-with-lease=l3/stack:<old tip>
-```
+Nothing. The promotion that ships the sync PR extracts it as a sync checkpoint and moves `l3/stack` onto the synced stack. Trial-base merges never reach `main`, so they never move the stack.
 
 ## Derived files
 
