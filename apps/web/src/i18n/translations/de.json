@@ -138,127 +138,10 @@
     ["variable"],
     " auf dem Server."
   ],
-  "a279312cbf1d834e": "Wartet im ursprünglichen Thread",
-  "ba8d5d38bac36bdf": "Gesendet",
-  "d9fb5f81e4193e31": "Nicht gesendet",
-  "f41c35d5ff8f3efe": "Ohne Senden geschlossen",
-  "d71f604a01deec35": "Fehler",
-  "000365af57580164": "Unverständlich",
-  "a76918a50ac00025": "Fehlende Funktion",
-  "394b8854a9fa8262": "Falsche Dokumentation",
-  "1ba73c78066f8f9d": "Sonstiges",
-  "9dcc6e2b130570c0": "Art",
-  "54fd6e1ac343fa04": "Betreff",
-  "4f7ce0311aa2eebb": "Erwartet",
-  "1e2bc318e2c6a87e": "Tatsächlich passiert",
-  "5c8950f0d328c8dd": "Stattdessen getan",
-  "e8dda92caec01b81": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          [
-            "speaker"
-          ],
-          " · ",
-          [
-            "count"
-          ],
-          " Zeichen"
-        ],
-        "other": [
-          [
-            "speaker"
-          ],
-          " · ",
-          [
-            "count"
-          ],
-          " Zeichen"
-        ]
-      }
-    ]
-  ],
-  "aafff7419638bdb2": "Du",
-  "a0ad371da6de2f3a": "Agent",
-  "0138afc38349e6f1": [
-    "Runde ",
-    [
-      "turn"
-    ],
-    " · ",
-    [
-      "what"
-    ]
-  ],
-  "002e57c78faf6dad": [
-    "Übersicht über ",
-    [
-      "turns",
-      "plural",
-      {
-        "one": [
-          [
-            "turns"
-          ],
-          " letzte Runde"
-        ],
-        "other": [
-          [
-            "turns"
-          ],
-          " letzte Runden"
-        ]
-      }
-    ],
-    ", ",
-    [
-      "textTurns",
-      "plural",
-      {
-        "=0": "ohne Nachrichtentext",
-        "one": "mit dem Nachrichtentext der letzten Runde",
-        "other": [
-          "mit den Nachrichtentexten der letzten ",
-          [
-            "textTurns"
-          ],
-          " Runden"
-        ]
-      }
-    ],
-    [
-      "truncated",
-      "select",
-      {
-        "other": "",
-        "yes": ", passend gekürzt"
-      }
-    ]
-  ],
-  "3f8711cdeceda043": [
-    "Fügt den Text deiner Nachrichten und der Antworten des Agenten aus ",
-    [
-      "textTurns",
-      "plural",
-      {
-        "one": "der letzten Runde",
-        "other": [
-          "den letzten ",
-          [
-            "textTurns"
-          ],
-          " Runden"
-        ]
-      }
-    ],
-    " hinzu."
-  ],
-  "064af21492c230de": "Deine Antwort konnte nicht gesendet werden. Versuche es erneut.",
   "d07e2b7e8fb4477a": "Die Datei konnte nicht geladen werden. Verbinde dich erneut und versuch es noch einmal.",
   "efae3b7c2acd13c8": "Vorschau abgebrochen.",
   "3e707505cd7d6d4c": "Streamende Dateivorschauen sind in dieser Laufzeitumgebung nicht verfügbar.",
+  "a279312cbf1d834e": "Wartet im ursprünglichen Thread",
   "f2fb5b61a63f3149": "Angenommen",
   "883d489d2c10e9c0": ["Für ", ["machine"], " angenommen"],
   "9438f05ee269d191": "Abgelehnt",
@@ -5486,7 +5369,6 @@
   "dd4c9171aa1932db": "Kontext übergeben",
   "93518930036bf744": "Thread geforkt",
   "680804065f42e3a9": "Thread erstellt",
-  "60a950f5df874ecf": "Feedback für das L3-Team",
   "fd895c390f33d87d": "Diesen Thread verschieben",
   "804788512db53b4b": [["target"], " verknüpfen"],
   "3731506899160dae": "Tool-Aufruf",
@@ -9476,12 +9358,6 @@
   "2b36dc7c5be8ad4e": "Nächstes Medium",
   "49e543f73bb88d18": "Verbinde dich erneut mit dieser Umgebung und öffne das Medium noch einmal.",
   "d6b607cda6d4b09c": "Die Umgebung hat eine ungültige Medien-URL zurückgegeben.",
-  "6be55f542547135c": "Diesen Bericht an das L3-Team senden?",
-  "87d0ae0723ba75d1": "Das ist alles, was deinen Rechner verlässt. Erst wenn du auf Senden klickst, wird etwas gesendet.",
-  "bf19826f81484328": "Unterhaltung mitsenden",
-  "ddb7e6f8ce99e657": "Nur wer auf diesem Rechner Agenten ausführen kann, kann den Bericht senden oder ablehnen.",
-  "03c1eb603c112f47": "Nicht senden",
-  "653405e4ed498d9f": "Senden",
   "a2d36524ccd2b5fb": ["Zeilen ", ["lineStart"], "–", ["lineEnd"]],
   "f63fb71a692af97e": "Dateiinhalt",
   "a74ff7b09cc64019": [
@@ -9523,6 +9399,7 @@
   "abd89e9eefedf11b": "Fertig",
   "18d166056c1ab6ff": "Freigabe beenden",
   "7a2d510eac9e4587": "Gastlink abgelaufen",
+  "653405e4ed498d9f": "Senden",
   "a43197fc01c3931b": "Der Thread konnte nicht verschoben werden.",
   "f8aff030f772cdeb": "Rechner, auf dem fortgesetzt wird",
   "95aa1ee493ef0d9d": "Verknüpfte Rechner werden abgefragt…",
@@ -12099,6 +11976,7 @@
   "0f6d03b1323bca27": "Etwas ist schiefgelaufen. Versuche es erneut.",
   "d6cc08524015978e": "Wartet auf Genehmigung",
   "7227c80299491e90": "Gesendet",
+  "d9fb5f81e4193e31": "Nicht gesendet",
   "480022a9b9a61408": "Dieser Link ist abgelaufen oder ungültig",
   "514428a5026a2e75": "Bitte den Besitzer um einen neuen Link. Jeder Link funktioniert in einem Browser.",
   "df5572b5037fcc00": "Dieser Link ist abgelaufen",
@@ -16630,12 +16508,6 @@
   "d3866ead082d14e5": "Tastenkürzel hinzufügen",
   "d4345c90894a3220": "keybindings.json öffnen",
   "e56a8d51219efaa0": "Keine Tastenkürzel entsprechen deiner Suche.",
-  "30744965b7824336": "Aus",
-  "67b629d0f2dcabdb": "Wenn ich darum bitte",
-  "7649181bd2173f19": "Automatisch",
-  "e89e916e8f20bd6a": "Agenten senden kein Feedback an das L3-Team.",
-  "37005ef7d499c1de": "Wenn du darum bittest, zeigen Agenten dir einen kurzen Bericht über L3 Code und senden ihn mit deiner Zustimmung an das L3-Team.",
-  "1fee14b0238826e7": "Agenten melden auch selbstständig Probleme mit L3 Code, auf die sie stoßen, etwa ein fehlgeschlagenes L3-Tool.",
   "9d32746c0e493ffb": "Beta",
   "305873990baf4738": "Threads in der Seitenleiste in Projektordnern gruppieren. Angeheftete Threads bleiben oben, Zurückgestellte und Erledigte bleiben unter den Ordnern.",
   "ccc1e5c173b087a2": "Schlichte Seitenleiste (nach Projekt gruppieren)",
@@ -16656,8 +16528,6 @@
   "a9a30551ce8c448f": "Simlock-Geräte-Hosts",
   "0ffbdea67c7a8e57": "Auf einem Mac neue Worktrees aus einem im L3-Home-Ordner zwischengespeicherten Checkout klonen, statt jede Datei zu schreiben. Verwendet den normalen Git-Checkout, wenn das nicht geht. Beim Ausschalten wird der Cache gelöscht.",
   "eaa192350a5a77de": "Schneller Worktree-Checkout",
-  "c883c4e2a030429c": "Die ausgewählten Rechner verwenden unterschiedliche Modi für Agenten-Feedback.",
-  "81db114dcfa23e26": "Agenten-Feedback",
   "2c6c065ff33cd75e": "Teile einen Thread mit einem Gast, der ihn live im Browser verfolgt und dir Nachrichten zur Freigabe sendet. Gäste müssen diesen Server erreichen können. Wenn du die Funktion deaktivierst, werden alle Gastlinks ungültig.",
   "bff0033ea41eb38e": [
     "Lass Agenten hier auf deinen anderen Rechnern arbeiten und deren Agenten hier. Schalte es für jeden Rechner ein und verknüpfe sie dann unter",
@@ -17113,6 +16983,7 @@
   "1381f649a54865d2": "Name",
   "82b10d50406f35b8": "Der gemeinsame Name dieser Projektgruppe in der Seitenleiste und in Thread-Listen.",
   "5c0bce378e4ca231": "Projektname auf Standard zurücksetzen",
+  "7649181bd2173f19": "Automatisch",
   "6776ca527dd2a19f": "Projektsymbol auf Standard zurücksetzen",
   "5529e66f8d55eb10": "Projektsymbol auswählen",
   "93e0eb836924340b": "Datei für Projektsymbol auswählen",
@@ -19391,6 +19262,7 @@
   "a086e2c3cf2cb8b4": "Die Worktrees dieses Projekts behalten, bis du sie manuell löschst.",
   "aefb897336d83a00": "Diese Regeln für dieses Projekt verwenden.",
   "4b79ca149209a529": "Die Worktree-Bereinigungseinstellungen jedes Rechners verwenden.",
+  "30744965b7824336": "Aus",
   "7d8ffe2859155d11": "Benutzerdefiniert",
   "152b32038c047f5d": "Worktrees gelöschter Threads löschen",
   "b56e53355a6f79d5": "Ungenutzte Worktrees entfernen, wenn aktive oder archivierte Threads gelöscht werden. Worktrees mit lokalen Änderungen bleiben erhalten.",
@@ -20294,7 +20166,6 @@
   "85f5f7c3376675f8": "Willkommensseite",
   "52cc0414cbdbfbcf": "onboarding einrichtung erster start erste schritte agenten import projekte",
   "ed563ada609c0b4a": "logs traces prozesse ressourcenverlauf fehler spans cpu speicher",
-  "151694c78cda6562": "bericht fehler problem l3 team senden feedback agenten tools automatisch wenn ich darum bitte",
   "5201b8c26ff58c79": "tastenkürzel hotkeys befehle tastenzuweisungen json",
   "fd99201d73f2bd1d": "fenster aufnahme bildschirmfoto",
   "e3a45cb8f4591ace": "App-Text einbeziehen",
@@ -20945,6 +20816,7 @@
   "28b61d66af6934a2": "Cache-Lesen",
   "8a51da6d48b38844": "Cache-Schreiben",
   "0d0ebe731397aaf5": "Ausgabe",
+  "1ba73c78066f8f9d": "Sonstiges",
   "d1d1a52cef61e4ec": "Standard",
   "713e62905a105d79": "Schnell",
   "b451c62a2d45932a": "Ultraschnell",

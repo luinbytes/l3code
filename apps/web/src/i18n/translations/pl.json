@@ -138,187 +138,10 @@
     ["variable"],
     " na serwerze."
   ],
-  "a279312cbf1d834e": "Oczekiwanie w pierwotnym wątku",
-  "ba8d5d38bac36bdf": "Wysłano",
-  "d9fb5f81e4193e31": "Nie wysłano",
-  "f41c35d5ff8f3efe": "Zamknięto bez wysyłania",
-  "d71f604a01deec35": "Błąd",
-  "000365af57580164": "Mylące",
-  "a76918a50ac00025": "Brakująca funkcja",
-  "394b8854a9fa8262": "Błędna dokumentacja",
-  "1ba73c78066f8f9d": "Inne",
-  "9dcc6e2b130570c0": "Rodzaj",
-  "54fd6e1ac343fa04": "Temat",
-  "4f7ce0311aa2eebb": "Oczekiwane",
-  "1e2bc318e2c6a87e": "Co się stało",
-  "5c8950f0d328c8dd": "Zrobił zamiast tego",
-  "e8dda92caec01b81": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [
-          [
-            "speaker"
-          ],
-          " · ",
-          [
-            "count"
-          ],
-          " znaki"
-        ],
-        "many": [
-          [
-            "speaker"
-          ],
-          " · ",
-          [
-            "count"
-          ],
-          " znaków"
-        ],
-        "one": [
-          [
-            "speaker"
-          ],
-          " · ",
-          [
-            "count"
-          ],
-          " znak"
-        ],
-        "other": [
-          [
-            "speaker"
-          ],
-          " · ",
-          [
-            "count"
-          ],
-          " znaków"
-        ]
-      }
-    ]
-  ],
-  "aafff7419638bdb2": "Ty",
-  "a0ad371da6de2f3a": "Agent",
-  "0138afc38349e6f1": [
-    "Tura ",
-    [
-      "turn"
-    ],
-    " · ",
-    [
-      "what"
-    ]
-  ],
-  "002e57c78faf6dad": [
-    "Zarys: ",
-    [
-      "turns",
-      "plural",
-      {
-        "few": [
-          [
-            "turns"
-          ],
-          " ostatnie tury"
-        ],
-        "many": [
-          [
-            "turns"
-          ],
-          " ostatnich tur"
-        ],
-        "one": [
-          [
-            "turns"
-          ],
-          " ostatnia tura"
-        ],
-        "other": [
-          [
-            "turns"
-          ],
-          " ostatnich tur"
-        ]
-      }
-    ],
-    ", ",
-    [
-      "textTurns",
-      "plural",
-      {
-        "=0": "brak tekstu wiadomości",
-        "few": [
-          "tekst ostatnich ",
-          [
-            "textTurns"
-          ],
-          " tur"
-        ],
-        "many": [
-          "tekst ostatnich ",
-          [
-            "textTurns"
-          ],
-          " tur"
-        ],
-        "one": "tekst ostatniej tury",
-        "other": [
-          "tekst ostatnich ",
-          [
-            "textTurns"
-          ],
-          " tur"
-        ]
-      }
-    ],
-    [
-      "truncated",
-      "select",
-      {
-        "other": "",
-        "yes": ", skrócono, by zmieścić"
-      }
-    ]
-  ],
-  "3f8711cdeceda043": [
-    "Dodaje tekst Twoich wiadomości i odpowiedzi agenta ",
-    [
-      "textTurns",
-      "plural",
-      {
-        "few": [
-          "z ostatnich ",
-          [
-            "textTurns"
-          ],
-          " wymian"
-        ],
-        "many": [
-          "z ostatnich ",
-          [
-            "textTurns"
-          ],
-          " wymian"
-        ],
-        "one": "z ostatniej wymiany",
-        "other": [
-          "z ostatnich ",
-          [
-            "textTurns"
-          ],
-          " wymian"
-        ]
-      }
-    ],
-    "."
-  ],
-  "064af21492c230de": "Nie udało się wysłać odpowiedzi. Spróbuj ponownie.",
   "d07e2b7e8fb4477a": "Nie udało się wczytać pliku. Połącz się ponownie i spróbuj jeszcze raz.",
   "efae3b7c2acd13c8": "Anulowano podgląd.",
   "3e707505cd7d6d4c": "Strumieniowe podglądy plików są niedostępne w tym środowisku uruchomieniowym.",
+  "a279312cbf1d834e": "Oczekiwanie w pierwotnym wątku",
   "f2fb5b61a63f3149": "Zaakceptowano",
   "883d489d2c10e9c0": ["Zaakceptowano dla ", ["machine"]],
   "9438f05ee269d191": "Odrzucono",
@@ -6205,7 +6028,6 @@
   "dd4c9171aa1932db": "Kontekst przekazany",
   "93518930036bf744": "Wątek sforkowany",
   "680804065f42e3a9": "Utworzono wątek",
-  "60a950f5df874ecf": "Opinia dla zespołu L3",
   "fd895c390f33d87d": "Przenieś ten wątek",
   "804788512db53b4b": ["Podłącz ", ["target"]],
   "3731506899160dae": "Wywołanie narzędzia",
@@ -10435,12 +10257,6 @@
   "2b36dc7c5be8ad4e": "Następne multimedia",
   "49e543f73bb88d18": "Połącz ponownie z tym środowiskiem i otwórz multimedia ponownie.",
   "d6b607cda6d4b09c": "Środowisko zwróciło nieprawidłowy adres URL multimediów.",
-  "6be55f542547135c": "Wysłać ten raport zespołowi L3?",
-  "87d0ae0723ba75d1": "To wszystko, co opuszcza Twój komputer. Nic nie zostanie wysłane, dopóki nie naciśniesz Wyślij.",
-  "bf19826f81484328": "Dołącz rozmowę",
-  "ddb7e6f8ce99e657": "Tylko ktoś, kto może uruchamiać agentów na tym komputerze, może go wysłać lub odrzucić.",
-  "03c1eb603c112f47": "Nie wysyłaj",
-  "653405e4ed498d9f": "Wyślij",
   "a2d36524ccd2b5fb": ["Wiersze ", ["lineStart"], "–", ["lineEnd"]],
   "f63fb71a692af97e": "Zawartość pliku",
   "a74ff7b09cc64019": [
@@ -10486,6 +10302,7 @@
   "abd89e9eefedf11b": "Gotowe",
   "18d166056c1ab6ff": "Przestań udostępniać",
   "7a2d510eac9e4587": "Link gościa wygasł",
+  "653405e4ed498d9f": "Wyślij",
   "a43197fc01c3931b": "Nie udało się przenieść wątku.",
   "f8aff030f772cdeb": "Komputer, na którym kontynuować",
   "95aa1ee493ef0d9d": "Odpytywanie powiązanych komputerów…",
@@ -13116,6 +12933,7 @@
   "0f6d03b1323bca27": "Coś poszło nie tak. Spróbuj ponownie.",
   "d6cc08524015978e": "Oczekiwanie na zatwierdzenie",
   "7227c80299491e90": "Wysłano",
+  "d9fb5f81e4193e31": "Nie wysłano",
   "480022a9b9a61408": "Ten link wygasł lub jest nieprawidłowy",
   "514428a5026a2e75": "Poproś właściciela o nowy link. Każdy link działa w jednej przeglądarce.",
   "df5572b5037fcc00": "Ten link wygasł",
@@ -18041,12 +17859,6 @@
   "d3866ead082d14e5": "Dodaj skrót klawiszowy",
   "d4345c90894a3220": "Otwórz keybindings.json",
   "e56a8d51219efaa0": "Żaden skrót nie pasuje do Twojego wyszukiwania.",
-  "30744965b7824336": "Wyłączone",
-  "67b629d0f2dcabdb": "Kiedy o to poproszę",
-  "7649181bd2173f19": "Automatyczne",
-  "e89e916e8f20bd6a": "Agenci nie wysyłają zespołowi L3 żadnych informacji zwrotnych.",
-  "37005ef7d499c1de": "Gdy o to poprosisz, agenci pokazują Ci krótki raport o L3 Code i wysyłają go zespołowi L3, jeśli wyrazisz zgodę.",
-  "1fee14b0238826e7": "Agenci zgłaszają też samodzielnie napotkane problemy z L3 Code, na przykład narzędzie L3, które zawiodło.",
   "9d32746c0e493ffb": "Beta",
   "305873990baf4738": "Grupuj wątki panelu bocznego w foldery projektów. Przypięte wątki zostają na górze, a Uśpione i Dokończone pod folderami.",
   "ccc1e5c173b087a2": "Nieciekawy panel boczny (grupowanie po projekcie)",
@@ -18067,8 +17879,6 @@
   "a9a30551ce8c448f": "Hosty urządzeń Simlock",
   "0ffbdea67c7a8e57": "Na Macu nowe worktree są klonowane z checkoutu przechowywanego w folderze katalogu domowego L3, zamiast zapisywać każdy plik po kolei. Gdy nie jest to możliwe, używany jest zwykły checkout gita. Wyłączenie usuwa ten cache.",
   "eaa192350a5a77de": "Szybki checkout worktree",
-  "c883c4e2a030429c": "Wybrane komputery używają różnych trybów informacji zwrotnej agentów.",
-  "81db114dcfa23e26": "Informacje zwrotne agentów",
   "2c6c065ff33cd75e": "Udostępnij wątek gościowi, który może śledzić go na żywo w przeglądarce i wysyłać wiadomości do Twojej akceptacji. Goście muszą mieć dostęp do tego serwera. Wyłączenie tej funkcji dezaktywuje wszystkie linki dla gości.",
   "bff0033ea41eb38e": [
     "Pozwól agentom tutaj pracować na Twoich innych komputerach i odwrotnie. Włącz to osobno na każdym komputerze, po czym powiąż je w",
@@ -18534,6 +18344,7 @@
   "1381f649a54865d2": "Nazwa",
   "82b10d50406f35b8": "Współdzielona nazwa tej grupy projektów w panelu bocznym i listach wątków.",
   "5c0bce378e4ca231": "Resetuj nazwę projektu do wartości domyślnej",
+  "7649181bd2173f19": "Automatyczne",
   "6776ca527dd2a19f": "Resetuj ikonę projektu do wartości domyślnej",
   "5529e66f8d55eb10": "Wybierz ikonę projektu",
   "93e0eb836924340b": "Wybierz plik ikony projektu",
@@ -20864,6 +20675,7 @@
   "a086e2c3cf2cb8b4": "Zachowuj worktree tego projektu, dopóki nie usuniesz ich ręcznie.",
   "aefb897336d83a00": "Użyj tych reguł dla tego projektu.",
   "4b79ca149209a529": "Użyj ustawień czyszczenia worktree każdego komputera.",
+  "30744965b7824336": "Wyłączone",
   "7d8ffe2859155d11": "Niestandardowe",
   "152b32038c047f5d": "Usuwaj worktree z usuniętymi wątkami",
   "b56e53355a6f79d5": "Usuwaj nieużywane worktree po usunięciu aktywnych lub zarchiwizowanych wątków. Worktree z lokalnymi zmianami są zachowywane.",
@@ -21796,7 +21608,6 @@
   "85f5f7c3376675f8": "Strona powitalna",
   "52cc0414cbdbfbcf": "onboarding konfiguracja pierwsze uruchomienie zaczynamy agenci import projekty",
   "ed563ada609c0b4a": "logi trace'y procesy historia zasobów awarie spany cpu pamięć",
-  "151694c78cda6562": "zgłoś błąd problem zespół l3 wyślij opinię agenci narzędzia automatycznie kiedy poproszę",
   "5201b8c26ff58c79": "skróty klawiszowe skróty komendy powiązania json",
   "fd99201d73f2bd1d": "okno przechwytywanie zrzut ekranu",
   "e3a45cb8f4591ace": "Dołącz tekst aplikacji",
@@ -22526,6 +22337,7 @@
   "28b61d66af6934a2": "Odczyt cache",
   "8a51da6d48b38844": "Zapis cache",
   "0d0ebe731397aaf5": "Wyjście",
+  "1ba73c78066f8f9d": "Inne",
   "d1d1a52cef61e4ec": "Standard",
   "713e62905a105d79": "Szybki",
   "b451c62a2d45932a": "Ultra szybki",
