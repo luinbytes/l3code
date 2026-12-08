@@ -3,6 +3,9 @@
 # Run: bash scripts/sync/extract.test.sh (needs node for the gate's stand-in codemod)
 set -euo pipefail
 
+# The self-check controls these variables because the bootstrap guard reads them.
+unset CI GITHUB_ACTIONS
+
 here=$(cd "$(dirname "$0")" && pwd)
 script="$here/sync-upstream.sh"
 publish="$here/publish.sh"
