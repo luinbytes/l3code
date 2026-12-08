@@ -16,6 +16,8 @@ Usage: scripts/sync/publish.sh [options]
   --board                post to the Board using local Vercel authentication if needed
   --no-board             skip the Board post
   --dry-run              verify local inputs and print planned writes without contacting services
+  --stack <sha>          publish this extracted l3/stack tip from --bundle instead of a sync branch
+  --stack-from <sha>     the l3/stack tip it was extracted from (the push lease)
   -h, --help             show this help
 EOF
 }
@@ -35,10 +37,12 @@ manifest=""
 blocked=0
 board=auto
 dry_run=0
+stack_candidate=""
+stack_from=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --branch | --base | --main-sha | --upstream-sha | --bundle | --report | --manifest)
+    --branch | --base | --main-sha | --upstream-sha | --bundle | --report | --manifest | --stack | --stack-from)
       [[ $# -ge 2 && -n "$2" ]] || die "$1 needs a value"
       case "$1" in
         --branch) branch=$2 ;;
@@ -48,6 +52,8 @@ while [[ $# -gt 0 ]]; do
         --bundle) bundle=$2 ;;
         --report) report=$2 ;;
         --manifest) manifest=$2 ;;
+        --stack) stack_candidate=$2 ;;
+        --stack-from) stack_from=$2 ;;
       esac
       shift 2 ;;
     --blocked) blocked=1; shift ;;
@@ -75,6 +81,108 @@ fi
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/l3-sync-publish.XXXXXX")
 trap 'rm -rf "$work"' EXIT
+
+print_command() {
+  printf '$'
+  printf ' %q' "$@"
+  printf '\n'
+}
+
+run() {
+  if [[ $dry_run -eq 1 ]]; then print_command "$@"; else "$@"; fi
+}
+
+require_origin() {
+  push_urls=$(git remote get-url --push --all origin)
+  case "$push_urls" in
+    https://github.com/luinbytes/l3code | https://github.com/luinbytes/l3code.git) ;;
+    *) die "origin must have one HTTPS push URL for $repo" ;;
+  esac
+}
+
+# codemod_of <stack>: the codemod commit on the stack's first-parent line, on a single upstream parent,
+# with only linear commits after it.
+codemod_of() {
+  local codemod
+  codemod=$(git log -1 --first-parent --format=%H -E --grep='^chore\(sync\): apply the L3 rebrand codemod' "$1")
+  [[ -n "$codemod" && "$(git log -1 --format=%s "$codemod")" == "chore(sync): apply the L3 rebrand codemod"* &&
+    "$(git rev-list --parents -n 1 "$codemod" | wc -w | tr -d ' ')" == 2 &&
+    -z "$(git rev-list --merges "$codemod..$1")" ]] ||
+    die "$1 must be one codemod commit on upstream followed by a linear stack"
+  echo "$codemod"
+}
+
+# Publishes a candidate extracted by a credential-free job. Runs no candidate code: it checks the
+# bundle, the tree on gated paths and the history shape, then pushes with an exact lease.
+publish_stack() {
+  local value fetched line tree_diff codemod old_codemod adopt subject resolved shape="" commit from
+  local -a excludes
+  for value in "$stack_candidate" "$stack_from" "$main_sha"; do
+    [[ "$value" =~ ^[0-9a-f]{40}$ ]] || die "--stack, --stack-from and --main-sha need full SHAs"
+  done
+  [[ -n "$bundle" ]] || die "--stack needs --bundle"
+  [[ "$(git rev-parse --verify --quiet refs/remotes/origin/l3/stack)" == "$stack_from" ]] ||
+    die "origin/l3/stack is not at $stack_from; extract again from its current tip"
+  git merge-base --is-ancestor "$main_sha" refs/remotes/origin/main || die "$main_sha is not on origin/main"
+  [[ "$(git bundle list-heads "$bundle")" == "$stack_candidate refs/heads/l3-stack-candidate" ]] ||
+    die "the bundle must hold only refs/heads/l3-stack-candidate at $stack_candidate"
+  git bundle verify --quiet "$bundle"
+  git fetch --quiet --no-tags -- "$bundle" refs/heads/l3-stack-candidate
+  fetched=$(git rev-parse --verify 'FETCH_HEAD^{commit}')
+  [[ "$fetched" == "$stack_candidate" ]] || die "the bundle holds $fetched, not $stack_candidate"
+
+  # Keep in step with DERIVED_EXCLUDES in sync-upstream.sh; gate-exclude.txt comes from the target.
+  excludes=(':(top,exclude)pnpm-lock.yaml' ':(top,exclude,glob)apps/web/src/i18n/translations/*.json'
+    ':(top,exclude,glob)apps/mobile/src/i18n/translations/*.json' ':(top,exclude,glob)apps/desktop/src/i18n/translations/*.json')
+  while IFS= read -r line; do
+    line=$(printf '%s' "$line" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+    [[ -z "$line" || "$line" == "#"* ]] || excludes+=(":(top,exclude)$line")
+  done < <(git show "$main_sha:scripts/sync/gate-exclude.txt" 2>/dev/null || true)
+  tree_diff=$(git diff-tree -r --name-status --no-renames --ignore-submodules=none "$stack_candidate" "$main_sha" -- . "${excludes[@]}")
+  if [[ -n "$tree_diff" ]]; then
+    printf '%s\n' "$tree_diff" >&2
+    die "$stack_candidate differs from $main_sha on gated paths"
+  fi
+
+  codemod=$(codemod_of "$stack_candidate")
+  if git merge-base --is-ancestor "$stack_from" "$stack_candidate"; then
+    shape="fast-forward from $stack_from"
+    for commit in $(git rev-list "$stack_from..$stack_candidate"); do
+      from=$(git log -1 --format='%(trailers:key=L3-Extracted-From,valueonly,separator=%x20)' "$commit")
+      if ! [[ "$from" =~ ^[0-9a-f]{40}$ ]] || ! git merge-base --is-ancestor "$from" "$main_sha"; then
+        die "$commit does not name a checkpoint on $main_sha in L3-Extracted-From"
+      fi
+    done
+  else
+    # A rebase must sit on the stack a merged sync PR adopted, on an upstream base that moved forward.
+    old_codemod=$(codemod_of "$stack_from")
+    git merge-base --is-ancestor "$old_codemod^" "$codemod^" ||
+      die "$stack_candidate moves the upstream base backwards"
+    while read -r adopt subject; do
+      [[ "$subject" == "chore(sync): adopt upstream "* ]] || continue
+      for resolved in "$adopt^2" "$adopt^2^"; do
+        resolved=$(git rev-parse --verify --quiet "$resolved^{commit}") || continue
+        if git merge-base --is-ancestor "$codemod" "$resolved" &&
+          git merge-base --is-ancestor "$resolved" "$stack_candidate"; then
+          shape="rebase onto $resolved, adopted by $adopt"
+        fi
+      done
+    done < <(git log --format='%H %s' --fixed-strings --grep='chore(sync): adopt upstream ' "$main_sha" "^$stack_from")
+    [[ -n "$shape" ]] || die "$stack_candidate neither extends $stack_from nor sits on a stack adopted on $main_sha"
+    from=$(git log -1 --format='%(trailers:key=L3-Extracted-From,valueonly,separator=%x20)' "$stack_candidate")
+    if ! [[ "$from" =~ ^[0-9a-f]{40}$ ]] || ! git merge-base --is-ancestor "$from" "$main_sha"; then
+      die "$stack_candidate does not name a checkpoint on $main_sha in L3-Extracted-From"
+    fi
+  fi
+  echo "Verified $stack_candidate: $shape, same gated tree as $main_sha."
+  require_origin
+  run git push origin "$stack_candidate:refs/heads/l3/stack" "--force-with-lease=refs/heads/l3/stack:$stack_from"
+}
+
+if [[ -n "$stack_candidate$stack_from" ]]; then
+  publish_stack
+  exit 0
+fi
 
 blocked_sha=""
 if [[ -n "$manifest" ]]; then
@@ -178,21 +286,7 @@ else
   [[ -s "$report" ]] || die "missing PR report: $report"
 fi
 
-push_urls=$(git remote get-url --push --all origin)
-case "$push_urls" in
-  https://github.com/luinbytes/l3code | https://github.com/luinbytes/l3code.git) ;;
-  *) die "origin must have one HTTPS push URL for $repo" ;;
-esac
-
-print_command() {
-  printf '$'
-  printf ' %q' "$@"
-  printf '\n'
-}
-
-run() {
-  if [[ $dry_run -eq 1 ]]; then print_command "$@"; else "$@"; fi
-}
+require_origin
 
 # shellcheck disable=SC2016 # Resolver commands show literal shell expressions.
 write_issue_body() {
