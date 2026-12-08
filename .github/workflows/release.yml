@@ -284,7 +284,7 @@ jobs:
           ORG_GRADLE_PROJECT_reactNativeArchitectures: armeabi-v7a,arm64-v8a
         run: |
           IFS=. read -r major minor patch <<< "$VERSION"
-          if (( minor > 999 || patch > 999 )); then
+          if (( ${#minor} > 3 || ${#patch} > 3 )); then
             echo "::error::Android versionCode needs minor and patch below 1000."
             exit 1
           fi
