@@ -43,7 +43,7 @@ Options:
   --keep-upstream <path> finish: permit leaving this path upstream (repeatable)
   --decisions <file>    finish: read keep-upstream decisions with a stack SHA, path and reason
   --date <YYYYMMDD>     sync: branch date (default today, UTC)
-  --since <ref>         sync/finish/extract: checkpoint a trailer-less stack reproduces (one-time bootstrap)
+  --since <ref>         sync/finish/extract: checkpoint a stack without any trailer reproduces (one-time bootstrap)
   --no-gate             extract: skip the codemod gate (tree arithmetic only; never prints a push)
   -h, --help            show this help
 
@@ -177,18 +177,27 @@ if [[ $command_name == finish ]]; then
     def sha: type == "string" and test("\\A[0-9a-f]{40}\\z");
     select(length == 1) | .[0]
     | select(type == "object" and .schema_version == 1 and .sync_branch == $branch
-             and (if has("base_branch") then .base_branch == $base else true end))
+             and (if has("base_branch") then .base_branch == $base else true end)
+             and (if has("extract_since") then .extract_since | sha else true end))
     | [.upstream_sha, .main_sha, .stack_sha, .codemod_source_sha, .codemod_sha, .last_clean_sha] as $refs
     | select(all($refs[]; sha) and
              (.remaining_shas | type == "array" and length > 0 and all(.[]; sha)) and
              .first_conflicting_sha == .remaining_shas[0])
-    | ($refs | join(" ")), .remaining_shas[]
+    | ($refs + [.extract_since // "-"] | join(" ")), .remaining_shas[]
   ' "$manifest"); then
     echo "sync-upstream: invalid manifest for $sync_branch on base $base: $manifest" >&2
     exit 1
   fi
-  read -r upstream_ref pinned_main pinned_stack codemod_from new_codemod_commit last_clean_sha \
+  read -r upstream_ref pinned_main pinned_stack codemod_from new_codemod_commit last_clean_sha manifest_since \
     <<<"${manifest_refs%%$'\n'*}"
+  if [[ $manifest_since != - ]]; then
+    # The sync extracted a trailer-less stack from this checkpoint; finish must start there too.
+    if [[ -n "$since" && "$(git rev-parse --verify --quiet --end-of-options "$since^{commit}")" != "$manifest_since" ]]; then
+      echo "sync-upstream: --since must match the manifest's extract_since $manifest_since" >&2
+      exit 64
+    fi
+    since=$manifest_since
+  fi
   manifest_remaining=${manifest_refs#*$'\n'}
   main_ref=${main_ref:-$pinned_main}
 elif [[ -n "$sync_branch" ]]; then
@@ -248,6 +257,7 @@ resolve() {
 upstream_sha=$(resolve "$upstream_ref")
 main_sha=$(resolve "$main_ref")
 stack_sha=$(resolve "$stack_ref")
+if [[ -n "$since" ]]; then since=$(resolve "$since"); fi
 # The stack as read from --stack; sync and finish extend it in memory up to their base commit.
 stack_source=$stack_sha
 if [[ $command_name == finish ]]; then
@@ -487,7 +497,7 @@ write_blocked_manifest() {
     --arg stack "$stack_sha" --arg stack_source "$stack_source" --arg source "$codemod_source" --arg codemod "$new_codemod_commit" \
     --arg branch "$sync_branch" --arg last_clean "$last_clean_sha" --arg first "$conflict_commit" \
     --argjson commits_behind "$upstream_count" --slurpfile commits "$work/remaining.jsonl" \
-    --slurpfile auto_resolved_ud "$work/auto-resolved.jsonl" '
+    --arg since "$since" --slurpfile auto_resolved_ud "$work/auto-resolved.jsonl" '
       {
         schema_version: 1, upstream_sha: $upstream, main_sha: $main, base_branch: $base, stack_ref: $stack_ref,
         stack_sha: $stack, stack_source_sha: $stack_source, codemod_source_sha: $source, codemod_sha: $codemod, sync_branch: $branch,
@@ -500,7 +510,7 @@ write_blocked_manifest() {
           hunks: ([$commits[].conflicts[].hunks] | add // 0),
           auto_resolved_ud: ($auto_resolved_ud | length)
         }
-      }
+      } + (if $since == "" then {} else {extract_since: $since} end)
     ' >"$temp" || ! mv -f "$temp" "$manifest"; then
     rm -f "$temp"
     echo "sync-upstream: could not write the manifest $manifest" >&2
@@ -568,7 +578,35 @@ extract_fail() {
 # Every commit object extraction writes is pinned to UTF-8, whatever the local Git configuration says.
 xgit() { git -c i18n.commitEncoding=UTF-8 -c i18n.logOutputEncoding=UTF-8 -c log.showSignature=false "$@"; }
 TRAILER=L3-Extracted-From
-ADOPT_PATTERN='^chore\(sync\): adopt upstream ([0-9a-f]{7,40})$'
+ADOPT_PREFIX='chore(sync): adopt upstream '
+ADOPT_PATTERN='^chore\(sync\): adopt upstream ([0-9a-f]{4,40})$'
+
+# extracted_from <commit>: the L3-Extracted-From values in its trailer block, space-separated. The block
+# is the last paragraph after the subject, made only of "Key: value" lines (or indented continuations).
+# Parsed here, not by Git, so trailer.* settings (separators, key aliases) never change the result.
+# Keep in step with extracted_from in publish.sh.
+extracted_from() {
+  git cat-file commit "$1" | awk -v key="$TRAILER: " '
+    !body { if ($0 == "") body = 1; next }
+    { line[++n] = $0 }
+    END {
+      while (n > 0 && line[n] == "") n--
+      for (start = n; start > 0 && line[start] != ""; start--) ;
+      if (start == 0) exit
+      for (i = start + 1; i <= n; i++) if (line[i] !~ /^[A-Za-z0-9-]+: / && line[i] !~ /^[ \t]/) exit
+      for (i = start + 1; i <= n; i++) if (index(line[i], key) == 1) { printf "%s%s", sep, substr(line[i], length(key) + 1); sep = " " }
+    }'
+}
+
+# stack_trailer <tip>: the newest L3-Extracted-From value on the stack after its codemod commit (load_stack first).
+stack_trailer() {
+  local commit from=""
+  for commit in $(git rev-list --first-parent "$codemod_commit..$1"); do
+    from=$(extracted_from "$commit")
+    [[ -z "$from" ]] || break
+  done
+  printf '%s' "$from"
+}
 
 # checkpoint_identity <checkpoint>: author and dates every commit extracted from it carries.
 x_name="" x_email="" x_author_date="" x_commit_date=""
@@ -579,12 +617,12 @@ checkpoint_identity() {
   x_commit_date=$(xgit log -1 --date=raw --format=%cd "$1")
 }
 
-# commit_checkpoint <tree> <parent> <checkpoint>: deterministic commit; sets x_new.
+# commit_checkpoint <tree> <parent> <checkpoint> [subject]: deterministic commit; sets x_new.
 x_new=""
 commit_checkpoint() {
-  local tree=$1 parent=$2 checkpoint=$3 subject title number pr_pattern='^Merge pull request #([0-9]+) from '
-  subject=$(xgit log -1 --format=%s "$checkpoint")
-  if [[ "$subject" =~ $pr_pattern ]]; then
+  local tree=$1 parent=$2 checkpoint=$3 subject=${4:-} title number pr_pattern='^Merge pull request #([0-9]+) from '
+  [[ -n "$subject" ]] || subject=$(xgit log -1 --format=%s "$checkpoint")
+  if [[ -z "${4:-}" && "$subject" =~ $pr_pattern ]]; then
     number=${BASH_REMATCH[1]}
     title=$(xgit log -1 --format=%b "$checkpoint" | sed -n '/[^[:space:]]/{p;q;}')
     [[ -z "$title" ]] || subject="$title (#$number)"
@@ -610,11 +648,19 @@ replay_commit() {
     xgit commit-tree --no-gpg-sign "$tree" -p "$parent" -F "$work/replay-message")
 }
 
-# provenance_key <commit>: the checkpoint its trailer names, or its subject for legacy commits.
+# provenance_key <commit>: the checkpoint its trailer names, or the stable patch ID of a legacy commit.
+# A subject proves nothing about the patch, so a legacy commit only matches the same change.
 provenance_key() {
   local from
-  from=$(xgit log -1 --format="%(trailers:key=$TRAILER,valueonly,separator=%x20)" "$1")
-  if [[ -n "$from" ]]; then echo "t $from"; else echo "s $(xgit log -1 --format=%s "$1")"; fi
+  from=$(extracted_from "$1")
+  if [[ -n "$from" ]]; then
+    echo "t $from"
+  else
+    from=$(xgit -c diff.indentHeuristic=true -c diff.suppressBlankEmpty=false diff-tree -p -a -r --no-commit-id \
+      --no-renames --no-color --no-ext-diff --no-textconv --full-index -U3 --diff-algorithm=myers \
+      --src-prefix=a/ --dst-prefix=b/ "$1" | git patch-id --stable)
+    echo "p ${from%% *}"
+  fi
 }
 count_key() { grep -cFx -- "$1" "$2" || true; }
 
@@ -641,16 +687,27 @@ compose_tree() {
 # trusting --upstream. Sets x_adopt (empty for an ordinary PR), x_resolved and x_adopted_base.
 x_adopt="" x_resolved="" x_adopted_base=""
 sync_adoption() {
-  local checkpoint=$1 previous=$2 sha subject short="" codemod
+  local checkpoint=$1 previous=$2 sha parents subject short="" codemod claims=""
   x_adopt=""
-  while read -r sha subject; do
-    [[ "$subject" =~ $ADOPT_PATTERN ]] || continue
+  # Every commit whose subject claims an adoption must verify. A merge is the adopt commit; a single-parent
+  # one must belong to the stack it adopted (an extracted sync residue carried by a later sync).
+  while IFS=$'\t' read -r sha parents subject; do
+    [[ "$subject" == "$ADOPT_PREFIX"* ]] || continue
+    if [[ "$parents" != *' '* ]]; then
+      claims="$claims $sha"
+      continue
+    fi
     [[ -z "$x_adopt" ]] || extract_fail "$checkpoint brings more than one adopt commit ($x_adopt, $sha)"
+    [[ "$parents" != *' '*' '* && "$subject" =~ $ADOPT_PATTERN ]] ||
+      extract_fail "$sha claims an adoption (\"$subject\") but is not a two-parent adopt commit naming an upstream SHA"
     x_adopt=$sha
     short=${BASH_REMATCH[1]}
-  done < <(xgit log --format='%H %s' --fixed-strings --grep='chore(sync): adopt upstream ' "$checkpoint" "^$previous")
-  [[ -n "$x_adopt" ]] || return 0
-  x_resolved=$(git rev-parse --verify --quiet "$x_adopt^2") || extract_fail "adopt commit $x_adopt has no second parent"
+  done < <(xgit log --format='%H%x09%P%x09%s' --fixed-strings --grep="$ADOPT_PREFIX" "$checkpoint" "^$previous")
+  if [[ -z "$x_adopt" ]]; then
+    [[ -z "$claims" ]] || extract_fail "$checkpoint brings${claims} with an adopt subject but no adopt commit"
+    return 0
+  fi
+  x_resolved=$(git rev-parse "$x_adopt^2")
   if [[ "$(xgit log -1 --format=%s "$x_resolved")" == 'chore(sync): regenerate the lockfile and i18n catalogs' ]]; then
     x_resolved=$(git rev-parse "$x_resolved^")
   fi
@@ -662,6 +719,10 @@ sync_adoption() {
     extract_fail "adopt commit $x_adopt names upstream $short, but its codemod commit $codemod sits on ${x_adopted_base:-nothing}"
   git merge-base --is-ancestor "$x_adopted_base" "$upstream_sha" ||
     extract_fail "$upstream_ref does not contain $x_adopted_base, the upstream base $checkpoint adopted; fetch upstream"
+  for sha in $claims; do
+    git merge-base --is-ancestor "$sha" "$x_resolved" ||
+      extract_fail "$sha has an adopt subject but is neither the adopt commit $x_adopt nor part of the stack it adopted"
+  done
 }
 
 # rebase_onto_sync <checkpoint> <old tip> <old base>: the adopted stack plus the old-stack commits it
@@ -723,15 +784,13 @@ extract_stack() {
   line_base=$(upstream_base_of "$tip")
   stack_base=$line_base
   load_stack "$tip"
+  # Resume from recorded provenance: the checkpoint named by the newest extraction commit.
+  x_from=$(stack_trailer "$tip")
   if [[ -n "$since" ]]; then
-    x_from=$(resolve "$since")
+    # A trailer is the only start once present; --since could otherwise merge PRs into one commit.
+    [[ -z "$x_from" ]] || extract_fail "--since is only for a stack without $TRAILER trailers; $tip resumes from $x_from"
+    x_from=$since
   else
-    # Resume from recorded provenance: the checkpoint named by the newest extraction commit.
-    x_from=""
-    for commit in $(git rev-list --first-parent "$codemod_commit..$tip"); do
-      x_from=$(xgit log -1 --format="%(trailers:key=$TRAILER,valueonly,separator=%x20)" "$commit")
-      [[ -z "$x_from" ]] || break
-    done
     [[ -n "$x_from" ]] ||
       extract_fail "$tip has no $TRAILER trailer; bootstrap it once with --since <the checkpoint it reproduces>"
     if ! [[ "$x_from" =~ ^[0-9a-f]{40}$ ]] || ! git cat-file -e "$x_from^{commit}" 2>/dev/null; then
@@ -779,6 +838,13 @@ extract_stack() {
     fi
     previous=$checkpoint
   done
+  # A bootstrap that wrote nothing (at its own target, or across excluded-only changes) still records
+  # where it ended, as an empty commit like an empty sync residue, so the next run resumes from the trailer.
+  if [[ -n "$since" && -z "$x_commits" ]]; then
+    commit_checkpoint "$(git rev-parse "$tip^{tree}")" "$tip" "$x_line" "chore(sync): record the extraction start"
+    tip=$x_new
+    x_commits=$tip$'\n'
+  fi
   load_excludes "$target"
   x_tip=$tip
   stack_base=$line_base
@@ -791,7 +857,12 @@ case "$command_name" in
     stack_sha=$x_tip
     ;;
   finish)
-    extract_stack "$pinned_main" "$stack_sha"
+    # A trusted stack that already is the manifest's stack needs no extraction (v1 manifests before it).
+    if [[ "$stack_sha" == "$pinned_stack" ]]; then
+      x_tip=$stack_sha
+    else
+      extract_stack "$pinned_main" "$stack_sha"
+    fi
     if [[ "$x_tip" != "$pinned_stack" ]]; then
       echo "sync-upstream: extracting $stack_ref up to $pinned_main gives $x_tip, not the manifest's stack $pinned_stack" >&2
       echo "  If l3/stack moved since the sync, pass the tip it had then with --stack <ref>." >&2
@@ -1193,7 +1264,7 @@ finalize_sync() {
 
   # The integration base is the first parent so the adopt commit records upstream ancestry.
   adopt=$(git commit-tree "$candidate^{tree}" -p "$main_sha" -p "$candidate" \
-    -m "chore(sync): adopt upstream $upstream_short")
+    -m "chore(sync): adopt upstream $upstream_sha")
   if ! write_report; then
     echo "sync-upstream: could not write the report $report" >&2
     exit 1
