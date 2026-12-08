@@ -41,6 +41,8 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
           organization: "Example Corp",
           supportUrl: "https://it.example/l3",
           settings: {
+            agentFeedback: { value: { mode: "off" }, locked: true },
+            "agentFeedback.mode": { value: "off", locked: true },
             "storageCleanup.logsAfterDays": { value: 30, locked: true },
             defaultRuntimeMode: { value: "approval-required", locked: false },
           },
@@ -81,7 +83,10 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
           "{ not json",
           // An unknown key may be a restriction from a newer release.
           JSON.stringify({ ...base, limits: { connect: false, futureLimit: true } }),
-          JSON.stringify({ ...base, settings: { notASetting: { value: 1, locked: true } } }),
+          JSON.stringify({
+            ...base,
+            settings: { "agentFeedbackOther.mode": { value: "off", locked: true } },
+          }),
           JSON.stringify({
             ...base,
             settings: { "storageCleanup.logsAfterDayz": { value: 30, locked: true } },

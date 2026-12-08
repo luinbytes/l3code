@@ -4,6 +4,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as DatabaseMigrationProgress from "./DatabaseMigrationProgress.ts";
+import { IN_PLACE_MODE, type DataMode } from "@l3tools/shared/dataHome";
 import {
   DATABASE_MIGRATION_PROGRESS_MESSAGE,
   DATABASE_MIGRATIONS_FAILED_MESSAGE,
@@ -146,7 +147,6 @@ import Migration0130 from "./Migrations/130_CleanMessageSearchIndex.ts";
 import Migration0131 from "./Migrations/131_WorkflowRunResultPreviews.ts";
 import Migration0132 from "./Migrations/132_DropCommandReceiptSequenceIndex.ts";
 import Migration0133 from "./Migrations/133_StripStoredToolOutputImageBytes.ts";
-import Migration0134 from "./Migrations/134_DropAgentFeedback.ts";
 
 const migrationEntries = [
   [1, "OrchestrationEvents", Migration0001],
@@ -283,7 +283,6 @@ const migrationEntries = [
   [131, "WorkflowRunResultPreviews", Migration0131],
   [132, "DropCommandReceiptSequenceIndex", Migration0132],
   [133, "StripStoredToolOutputImageBytes", Migration0133],
-  [134, "DropAgentFeedback", Migration0134],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);
@@ -410,8 +409,19 @@ const forgetStaleForkMigration = Effect.fn("forgetStaleForkMigration")(function*
   );
 });
 
-// Mirrors the Migrator, which runs only ids above the highest recorded, plus the V2-preview reconciliation.
-export const hasPendingMigrations = Effect.fn("hasPendingMigrations")(function* () {
+export interface RunMigrationsOptions {
+  readonly toMigrationInclusive?: number | undefined;
+  readonly dataMode?: DataMode | undefined;
+}
+
+// In-place databases still serve upstream, which owns and uses this table.
+const shouldDropAgentFeedback = ({ dataMode, toMigrationInclusive }: RunMigrationsOptions) =>
+  dataMode !== IN_PLACE_MODE && toMigrationInclusive === undefined;
+
+// The migrator runs only ids above the highest recorded. Reconciliation and cleanup can also write.
+export const hasPendingMigrations = Effect.fn("hasPendingMigrations")(function* (
+  options: RunMigrationsOptions = {},
+) {
   const sql = yield* SqlClient.SqlClient;
   const tables = yield* sql`
     SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'effect_sql_migrations'
@@ -430,20 +440,19 @@ export const hasPendingMigrations = Effect.fn("hasPendingMigrations")(function* 
   return (
     (row?.latestId ?? 0) < latestMigrationId ||
     (row?.previewRows ?? 0) > 0 ||
-    (yield* hasStaleForkMigration())
+    (yield* hasStaleForkMigration()) ||
+    (shouldDropAgentFeedback(options) &&
+      (yield* sql`SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'agent_feedback'`)
+        .length > 0)
   );
 });
 
 const run = Migrator.make({});
 
-export interface RunMigrationsOptions {
-  readonly toMigrationInclusive?: number | undefined;
-}
-
 export const runMigrations = Effect.fn("runMigrations")(function* (
   options: RunMigrationsOptions = {},
 ) {
-  const hasPending = yield* hasPendingMigrations();
+  const hasPending = yield* hasPendingMigrations(options);
   if (!hasPending) return yield* migrate(options, false);
   // The desktop waits past its readiness budget until a finished or failed line follows this one.
   yield* Effect.log(DATABASE_MIGRATIONS_STARTED_MESSAGE);
@@ -452,10 +461,8 @@ export const runMigrations = Effect.fn("runMigrations")(function* (
   );
 });
 
-const migrate = Effect.fnUntraced(function* (
-  { toMigrationInclusive }: RunMigrationsOptions,
-  hasPending: boolean,
-) {
+const migrate = Effect.fnUntraced(function* (options: RunMigrationsOptions, hasPending: boolean) {
+  const { toMigrationInclusive } = options;
   const progress = yield* Effect.serviceOption(DatabaseMigrationProgress.DatabaseMigrationProgress);
   if (hasPending) yield* forgetStaleForkMigration();
   const includesV2 =
@@ -503,6 +510,9 @@ const migrate = Effect.fnUntraced(function* (
   }).pipe(
     Effect.ensuring(Option.isSome(progress) ? Ref.set(progress.value.current, null) : Effect.void),
   );
+  if (hasPending && shouldDropAgentFeedback(options)) {
+    yield* sql`DROP TABLE IF EXISTS agent_feedback`;
+  }
   const migrations = executedMigrations.map(([id, name]) => `${id}_${name}`);
   // Once started, the desktop counts later readiness failures as migration until this line.
   yield* migrations.length === 0 && !hasPending
