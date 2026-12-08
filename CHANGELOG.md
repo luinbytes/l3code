@@ -4,7 +4,7 @@ What's new in L3 Code. The first part of each section is for everyone; "Technica
 
 ## Unreleased
 
-- You can now nudge a thread that is already working. Send it a message and choose whether it waits its turn, steers the work in progress, or restarts, instead of your message always waiting until the thread finishes.
+- New: `l3 thread send` now takes a `--mode` flag, so you and your agents can choose `queue` (leave the message for the next turn) or `steer` (feed it into the turn already running), with no patched builds needed.
 
 ### Technical notes
 
