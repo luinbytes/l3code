@@ -1093,12 +1093,16 @@ const threadSendCommand = Command.make("send", {
   ...projectLocationFlags,
   thread: threadArgument,
   message: messageArgument,
+  mode: Flag.Literals("mode", ["auto", "queue", "steer", "restart"]).pipe(
+    Flag.withDescription("How to deliver the message. Defaults to queue."),
+    Flag.withDefault("queue" as const),
+  ),
   outputSchema: outputSchemaFlag,
   wait: waitFlag,
   json: jsonFlag,
 }).pipe(
   Command.withDescription(
-    "Send a message to a thread. A busy thread gets it as its next turn; nothing is interrupted.",
+    "Send a message to a thread. By default, a busy thread gets it on its next turn without interruption. Use --mode steer to send it to the running turn.",
   ),
   Command.withHandler((flags) =>
     Effect.gen(function* () {
@@ -1112,7 +1116,7 @@ const threadSendCommand = Command.make("send", {
           const followWakes = flags.wait ? yield* threadIsIdle(tools, threadId) : false;
           const sent = yield* tools.call(
             "l3_thread_send",
-            { threadId, message, mode: "queue", ...output },
+            { threadId, message, mode: flags.mode, ...output },
             OrchestratorMcpThreadSendResult,
           );
           if (flags.wait) {
