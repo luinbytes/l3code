@@ -47,7 +47,8 @@ jobs:
 
   test-server:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # The test step timeout catches hangs. The job timeout leaves room for slow apt mirrors during setup.
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
@@ -72,6 +73,7 @@ jobs:
       - run: node apps/web/node_modules/playwright/cli.js install --with-deps --only-shell chromium
       # Each runner keeps fileParallelism disabled, and weightedShardSequencer.ts splits by recorded duration.
       - run: vp run --filter l3 test --shard ${{ matrix.shard }}/${{ strategy.job-total }}
+        timeout-minutes: 15
 
   # Branch protection requires check by name. It passes only when all dependencies pass.
   # always() runs the gate on failed or cancelled dependencies so check reports failure.
