@@ -2,7 +2,7 @@ import type { EnvironmentId } from "@l3tools/contracts";
 import {
   PROMPT_IMPROVEMENT_SEND_TIMEOUT_MS,
   promptImprovementFailureDetail,
-  settlePromptImprovementForSend,
+  settlePromptImprovement,
   watchPromptImprovement,
 } from "@l3tools/client-runtime/prompt-improvement";
 import { useAtomValue } from "@effect/atom-react";
@@ -10,7 +10,7 @@ import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 import { useGT } from "gt-react";
 import { PenLineIcon } from "lucide-react";
-import { type Ref, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import {
   type ComposerThreadTarget,
@@ -26,34 +26,34 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Spinner } from "../ui/spinner";
 import { toastManager } from "../ui/toast";
 
-export interface ComposerImprovePromptHandle {
-  /** Improves the draft for a send waiting on it; "cancel" means send nothing. */
-  improveBeforeSend: () => Promise<"send" | "cancel">;
-}
-
 /**
- * Rewrites the draft's text with the prompt improvement model; attachments stay as they are.
+ * Improve prompt runs for one composer, kept out of the button because the button unmounts when the
+ * footer collapses. Changing `ownerKey` (another draft, a question) drops a run and its send.
  * Inline chips travel as their Markdown links, which the server requires the model to keep.
  */
-export function ComposerImprovePromptButton(props: {
+export function useComposerPromptImprovement(props: {
   environmentId: EnvironmentId;
-  disabled: boolean;
   draftTarget: ComposerThreadTarget;
+  ownerKey: string;
   /** Returns false when the composer no longer shows `original`, so the rewrite is dropped. */
   onImproved: (original: string, improved: string) => boolean;
-  ref?: Ref<ComposerImprovePromptHandle>;
 }) {
   const gt = useGT();
-  const activeRun = useRef<ReturnType<typeof watchPromptImprovement> | null>(null);
-  const improvingForSend = useRef(false);
-  // oxlint-disable-next-line l3code/no-unreasoned-state-sync -- the caller keys this by draft, so unmounting also covers showing another draft; a late result must not touch it
-  useLayoutEffect(
-    () => () => {
-      activeRun.current?.dispose();
+  const activeRun = useRef<{
+    readonly ownerKey: string;
+    readonly watch: ReturnType<typeof watchPromptImprovement>;
+  } | null>(null);
+  const [running, setRunning] = useState(false);
+  // oxlint-disable-next-line l3code/no-unreasoned-state-sync -- a late result must not touch another draft or an unmounted composer
+  useLayoutEffect(() => {
+    const ownerKey = props.ownerKey;
+    return () => {
+      if (activeRun.current?.ownerKey !== ownerKey) return;
+      activeRun.current.watch.dispose();
       activeRun.current = null;
-    },
-    [],
-  );
+      setRunning(false);
+    };
+  }, [props.ownerKey]);
   const canImprove = useAtomValue(
     serverEnvironment.improvePrompt.permissionAtom(props.environmentId),
   );
@@ -61,59 +61,20 @@ export function ComposerImprovePromptButton(props: {
     useServerConfigs().get(props.environmentId)?.environment.capabilities.promptImprovement ===
     true;
   const improve = useAtomCommand(serverEnvironment.improvePrompt, { reportFailure: false });
-  const [running, setRunning] = useState(false);
-  const label = gt`Improve prompt`;
-  const start = () => {
+  const run = async (timeoutMs?: number) => {
     const draftTarget = props.draftTarget;
     const readText = () => readComposerDraftPrompt(draftTarget) ?? "";
-    if (activeRun.current !== null || readText().trim().length === 0) return null;
+    if (readText().trim().length === 0) return null;
     const watch = watchPromptImprovement({ readText, subscribe: useComposerDraftStore.subscribe });
-    activeRun.current = watch;
+    const runEntry = { ownerKey: props.ownerKey, watch };
+    activeRun.current = runEntry;
     setRunning(true);
-    return {
+    const outcome = await settlePromptImprovement({
       watch,
-      response: improve({ environmentId: props.environmentId, input: { prompt: watch.original } }),
-      done: () => {
-        setRunning(false);
-        if (activeRun.current === watch) activeRun.current = null;
-      },
-    };
-  };
-  const run = async () => {
-    const started = start();
-    if (!started) return;
-    const { watch } = started;
-    const result = await started.response;
-    started.done();
-    const state = watch.finish();
-    if (state === "gone") return;
-    if (AsyncResult.isSuccess(result)) {
-      if (state === "edited" || !props.onImproved(watch.original, result.value.prompt)) {
-        toastManager.add({
-          type: "info",
-          title: gt`Draft changed while improving`,
-          description: gt`Your edits were kept. Improve the prompt again to use them.`,
-        });
-      }
-      return;
-    }
-    toastManager.add({
-      type: "error",
-      title: gt`Could not improve prompt`,
-      description:
-        promptImprovementFailureDetail(Cause.squash(result.cause)) ??
-        formatEnvironmentQueryError(result.cause),
-    });
-  };
-  const improveBeforeSend = async (): Promise<"send" | "cancel"> => {
-    if (improvingForSend.current) return "cancel";
-    if (!supported || !canImprove || props.disabled) return "send";
-    const started = start();
-    if (!started) return "send";
-    improvingForSend.current = true;
-    const outcome = await settlePromptImprovementForSend({
-      watch: started.watch,
-      response: started.response.then((result) =>
+      response: improve({
+        environmentId: props.environmentId,
+        input: { prompt: watch.original },
+      }).then((result) =>
         AsyncResult.isSuccess(result)
           ? { prompt: result.value.prompt }
           : {
@@ -122,24 +83,76 @@ export function ComposerImprovePromptButton(props: {
                 formatEnvironmentQueryError(result.cause),
             },
       ),
-      timeoutMs: PROMPT_IMPROVEMENT_SEND_TIMEOUT_MS,
+      ...(timeoutMs === undefined ? {} : { timeoutMs }),
+    }).finally(() => {
+      if (activeRun.current !== runEntry) return;
+      activeRun.current = null;
+      setRunning(false);
     });
-    improvingForSend.current = false;
-    started.done();
+    return { original: watch.original, outcome };
+  };
+  const improveNow = async () => {
+    if (activeRun.current !== null) return;
+    const settled = await run();
+    if (!settled) return;
+    const { original, outcome } = settled;
+    if (outcome._tag === "gone" || outcome._tag === "timedOut") return;
+    if (outcome._tag === "failed") {
+      toastManager.add({
+        type: "error",
+        title: gt`Could not improve prompt`,
+        description: outcome.failure,
+      });
+      return;
+    }
+    if (outcome._tag === "edited" || !props.onImproved(original, outcome.prompt)) {
+      toastManager.add({
+        type: "info",
+        title: gt`Draft changed while improving`,
+        description: gt`Your edits were kept. Improve the prompt again to use them.`,
+      });
+    }
+  };
+  /** Improves the draft for a send waiting on it; "cancel" means send nothing. */
+  const improveBeforeSend = async (): Promise<"send" | "cancel"> => {
+    // A second Send while improving must not send the draft twice.
+    if (activeRun.current !== null) return "cancel";
+    const settled = await run(PROMPT_IMPROVEMENT_SEND_TIMEOUT_MS);
+    if (!settled) return "send";
+    const { original, outcome } = settled;
     if (outcome._tag === "gone") return "cancel";
-    if (outcome._tag === "improved") props.onImproved(started.watch.original, outcome.prompt);
+    if (outcome._tag === "improved") props.onImproved(original, outcome.prompt);
     if (outcome._tag === "failed" || outcome._tag === "timedOut") {
       toastManager.add({
         type: "info",
-        title: gt`Sent without improving`,
+        title: gt`Could not improve prompt`,
         description:
-          outcome._tag === "failed" ? outcome.failure : gt`The prompt improver took too long.`,
+          outcome._tag === "failed"
+            ? gt`${{ reason: outcome.failure }} Sending your message as written.`
+            : gt`The prompt improver took too long. Sending your message as written.`,
       });
     }
     return "send";
   };
-  useImperativeHandle(props.ref, () => ({ improveBeforeSend }));
-  if (!supported) return null;
+  return {
+    supported,
+    /** Whether this environment improves prompts for this user; otherwise a send goes as written. */
+    available: supported && canImprove,
+    canImprove,
+    running,
+    improveNow,
+    improveBeforeSend,
+  };
+}
+
+export function ComposerImprovePromptButton(props: {
+  improvement: ReturnType<typeof useComposerPromptImprovement>;
+  disabled: boolean;
+}) {
+  const gt = useGT();
+  const { improvement } = props;
+  const label = gt`Improve prompt`;
+  if (!improvement.supported) return null;
   return (
     <SharedTooltipTrigger
       label={label}
@@ -149,13 +162,13 @@ export function ComposerImprovePromptButton(props: {
           size="icon-sm"
           variant="ghost"
           aria-label={label}
-          aria-busy={running}
-          disabled={props.disabled || running || !canImprove}
+          aria-busy={improvement.running}
+          disabled={props.disabled || improvement.running || !improvement.canImprove}
           onPointerDown={(event) => event.preventDefault()}
-          onClick={() => void run()}
+          onClick={() => void improvement.improveNow()}
           className="shrink-0"
         >
-          {running ? <Spinner aria-hidden /> : <PenLineIcon />}
+          {improvement.running ? <Spinner aria-hidden /> : <PenLineIcon />}
         </Button>
       }
     />

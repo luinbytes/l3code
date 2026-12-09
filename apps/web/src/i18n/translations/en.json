@@ -16160,12 +16160,17 @@
     ]
   ],
   "1f7eedafdb6423d7": "Sending message",
-  "59b17889f8d73539": "Improve prompt",
+  "020bc90d4c8c7dc3": "Could not improve prompt",
   "b476ef7f36277cd1": "Draft changed while improving",
   "ebfeedca5a15bd7a": "Your edits were kept. Improve the prompt again to use them.",
-  "020bc90d4c8c7dc3": "Could not improve prompt",
-  "d9f3d0601f90bca5": "Sent without improving",
-  "618181371b9ba787": "The prompt improver took too long.",
+  "ad39ed6acae43fa9": [
+    [
+      "reason"
+    ],
+    " Sending your message as written."
+  ],
+  "d87d6adfcacd7f5a": "The prompt improver took too long. Sending your message as written.",
+  "59b17889f8d73539": "Improve prompt",
   "25c5ce0cd564a6eb": [
     [
       "option"

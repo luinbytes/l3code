@@ -16117,12 +16117,17 @@
     ]
   ],
   "1f7eedafdb6423d7": "Nachricht wird gesendet",
-  "59b17889f8d73539": "Prompt verbessern",
+  "020bc90d4c8c7dc3": "Prompt konnte nicht verbessert werden",
   "b476ef7f36277cd1": "Entwurf wurde während der Verbesserung geändert",
   "ebfeedca5a15bd7a": "Deine Änderungen wurden beibehalten. Verbessere den Prompt erneut, um sie einzubeziehen.",
-  "020bc90d4c8c7dc3": "Prompt konnte nicht verbessert werden",
-  "d9f3d0601f90bca5": "Ohne Verbesserung gesendet",
-  "618181371b9ba787": "Die Prompt-Verbesserung hat zu lange gedauert.",
+  "ad39ed6acae43fa9": [
+    [
+      "reason"
+    ],
+    " Deine Nachricht wird so gesendet, wie du sie geschrieben hast."
+  ],
+  "d87d6adfcacd7f5a": "Die Prompt-Verbesserung hat zu lange gedauert. Deine Nachricht wird so gesendet, wie du sie geschrieben hast.",
+  "59b17889f8d73539": "Prompt verbessern",
   "25c5ce0cd564a6eb": [
     [
       "option"

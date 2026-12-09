@@ -4,7 +4,7 @@ import { TextGenerationError } from "@l3tools/contracts";
 
 import {
   promptImprovementFailureDetail,
-  settlePromptImprovementForSend,
+  settlePromptImprovement,
   watchPromptImprovement,
 } from "./promptImprovement.ts";
 
@@ -26,10 +26,12 @@ function makeDrafts(drafts: Record<string, string>) {
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => {
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((done, fail) => {
     resolve = done;
+    reject = fail;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
 }
 
 function improve(store: ReturnType<typeof makeDrafts>, response: Promise<string>) {
@@ -80,7 +82,7 @@ describe("watchPromptImprovement", () => {
   });
 });
 
-describe("settlePromptImprovementForSend", () => {
+describe("settlePromptImprovement", () => {
   afterEach(() => {
     vi.useRealTimers();
   });
@@ -91,7 +93,7 @@ describe("settlePromptImprovementForSend", () => {
       readText: () => store.read("a"),
       subscribe: store.subscribe,
     });
-    const settled = settlePromptImprovementForSend({
+    const settled = settlePromptImprovement({
       watch,
       response: response.promise,
       timeoutMs: 30_000,
@@ -112,6 +114,16 @@ describe("settlePromptImprovementForSend", () => {
     const { response, settled } = improveForSend(store);
     response.resolve({ failure: "model unavailable" });
     expect(await settled).toEqual({ _tag: "failed", failure: "model unavailable" });
+  });
+
+  it("sends the draft as written when the improve request rejects", async () => {
+    vi.useFakeTimers();
+    const store = makeDrafts({ a: "fix it" });
+    const { response, settled } = improveForSend(store);
+    response.reject(new Error("socket closed"));
+    expect(await settled).toEqual({ _tag: "failed", failure: "socket closed" });
+    expect(store.listenerCount()).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("sends the edited draft instead of a rewrite of the old one", async () => {
