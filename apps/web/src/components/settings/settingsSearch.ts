@@ -902,6 +902,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("composer rich text tiptap bold italic markdown styled wysiwyg")],
   },
   {
+    id: "auto-improve-prompt",
+    title: msg("Improve prompts automatically before sending"),
+    to: "/settings/chat",
+    searchTerms: [msg("prompt improvement improver rewrite pencil send automatic auto composer")],
+  },
+  {
     id: "send-shortcut",
     title: msg("Send shortcut"),
     to: "/settings/chat",
