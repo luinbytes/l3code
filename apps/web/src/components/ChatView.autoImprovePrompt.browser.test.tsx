@@ -22,7 +22,7 @@ import {
   threadWithHistory,
   type FakeDriver,
 } from "../../test/fakeEnvironment";
-import { render } from "../../test/render";
+import { act, render } from "../../test/render";
 
 // The socket is the only fake layer.
 vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (importOriginal) => {
@@ -211,6 +211,38 @@ it("an edit made while improving is sent instead of the rewrite", async () => {
 
   await vi.waitFor(() => expect(sentTexts()).toEqual(["fix the bug in parser.ts"]));
   expect(improve.calls).toEqual(["fix the bug"]);
+});
+
+it("clearing the draft while improving releases Send and discards the late rewrite", async () => {
+  const threadId = "auto-improve-cleared";
+  using _environment = installImprovingEnvironment(threadId);
+  using first = holdImprovePrompt();
+  await using _app = await openThread(threadId, true);
+  const editor = page.getByTestId("composer-editor");
+  const busy = page.getByRole("button", { name: "Improving prompt…" });
+  await userEvent.click(editor);
+  await insertText("fix the bug");
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(first.calls).toEqual(["fix the bug"]));
+  await expect.element(busy).toBeDisabled();
+
+  await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}{Backspace}");
+  await vi.waitFor(() => expect(editor.element().textContent).toBe(""));
+  await expect.element(busy).not.toBeInTheDocument();
+
+  using replacement = holdImprovePrompt();
+  await insertText("add tests");
+  await expect.element(page.getByRole("button", { name: "Submit message" })).toBeEnabled();
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(replacement.calls).toEqual(["add tests"]));
+
+  await act(() => first.resolve("Fix the null check in parser.ts."));
+  await expect.element(editor).toHaveTextContent("add tests");
+  await expect.element(busy).toBeDisabled();
+  expect(sentTexts()).toEqual([]);
+
+  replacement.resolve("Add tests for the parser.");
+  await vi.waitFor(() => expect(sentTexts()).toEqual(["Add tests for the parser."]));
 });
 
 it("the collapsed phone composer's Send improves the draft and sends the rewrite once", async () => {
