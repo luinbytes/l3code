@@ -37,26 +37,34 @@ export function watchPromptImprovement(input: {
 export const PROMPT_IMPROVEMENT_SEND_TIMEOUT_MS = 30_000;
 
 /**
- * Settles an Improve prompt run that a send started. Only "gone" cancels the send; every other
- * outcome sends, and only "improved" replaces the draft first, so a failure, a timeout, or an
- * edit made while improving sends the draft as it stands.
+ * Settles an Improve prompt run. "gone" means the run was dropped, so nothing may surface or send;
+ * only "improved" replaces the draft, so a failure, a rejection, a timeout, or an edit made while
+ * improving leaves the draft as it stands. `timeoutMs` bounds a run that holds a send.
  */
-export async function settlePromptImprovementForSend(input: {
+export async function settlePromptImprovement(input: {
   readonly watch: ReturnType<typeof watchPromptImprovement>;
   readonly response: Promise<{ readonly prompt: string } | { readonly failure: string }>;
-  readonly timeoutMs: number;
+  readonly timeoutMs?: number;
 }): Promise<
   | { readonly _tag: "gone" | "edited" | "timedOut" }
   | { readonly _tag: "improved"; readonly prompt: string }
   | { readonly _tag: "failed"; readonly failure: string }
 > {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const response = input.response.catch((error: unknown) => ({
+    failure: error instanceof Error ? error.message : String(error),
+  }));
   const deadline = new Promise<null>((resolve) => {
+    if (input.timeoutMs === undefined) return;
     // @effect-diagnostics-next-line globalTimers:off - The composer awaits this outside an Effect runtime.
     timer = setTimeout(() => resolve(null), input.timeoutMs);
   });
-  const settled = await Promise.race([input.response, deadline]);
-  clearTimeout(timer);
+  let settled: Awaited<typeof response> | null;
+  try {
+    settled = await Promise.race([response, deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
   const state = input.watch.finish();
   if (state === "gone") return { _tag: "gone" };
   if (settled === null) return { _tag: "timedOut" };

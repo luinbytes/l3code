@@ -16181,12 +16181,17 @@
     ]
   ],
   "1f7eedafdb6423d7": "Enviando mensaje",
-  "59b17889f8d73539": "Mejorar prompt",
+  "020bc90d4c8c7dc3": "No se pudo mejorar el prompt",
   "b476ef7f36277cd1": "El borrador cambió durante la mejora",
   "ebfeedca5a15bd7a": "Se conservaron tus cambios. Vuelve a mejorar el prompt para incluirlos.",
-  "020bc90d4c8c7dc3": "No se pudo mejorar el prompt",
-  "d9f3d0601f90bca5": "Enviado sin mejorar",
-  "618181371b9ba787": "La mejora del prompt tardó demasiado.",
+  "ad39ed6acae43fa9": [
+    [
+      "reason"
+    ],
+    " Se enviará tu mensaje tal como lo escribiste."
+  ],
+  "d87d6adfcacd7f5a": "El mejorador de prompts tardó demasiado. Se enviará tu mensaje tal como lo escribiste.",
+  "59b17889f8d73539": "Mejorar prompt",
   "25c5ce0cd564a6eb": [
     [
       "option"

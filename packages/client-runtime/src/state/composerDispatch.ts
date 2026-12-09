@@ -55,6 +55,24 @@ export function alternateComposerDispatchAction(
   }) as ActiveTurnComposerAction;
 }
 
+/**
+ * What a send that waits (such as on prompt improvement) keeps of the mode resolved when it was
+ * pressed, since the turn can start or end meanwhile: only the user's choice, never the phase.
+ */
+export function composerDispatchChoice(
+  mode: ComposerDispatchMode | undefined,
+  resolve: (alternateModifier: boolean) => ComposerDispatchMode,
+): {
+  readonly explicitMode: ComposerDispatchMode | undefined;
+  readonly alternateModifier: boolean;
+} {
+  if (mode === undefined || mode === resolve(false)) {
+    return { explicitMode: undefined, alternateModifier: false };
+  }
+  if (mode === resolve(true)) return { explicitMode: undefined, alternateModifier: true };
+  return { explicitMode: mode, alternateModifier: false };
+}
+
 /** The composer runs these drafts itself, so they never queue for or steer a running turn. */
 export function composerRunsDraftLocally(input: {
   readonly text: string;

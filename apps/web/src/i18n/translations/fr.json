@@ -16017,12 +16017,17 @@
     ]
   ],
   "1f7eedafdb6423d7": "Envoi du message",
-  "59b17889f8d73539": "Améliorer le prompt",
+  "020bc90d4c8c7dc3": "Impossible d’améliorer le prompt",
   "b476ef7f36277cd1": "Le brouillon a changé pendant l’amélioration",
   "ebfeedca5a15bd7a": "Vos modifications ont été conservées. Améliorez à nouveau le prompt pour les inclure.",
-  "020bc90d4c8c7dc3": "Impossible d’améliorer le prompt",
-  "d9f3d0601f90bca5": "Envoyé sans amélioration",
-  "618181371b9ba787": "L’amélioration du prompt a pris trop de temps.",
+  "ad39ed6acae43fa9": [
+    [
+      "reason"
+    ],
+    " Ton message est envoyé tel que tu l'as écrit."
+  ],
+  "d87d6adfcacd7f5a": "L'amélioration du prompt a pris trop de temps. Ton message est envoyé tel que tu l'as écrit.",
+  "59b17889f8d73539": "Améliorer le prompt",
   "25c5ce0cd564a6eb": [
     [
       "option"
