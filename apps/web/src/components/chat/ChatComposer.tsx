@@ -70,6 +70,7 @@ import * as Schema from "effect/Schema";
 import { formatComposerModelMention } from "@l3tools/client-runtime/composer-model-mentions";
 import { isPasteAsTextShortcut } from "@l3tools/client-runtime/text-paste";
 import { scopedThreadKey, scopeThreadRef } from "@l3tools/client-runtime/environment";
+import { isPromptCommand } from "@l3tools/client-runtime/prompt-improvement";
 import { isTriggerAtPromptStart, serializeComposerFileLink } from "@l3tools/shared/composerTrigger";
 import {
   canFallbackLocalFileToPath,
@@ -188,7 +189,10 @@ import {
   ComposerSpeechControls,
   ComposerSpeechNotice,
 } from "./ComposerSpeechButton";
-import { ComposerImprovePromptButton } from "./ComposerImprovePromptButton";
+import {
+  ComposerImprovePromptButton,
+  useComposerPromptImprovement,
+} from "./ComposerImprovePromptButton";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import { shortcutLabelForCommand, type ShortcutMatchContext } from "../../keybindings";
 import {
@@ -2192,6 +2196,21 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     return true;
   };
   const applyPromptReplacementStable = useStableCallback(applyPromptReplacement);
+  // A pending question's answer is not the thread draft this rewrites, and once an approval shows,
+  // a waiting send would answer it instead of sending the draft.
+  const promptImprovementSubmits = activePendingProgress
+    ? "question"
+    : isComposerApprovalState
+      ? "approval"
+      : "draft";
+  const promptImprovement = useComposerPromptImprovement({
+    environmentId,
+    draftTarget: composerDraftTarget,
+    ownerKey: `${composerDraftTargetKey}:${promptImprovementSubmits}`,
+    onImproved: (original, improved) =>
+      promptRef.current === original &&
+      applyPromptReplacementStable(0, original.length, improved, { expectedText: original }),
+  });
 
   const readComposerSnapshot = (): {
     value: string;
@@ -2362,9 +2381,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     ]),
     [...composerImages, ...composerFiles].map((attachment) => attachment.id),
   );
+  const promptImprovementSendReason =
+    settings.autoImprovePromptOnSend && promptImprovement.holdsSend ? gt`Improving prompt…` : null;
+  const primaryActionSendBusy = isSendBusy || promptImprovementSendReason !== null;
   // The pending Submit button follows the answer's own blockers, matching submitComposer.
   const primaryActionSendDisabledReason =
-    (activePendingProgress ? attachmentBlockReason : sendDisabledReason) ??
+    (activePendingProgress
+      ? attachmentBlockReason
+      : (promptImprovementSendReason ?? sendDisabledReason)) ??
     (speechInput.preparing ? gt`Preparing voice input` : null);
   const primaryActionEnvironmentUnavailable =
     environmentUnavailable !== null ||
@@ -2695,7 +2719,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     (
       dispatchMode?: ComposerDispatchMode,
       submissionIntent?: ComposerSubmissionIntent,
-      options?: { readonly afterDictation?: boolean },
+      options?: {
+        readonly afterDictation?: boolean;
+        readonly afterImprovement?: boolean;
+        readonly alternateModifier?: boolean | undefined;
+      },
     ) => void
   >(() => {});
   const submitComposer = (
@@ -2704,6 +2732,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     submissionIntent?: ComposerSubmissionIntent,
     options?: {
       readonly afterDictation?: boolean;
+      readonly afterImprovement?: boolean;
+      /**
+       * Whether the send modifier was held. Callers that pass it pass a mode resolved from it, so a
+       * send that waits resolves the mode again against the turn as it stands then.
+       */
+      readonly alternateModifier?: boolean | undefined;
       readonly fromShortcut?: boolean;
       readonly ctrlEnter?: boolean;
     },
@@ -2729,7 +2763,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         const stillLive =
           composerMountedRef.current && attachmentTargetKeyRef.current === queuedOwnerKey;
         if (stillLive) {
-          submitComposerRef.current(dispatchMode, submissionIntent, { afterDictation: true });
+          submitComposerRef.current(dispatchMode, submissionIntent, {
+            afterDictation: true,
+            alternateModifier: options?.alternateModifier,
+          });
           return;
         }
         if (
@@ -2830,6 +2867,40 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       onResume();
       return true;
     }
+    const resolveDispatchMode = (alternateModifier: boolean) =>
+      resolveComposerDispatchMode({
+        running: phase === "running" || phase === "connecting",
+        alternateModifier,
+        activeTurnDefault: followUpBehavior,
+        canSteer,
+      });
+    if (
+      settings.autoImprovePromptOnSend &&
+      promptImprovement.available &&
+      !dictationDisabled &&
+      !options?.afterImprovement &&
+      !activePendingProgress &&
+      !isEditingQueuedMessage &&
+      promptRef.current.trim().length > 0 &&
+      // A rewrite could turn `/side …` or a provider command into plain text for the main thread.
+      !isPromptCommand(promptRef.current) &&
+      getComposerSubmissionValidationMessage({ prompt: promptRef.current, submissionTarget }) ===
+        null
+    ) {
+      event?.preventDefault();
+      const alternateModifier = options?.alternateModifier;
+      const waitingMode = alternateModifier === undefined ? dispatchMode : undefined;
+      const afterDictation = options?.afterDictation === true;
+      void promptImprovement.improveBeforeSend().then((next) => {
+        if (next === "cancel") return;
+        submitComposerRef.current(waitingMode, submissionIntent, {
+          afterImprovement: true,
+          afterDictation,
+          alternateModifier,
+        });
+      });
+      return false;
+    }
     const submission = submitComposerDraft({
       prompt: promptRef.current,
       submissionTarget,
@@ -2838,13 +2909,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         providerInputRejectedRef.current = false;
         onSend(
           sendEvent,
-          dispatchMode ??
-            resolveComposerDispatchMode({
-              running: phase === "running" || phase === "connecting",
-              alternateModifier: false,
-              activeTurnDefault: followUpBehavior,
-              canSteer,
-            }),
+          dispatchMode ?? resolveDispatchMode(options?.alternateModifier === true),
           submissionIntent,
         );
         return !providerInputRejectedRef.current;
@@ -2890,6 +2955,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           activeTurnDefault: followUpBehavior,
         }),
         intent,
+        { alternateModifier: intent === "alternate" },
       );
     },
   });
@@ -2906,6 +2972,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         canSteer,
       }),
       running && alternateModifier ? "alternate" : undefined,
+      { alternateModifier },
     );
   };
   const handleSubmitMessageStable = useStableCallback(handleSubmitMessage);
@@ -2918,6 +2985,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         activeTurnDefault: followUpBehavior,
         canSteer,
       }),
+      undefined,
+      { alternateModifier: false },
     );
   };
   const submitCitationAndSendStable = useStableCallback(submitCitationAndSend);
@@ -3061,6 +3130,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       applyPromptReplacement,
       submitComposer: (submitEvent, mode, intent) =>
         submitComposer(submitEvent, mode, intent, {
+          // composerCommandKeyHandler resolves `mode` from this.
+          alternateModifier: intent === "alternate",
           fromShortcut: true,
           ctrlEnter:
             event.key === "Enter" &&
@@ -4635,9 +4706,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     type="button"
                     data-chat-composer-transition-actions="true"
                     className="flex size-8 shrink-0 items-center justify-center rounded-full bg-message-action text-message-action-foreground hover:bg-message-action-hover disabled:opacity-64"
-                    disabled={collapsedComposerPrimaryActionDisabled}
-                    aria-label={collapsedComposerPrimaryActionLabel}
-                    aria-busy={composerSendHeld || isSendBusy || undefined}
+                    disabled={collapsedComposerPrimaryActionDisabled || primaryActionSendBusy}
+                    aria-label={promptImprovementSendReason ?? collapsedComposerPrimaryActionLabel}
+                    aria-busy={composerSendHeld || primaryActionSendBusy || undefined}
                     onPointerDown={(event) => event.preventDefault()}
                     onClick={(event) => {
                       event.stopPropagation();
@@ -4647,7 +4718,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       else submitComposer();
                     }}
                   >
-                    {composerSendHeld || isSendBusy ? (
+                    {composerSendHeld || primaryActionSendBusy ? (
                       <Spinner size="sm" aria-hidden="true" />
                     ) : showResumeAction ? (
                       <PlayIcon className="size-4 fill-current" aria-hidden="true" />
@@ -4949,7 +5020,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     alternateShortcutLabel={alternateSendShortcutLabel}
                     stopShortcutLabel={stopShortcutLabel}
                     voiceInputActive={voiceInputActive}
-                    isSendBusy={isSendBusy}
+                    isSendBusy={primaryActionSendBusy}
                     isSendHeld={composerSendHeld}
                     sendDisabledReason={primaryActionSendDisabledReason}
                     isEnvironmentUnavailable={primaryActionEnvironmentUnavailable}
@@ -4970,16 +5041,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     {/* A pending question's answer is not the thread draft this rewrites. */}
                     {voiceInputActive || activePendingProgress ? null : (
                       <ComposerImprovePromptButton
-                        key={composerDraftTargetKey}
-                        environmentId={environmentId}
+                        improvement={promptImprovement}
                         disabled={improvePromptDisabled}
-                        draftTarget={composerDraftTarget}
-                        onImproved={(original, improved) =>
-                          promptRef.current === original &&
-                          applyPromptReplacementStable(0, original.length, improved, {
-                            expectedText: original,
-                          })
-                        }
                       />
                     )}
                     {speechControls}
