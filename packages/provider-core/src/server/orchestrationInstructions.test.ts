@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 
 import {
+  L3_CODE_BROWSER_TOOL_INSTRUCTIONS,
   L3_CODE_DEVICE_TOOL_INSTRUCTIONS,
   L3_CODE_ORCHESTRATION_INSTRUCTIONS,
   l3AcpPromptWithInstructions,
@@ -9,42 +10,66 @@ import {
 } from "./orchestrationInstructions.ts";
 
 describe("L3 device instructions", () => {
-  it("reach OpenCode and Cursor only when the session holds device access", () => {
-    assert.include(l3OrchestrationSystemPrompt(true, true), L3_CODE_DEVICE_TOOL_INSTRUCTIONS);
-    assert.notInclude(l3OrchestrationSystemPrompt(true, false), "## L3 Code devices");
-    assert.isUndefined(l3OrchestrationSystemPrompt(false, true));
+  it.each([
+    ["device", "## L3 Code devices"],
+    ["browser", "## L3 Code browser"],
+  ] as const)(
+    "reach OpenCode and Cursor only when the session holds %s access",
+    (tool, heading) => {
+      const prompt = (input: {
+        readonly granted: boolean;
+        readonly orchestrationDelivered: boolean;
+        readonly delivered: boolean;
+      }) =>
+        l3OrchestrationPrompt({
+          prompt: "Check the login screen.",
+          hasL3Mcp: true,
+          hasDeviceTools: tool === "device" && input.granted,
+          hasBrowserTools: tool === "browser" && input.granted,
+          orchestrationDelivered: input.orchestrationDelivered,
+          deviceInstructionsDelivered: tool === "device" && input.delivered,
+          browserInstructionsDelivered: tool === "browser" && input.delivered,
+        });
+      const block =
+        tool === "device"
+          ? L3_CODE_DEVICE_TOOL_INSTRUCTIONS
+          : L3_CODE_BROWSER_TOOL_INSTRUCTIONS.trim();
+      assert.include(
+        l3OrchestrationSystemPrompt(true, tool === "device", tool === "browser"),
+        block,
+      );
+      assert.notInclude(l3OrchestrationSystemPrompt(true, false, false), heading);
+      assert.isUndefined(l3OrchestrationSystemPrompt(false, true, true));
 
-    const firstRun = (hasDeviceTools: boolean) =>
-      l3OrchestrationPrompt({
-        prompt: "Check the login screen.",
-        hasL3Mcp: true,
-        hasDeviceTools,
-        orchestrationDelivered: false,
-        deviceInstructionsDelivered: false,
-      });
-    assert.include(firstRun(true), L3_CODE_DEVICE_TOOL_INSTRUCTIONS);
-    assert.notInclude(firstRun(false), "## L3 Code devices");
+      assert.include(
+        prompt({ granted: true, orchestrationDelivered: false, delivered: false }),
+        block,
+      );
+      assert.notInclude(
+        prompt({ granted: false, orchestrationDelivered: false, delivered: false }),
+        heading,
+      );
 
-    const laterRun = (deviceInstructionsDelivered: boolean) =>
-      l3OrchestrationPrompt({
-        prompt: "Check the login screen.",
-        hasL3Mcp: true,
-        hasDeviceTools: true,
-        orchestrationDelivered: true,
-        deviceInstructionsDelivered,
-      });
-    assert.include(laterRun(false), L3_CODE_DEVICE_TOOL_INSTRUCTIONS);
-    assert.notInclude(laterRun(false), L3_CODE_ORCHESTRATION_INSTRUCTIONS.trim());
-    assert.equal(laterRun(true), "Check the login screen.");
+      const late = prompt({ granted: true, orchestrationDelivered: true, delivered: false });
+      assert.include(late, block);
+      assert.notInclude(late, L3_CODE_ORCHESTRATION_INSTRUCTIONS.trim());
+      assert.equal(
+        prompt({ granted: true, orchestrationDelivered: true, delivered: true }),
+        "Check the login screen.",
+      );
+    },
+  );
 
-    // A provider's own guidance reaches a conversation that already had the rest.
+  it("send a provider's own guidance to a conversation that already had the rest", () => {
     const providerRun = (providerInstructionsDelivered: boolean) =>
       l3OrchestrationPrompt({
         prompt: "Check the login screen.",
         hasL3Mcp: true,
         hasDeviceTools: false,
+        hasBrowserTools: false,
         orchestrationDelivered: true,
         deviceInstructionsDelivered: false,
+        browserInstructionsDelivered: false,
         providerInstructions: "Mark awaited shells.",
         providerInstructionsDelivered,
       });
@@ -54,12 +79,38 @@ describe("L3 device instructions", () => {
   });
 
   it("reach ACP agents again when device access changes mid-thread", () => {
-    const state = { interactionMode: "default", hasL3Mcp: true, hasDeviceTools: false } as const;
+    const state = {
+      interactionMode: "default",
+      hasL3Mcp: true,
+      hasDeviceTools: false,
+      hasBrowserTools: false,
+    } as const;
     const withDevices = l3AcpPromptWithInstructions({
       prompt: "Check the login screen.",
       state: { ...state, hasDeviceTools: true },
       previousState: state,
     });
+    for (const hasBrowserTools of [false, true]) {
+      const next = { ...state, hasBrowserTools };
+      const text = l3AcpPromptWithInstructions({
+        prompt: "Hi.",
+        state: next,
+        previousState: state,
+      });
+      assert.equal(text.includes("## L3 Code browser"), hasBrowserTools);
+      assert.equal(
+        l3AcpPromptWithInstructions({ prompt: "Again.", state: next, previousState: next }),
+        "Again.",
+      );
+      assert.notInclude(
+        l3AcpPromptWithInstructions({
+          prompt: "No browser.",
+          state,
+          previousState: { ...state, hasBrowserTools: true },
+        }),
+        "## L3 Code browser",
+      );
+    }
     assert.include(withDevices, L3_CODE_DEVICE_TOOL_INSTRUCTIONS);
     assert.equal(
       l3AcpPromptWithInstructions({ prompt: "Again.", state, previousState: state }),

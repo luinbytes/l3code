@@ -3,6 +3,7 @@ import { EnvironmentId, ProviderInstanceId, ThreadId } from "@l3tools/contracts"
 
 import {
   L3_MCP_BEARER_ENV,
+  L3_MCP_BROWSER_TOOLS_ENV,
   L3_MCP_URL_ENV,
   L3_PI_RUNTIME_MODE_ENV,
   L3_PI_MCP_EXTENSION_PATH_ENV,
@@ -67,6 +68,15 @@ describe("pi L3 MCP injection", () => {
     assert.notInclude(launch.args, "--no-extensions");
     assert.equal(launch.env[L3_MCP_URL_ENV], "http://127.0.0.1:43123/mcp");
     assert.equal(launch.env[L3_MCP_BEARER_ENV], "secret-pi-token");
+    for (const preview of [false, true]) {
+      const gated = buildPiRpcLaunch({
+        launchArgs: [],
+        environment: {},
+        extensionPath: "/tmp/extension.ts",
+        mcpSession: { ...mcpSession, capabilities: new Set(preview ? ["preview" as const] : []) },
+      });
+      assert.equal(gated.env[L3_MCP_BROWSER_TOOLS_ENV], preview ? "1" : "0");
+    }
     assert.equal(launch.env[L3_PI_RUNTIME_MODE_ENV], "approval-required");
     assert.equal(launch.env[L3_PI_MCP_EXTENSION_PATH_ENV], "/tmp/cache/pi-l3-mcp-extension.ts");
 
@@ -75,6 +85,7 @@ describe("pi L3 MCP injection", () => {
       environment: {
         [L3_MCP_URL_ENV]: "http://127.0.0.1:9999/stale",
         [L3_MCP_BEARER_ENV]: "stale-token",
+        [L3_MCP_BROWSER_TOOLS_ENV]: "1",
         [L3_PI_MCP_EXTENSION_PATH_ENV]: "/stale/extension.ts",
       },
       mcpSession: undefined,
@@ -89,6 +100,7 @@ describe("pi L3 MCP injection", () => {
     ]);
     assert.isUndefined(permissionOnly.env[L3_MCP_URL_ENV]);
     assert.isUndefined(permissionOnly.env[L3_MCP_BEARER_ENV]);
+    assert.isUndefined(permissionOnly.env[L3_MCP_BROWSER_TOOLS_ENV]);
     assert.equal(permissionOnly.env[L3_PI_RUNTIME_MODE_ENV], "auto-accept-edits");
     assert.equal(
       permissionOnly.env[L3_PI_MCP_EXTENSION_PATH_ENV],

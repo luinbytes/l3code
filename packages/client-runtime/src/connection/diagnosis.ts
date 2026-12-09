@@ -64,7 +64,10 @@ function headline(
     case "device":
       return resolve(msg("This device could not prepare the connection"));
     case "server":
-      return failure?.reason === "authentication" || failure?.reason === "permission"
+      if (failure?.reason === "permission") {
+        return resolve(msg`This device does not have permission to access ${{ host }}`);
+      }
+      return failure?.reason === "authentication"
         ? resolve(msg`L3 Code on ${{ host }} did not accept this device`)
         : resolve(msg`L3 Code on ${{ host }} did not answer`);
   }
@@ -91,6 +94,13 @@ function steps(
         resolve(msg`If it keeps failing, remove ${{ host }} from this device and add it again.`),
       ];
     case "server":
+      if (failure?.reason === "permission") {
+        return [
+          resolve(
+            msg`This device's sign-in to ${{ host }} does not grant the required access. Pair it again with a pairing link from ${{ host }} that grants the needed permissions.`,
+          ),
+        ];
+      }
       return failure?.reason === "authentication"
         ? [
             resolve(

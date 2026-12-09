@@ -1155,6 +1155,7 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
         const orchestrationSystemPrompt = l3OrchestrationSystemPrompt(
           hasL3Mcp,
           mcpSession?.capabilities?.has("device") === true,
+          mcpSession?.capabilities?.has("preview") === true,
         );
         if (hasL3Mcp) {
           yield* OpenCodeRuntime.runOpenCodeSdk("mcp.add", () =>
