@@ -15809,6 +15809,7 @@
   "6ed1f6ebea9e3f63": "Nachricht senden",
   "ec537f9a128255ed": "Der Snapshot ist nicht mehr verfügbar.",
   "ea6854b703167275": "Der Snapshot ist noch nicht bereit zum Kopieren.",
+  "ca0dbef5cffe5210": "Prompt wird verbessert…",
   "27462e1470f4846e": "Spracheingabe wird vorbereitet",
   "3711f35d0ee40449": "Angehängter Kontext wird noch in diese Nachricht übernommen.",
   "1d6c2422201ab3f4": "Sende erneut, sobald der Chip aufgelöst ist.",
@@ -16117,10 +16118,17 @@
     ]
   ],
   "1f7eedafdb6423d7": "Nachricht wird gesendet",
-  "59b17889f8d73539": "Prompt verbessern",
+  "020bc90d4c8c7dc3": "Prompt konnte nicht verbessert werden",
   "b476ef7f36277cd1": "Entwurf wurde während der Verbesserung geändert",
   "ebfeedca5a15bd7a": "Deine Änderungen wurden beibehalten. Verbessere den Prompt erneut, um sie einzubeziehen.",
-  "020bc90d4c8c7dc3": "Prompt konnte nicht verbessert werden",
+  "ad39ed6acae43fa9": [
+    [
+      "reason"
+    ],
+    " Deine Nachricht wird so gesendet, wie du sie geschrieben hast."
+  ],
+  "d87d6adfcacd7f5a": "Die Prompt-Verbesserung hat zu lange gedauert. Deine Nachricht wird so gesendet, wie du sie geschrieben hast.",
+  "59b17889f8d73539": "Prompt verbessern",
   "25c5ce0cd564a6eb": [
     [
       "option"
@@ -30383,6 +30391,7 @@
   "1108860eb12b1a2c": "Subagenten-, Pull-Request- und Änderungs-Panels proaktiv öffnen",
   "086390aaf8ac8864": "Skills im Slash-Menü anzeigen",
   "a8b9148b7c375981": "Rich-Text-Eingabefeld",
+  "ebbb71459c4d2db0": "Prompts vor dem Senden automatisch verbessern",
   "707775b217e0ff0b": "Tastenkürzel zum Senden",
   "606a5e428d8689d7": "Verhalten bei Folgenachrichten",
   "a31a6194d7041928": "Subagenten und Nebenchats öffnen in",
@@ -30449,6 +30458,8 @@
   ],
   "0c806b0d379af99e": "Formatiertes Markdown beim Tippen anzeigen.",
   "38eb041dfa98da64": "Rich-Text-Eingabefeld auf Standard zurücksetzen",
+  "923544d94ed69242": "Schreibt deine Nachricht beim Senden mit der Prompt-Verbesserung um. Schlägt die Verbesserung fehl, wird das Original gesendet.",
+  "f8067d2469160d3d": "Automatische Prompt-Verbesserung auf Standard zurücksetzen",
   "eeaf7e17a6924e98": "Lege fest, wann Enter einen Prompt sendet oder eine neue Zeile einfügt",
   "9258c0e31a62c306": "Tastenkürzel zum Senden auf Standard zurücksetzen",
   "67684646fd3d0740": "Skills auch im /-Befehlsmenü anzeigen. Skills erscheinen immer, wenn du $ tippst.",
@@ -33321,6 +33332,7 @@
   "03f05e395eb0ecad": "proaktiv automatisch öffnen subagenten agenten diff pull request pr rechter bereich agent abschluss",
   "4a474a930795b92a": "befehlsmenü dollar $ slash /",
   "6f260bda07e34519": "eingabefeld rich text tiptap fett kursiv markdown formatiert wysiwyg",
+  "27e8e2844bfd2f13": "prompt verbesserung verbessern umschreiben stift senden automatisch auto eingabefeld",
   "6aa85bf2d9d5f5e1": "enter return befehl strg ctrl mehrzeilig prompt neue zeile eingabefeld",
   "f4746c09bca05263": "warteschlange einreihen umlenken laufende runde senden standardverhalten eingabefeld",
   "638e14382e89a758": "subagent nebenchat verknüpfter thread klick rechte leiste seitenleiste hauptansicht befehl strg mittelklick",

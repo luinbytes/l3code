@@ -15851,6 +15851,7 @@
   "6ed1f6ebea9e3f63": "Send message",
   "ec537f9a128255ed": "Snapshot is no longer available.",
   "ea6854b703167275": "The snapshot is not ready to copy.",
+  "ca0dbef5cffe5210": "Improving prompt…",
   "27462e1470f4846e": "Preparing voice input",
   "3711f35d0ee40449": "Still bringing attached context into this message.",
   "1d6c2422201ab3f4": "Send again once its chip resolves.",
@@ -16160,10 +16161,17 @@
     ]
   ],
   "1f7eedafdb6423d7": "Sending message",
-  "59b17889f8d73539": "Improve prompt",
+  "020bc90d4c8c7dc3": "Could not improve prompt",
   "b476ef7f36277cd1": "Draft changed while improving",
   "ebfeedca5a15bd7a": "Your edits were kept. Improve the prompt again to use them.",
-  "020bc90d4c8c7dc3": "Could not improve prompt",
+  "ad39ed6acae43fa9": [
+    [
+      "reason"
+    ],
+    " Sending your message as written."
+  ],
+  "d87d6adfcacd7f5a": "The prompt improver took too long. Sending your message as written.",
+  "59b17889f8d73539": "Improve prompt",
   "25c5ce0cd564a6eb": [
     [
       "option"
@@ -30420,6 +30428,7 @@
   "1108860eb12b1a2c": "Open subagents, pull requests, and changes panels proactively",
   "086390aaf8ac8864": "Show skills in slash menu",
   "a8b9148b7c375981": "Rich text composer",
+  "ebbb71459c4d2db0": "Improve prompts automatically before sending",
   "707775b217e0ff0b": "Send shortcut",
   "606a5e428d8689d7": "Follow-up behavior",
   "a31a6194d7041928": "Open subagents and side chats in",
@@ -30485,6 +30494,8 @@
   ],
   "0c806b0d379af99e": "Show formatted Markdown as you type.",
   "38eb041dfa98da64": "Reset rich text composer to default",
+  "923544d94ed69242": "Rewrites your message with the prompt improver when you send it. Sends the original if improving fails.",
+  "f8067d2469160d3d": "Reset automatic prompt improvement to default",
   "eeaf7e17a6924e98": "Choose when Enter sends a prompt or inserts a new line",
   "9258c0e31a62c306": "Reset send shortcut to default",
   "67684646fd3d0740": "Also include skills in the / command menu. Skills always appear when you type $.",
@@ -33365,6 +33376,7 @@
   "03f05e395eb0ecad": "proactive automatically open subagents agents diff pull request pr right panel agent completion",
   "4a474a930795b92a": "command menu dollar $ slash /",
   "6f260bda07e34519": "composer rich text tiptap bold italic markdown styled wysiwyg",
+  "27e8e2844bfd2f13": "prompt improvement improver rewrite pencil send automatic auto composer",
   "6aa85bf2d9d5f5e1": "enter return command ctrl multiline prompt new line composer",
   "f4746c09bca05263": "queue steer running turn send default behavior composer",
   "638e14382e89a758": "subagent side chat linked thread click right panel side panel main view command ctrl middle click",

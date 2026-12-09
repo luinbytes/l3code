@@ -457,6 +457,9 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.composerRichTextEnabled !== DEFAULT_UNIFIED_SETTINGS.composerRichTextEnabled
       ? [gt`Rich text composer`]
       : []),
+    ...(settings.autoImprovePromptOnSend !== DEFAULT_UNIFIED_SETTINGS.autoImprovePromptOnSend
+      ? [gt`Improve prompts automatically before sending`]
+      : []),
     ...(settings.sendShortcut !== DEFAULT_UNIFIED_SETTINGS.sendShortcut ? [gt`Send shortcut`] : []),
     ...(settings.followUpBehavior !== DEFAULT_UNIFIED_SETTINGS.followUpBehavior
       ? [gt`Follow-up behavior`]
@@ -594,6 +597,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       proactivePanelsEnabled: DEFAULT_UNIFIED_SETTINGS.proactivePanelsEnabled,
       showSkillsInSlashMenu: DEFAULT_UNIFIED_SETTINGS.showSkillsInSlashMenu,
       composerRichTextEnabled: DEFAULT_UNIFIED_SETTINGS.composerRichTextEnabled,
+      autoImprovePromptOnSend: DEFAULT_UNIFIED_SETTINGS.autoImprovePromptOnSend,
       sendShortcut: DEFAULT_UNIFIED_SETTINGS.sendShortcut,
       followUpBehavior: DEFAULT_UNIFIED_SETTINGS.followUpBehavior,
       sideThreadOpenTarget: DEFAULT_UNIFIED_SETTINGS.sideThreadOpenTarget,
@@ -1143,6 +1147,32 @@ export function ChatSettingsPanel() {
                 updateSettings({ composerRichTextEnabled: Boolean(checked) })
               }
               aria-label={gt`Rich text composer`}
+            />
+          }
+        />
+        <SettingsRow
+          {...setting("auto-improve-prompt")}
+          description={gt`Rewrites your message with the prompt improver when you send it. Sends the original if improving fails.`}
+          resetAction={
+            settings.autoImprovePromptOnSend !==
+            DEFAULT_UNIFIED_SETTINGS.autoImprovePromptOnSend ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset automatic prompt improvement to default`}
+                onClick={() =>
+                  updateSettings({
+                    autoImprovePromptOnSend: DEFAULT_UNIFIED_SETTINGS.autoImprovePromptOnSend,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Switch
+              checked={settings.autoImprovePromptOnSend}
+              onCheckedChange={(checked) =>
+                updateSettings({ autoImprovePromptOnSend: Boolean(checked) })
+              }
+              aria-label={gt`Improve prompts automatically before sending`}
             />
           }
         />

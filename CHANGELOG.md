@@ -14,6 +14,7 @@ What's new in L3 Code. The first part of each section is for everyone; "Technica
 - Fixed: about 500 smaller fixes from upstream T3 Code.
 - New: `l3 thread send` now takes a `--mode` flag, so you and your agents can choose `queue` (leave the message for the next turn) or `steer` (feed it into the turn already running), with no patched builds needed.
 - Fixed: issues closed by a pull request now close when that work reaches a release, instead of staying open.
+- New: the prompt improver can run on its own when you send a message, so you no longer have to press the pencil each time. Turn it on in Settings > Chat > Improve prompts automatically before sending. Send shows a spinner while the prompt improves, even with the composer collapsed. The setting is off by default. If improving fails, your message is sent as you wrote it. Clearing the draft while it improves frees Send for your next message.
 
 ### Technical notes
 
@@ -23,3 +24,5 @@ What's new in L3 Code. The first part of each section is for everyone; "Technica
 - `l3 thread send --mode <auto|queue|steer|restart>` passes the mode through to the `l3_thread_send` tool. Default is `queue` (unchanged behaviour). See `docs/user/outside-agents.md`.
 - `promote-nightly.yml` lists the nightly PRs in the promotion PR body and repeats their closing keywords (`Closes #N`), because GitHub only acts on keywords in PRs merged into the default branch. The body is rewritten on each run while the promotion PR is open.
 - CI gives the server test step 15 minutes and the `test-server` job 35 minutes so shards can finish when apt mirrors are slow during setup.
+- New client setting `autoImprovePromptOnSend` (default `false`). The web composer owns Improve prompt runs in `useComposerPromptImprovement` (the button only shows its state), so a send still waits on a run while the footer is collapsed. A send runs `improveBeforeSend`, settled by `settlePromptImprovement` in `@l3tools/client-runtime/prompt-improvement` with a 30 s bound, then re-enters `submitComposer` once with `afterImprovement`, resolving the dispatch mode again from the held send modifier at that point. Drafts that start with any `/word` (`isPromptCommand`, which also covers provider commands such as OpenCode's `/review.docs`), pending-question answers and queued-message edits are sent as written, and a rewrite that would read as a command is discarded. A draft switch, a new approval, or an empty draft ends the run immediately and discards any late rewrite. A Send supersedes a manual Improve prompt run, and a manual run still ends when its button unmounts. Mobile is unchanged.
+- Both web composer layouts reuse the primary Send busy state while a send waits on prompt improvement.

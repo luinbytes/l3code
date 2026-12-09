@@ -15708,6 +15708,7 @@
   "6ed1f6ebea9e3f63": "Envoyer le message",
   "ec537f9a128255ed": "L’instantané n’est plus disponible.",
   "ea6854b703167275": "L’instantané n’est pas prêt à être copié.",
+  "ca0dbef5cffe5210": "Amélioration du prompt…",
   "27462e1470f4846e": "Préparation de la saisie vocale",
   "3711f35d0ee40449": "Ajout du contexte joint à ce message en cours.",
   "1d6c2422201ab3f4": "Renvoyez quand sa puce est résolue.",
@@ -16017,10 +16018,17 @@
     ]
   ],
   "1f7eedafdb6423d7": "Envoi du message",
-  "59b17889f8d73539": "Améliorer le prompt",
+  "020bc90d4c8c7dc3": "Impossible d’améliorer le prompt",
   "b476ef7f36277cd1": "Le brouillon a changé pendant l’amélioration",
   "ebfeedca5a15bd7a": "Vos modifications ont été conservées. Améliorez à nouveau le prompt pour les inclure.",
-  "020bc90d4c8c7dc3": "Impossible d’améliorer le prompt",
+  "ad39ed6acae43fa9": [
+    [
+      "reason"
+    ],
+    " Ton message est envoyé tel que tu l'as écrit."
+  ],
+  "d87d6adfcacd7f5a": "L'amélioration du prompt a pris trop de temps. Ton message est envoyé tel que tu l'as écrit.",
+  "59b17889f8d73539": "Améliorer le prompt",
   "25c5ce0cd564a6eb": [
     [
       "option"
@@ -30222,6 +30230,7 @@
   "1108860eb12b1a2c": "Ouvrir proactivement les panneaux des sous-agents, des pull requests et des modifications",
   "086390aaf8ac8864": "Afficher les skills dans le menu slash",
   "a8b9148b7c375981": "Zone de saisie en texte enrichi",
+  "ebbb71459c4d2db0": "Améliorer automatiquement les prompts avant l’envoi",
   "707775b217e0ff0b": "Raccourci d’envoi",
   "606a5e428d8689d7": "Comportement des relances",
   "a31a6194d7041928": "Ouvrir les sous-agents et discussions annexes dans",
@@ -30287,6 +30296,8 @@
   ],
   "0c806b0d379af99e": "Affiche le Markdown mis en forme pendant la saisie.",
   "38eb041dfa98da64": "Réinitialiser la zone de saisie en texte enrichi à la valeur par défaut",
+  "923544d94ed69242": "Réécrit votre message avec l’amélioration de prompt lors de l’envoi. Envoie l’original si l’amélioration échoue.",
+  "f8067d2469160d3d": "Réinitialiser l’amélioration automatique des prompts à la valeur par défaut",
   "eeaf7e17a6924e98": "Choisissez quand Enter envoie un prompt ou insère une nouvelle ligne",
   "9258c0e31a62c306": "Réinitialiser le raccourci d’envoi à la valeur par défaut",
   "67684646fd3d0740": "Inclut aussi les skills dans le menu de commandes /. Les skills apparaissent toujours quand vous tapez $.",
@@ -33155,6 +33166,7 @@
   "03f05e395eb0ecad": "proactif ouvrir automatiquement sous-agents agents diff pull request pr panneau de droite agent fin",
   "4a474a930795b92a": "commande menu dollar $ slash /",
   "6f260bda07e34519": "zone de saisie texte enrichi tiptap gras italique markdown stylé wysiwyg",
+  "27e8e2844bfd2f13": "prompt amélioration améliorer réécrire crayon envoyer automatique auto zone de saisie",
   "6aa85bf2d9d5f5e1": "entrée retour commande ctrl multiligne prompt nouvelle ligne zone de saisie",
   "f4746c09bca05263": "file d’attente réorienter tour en cours envoyer comportement par défaut zone de saisie",
   "638e14382e89a758": "sous-agent discussion annexe fil associé clic panneau droit panneau latéral vue principale commande ctrl clic du milieu",
