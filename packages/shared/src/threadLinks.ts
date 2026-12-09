@@ -18,7 +18,8 @@ const THREAD_HREF = String.raw`[tl]3-thread:\/\/v[12]\/`;
 const BARE_SEGMENT = String.raw`[\w%:+-]+(?:\.+[\w%:+-]+)*`;
 const BARE_THREAD_ID = String.raw`${BARE_SEGMENT}(?:\/+${BARE_SEGMENT})*`;
 // Unescaped brackets end a label, so consecutive unclosed brackets cannot restart a long scan.
-const LABEL = String.raw`(?:\\[^\n]|[^\\[\]\n])*`;
+// Code spans and autolinks bind tighter than brackets, so a label holding ` or < is left to the parser.
+const LABEL = String.raw`(?:\\[^\n]|[^\\[\]\n<\`])*`;
 const FLAT_LABEL = new RegExp(`^${LABEL}$`);
 const LIST_MARKERS = String.raw`(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*`;
 const QUOTE_PREFIX = new RegExp(String.raw`^([ \t]*${LIST_MARKERS})(>(?:[ \t]*>)+)`, "gm");
@@ -69,8 +70,9 @@ const LINK_PATTERNS = [
   // A bare destination is read by readDestination, which balances nested parentheses and escapes.
   String.raw`\[${LABEL}\]\((?:${DESTINATION_PADDING}(?:<[^<>\r\n]*>(?:${TITLE_SEPARATOR}${LINK_TITLE})?${DESTINATION_END}|${LINK_TITLE}${DESTINATION_END}|(?<siteHref>(?=[^\s)])))|${DESTINATION_END})`,
   String.raw`<(?<autolink>${THREAD_HREF}[^\s<>]+)>`,
-  // After a URL character a thread link is part of a longer URL, such as a redirect target.
-  String.raw`(?<!\\<)(?<![\w%/?#=&@+\\-])(?<bare>${THREAD_HREF}(?:\/?${BARE_SEGMENT}\/)?${BARE_THREAD_ID})(?!\.*[\w%:/?#=+(-])`,
+  // After a URL character a thread link is part of a longer URL, such as a redirect target, and
+  // after an unclosed `<` it sits inside an autolink.
+  String.raw`(?<!\\<)(?<!<[^\s<>]*)(?<![\w%/?#=&@+\\-])(?<bare>${THREAD_HREF}(?:\/?${BARE_SEGMENT}\/)?${BARE_THREAD_ID})(?!\.*[\w%:/?#=+(-])`,
 ].join("|");
 const THREAD_LINK = new RegExp(`${ESCAPED_CHARACTER}|${LINK_PATTERNS}`, "gm");
 const THREAD_LINK_OUTSIDE_CODE = new RegExp(

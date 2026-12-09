@@ -393,7 +393,8 @@ const config: ExpoConfig = {
     [
       "expo-camera",
       {
-        cameraPermission: "Allow L3 Code to access your camera so you can scan pairing QR codes.",
+        cameraPermission:
+          "Allow L3 Code to use your camera to scan pairing QR codes and take photos to attach.",
         microphonePermission: false,
         barcodeScannerEnabled: true,
         recordAudioAndroid: false,

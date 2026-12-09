@@ -46,9 +46,9 @@ Run `l3 data status` to inspect your data source. See [existing data](./install.
 
 ## Diagnostics and maintenance
 
-| Command            | Description                                                                                              |
-| ------------------ | -------------------------------------------------------------------------------------------------------- |
-| `l3 doctor`        | Inspect database size and reclaim disk space (`--dry-run`, `--fix`).                                     |
-| `l3 browser setup` | One-time Linux host setup (AppArmor sandbox profile, libraries, fonts) for the headless preview browser. |
-| `l3 trace summary` | Summarize local server trace latency and errors (`--since 30m`, `--limit 50`).                           |
-| `l3 triage`        | Launch Claude Code, Codex, or Antigravity in your terminal with the L3 triage playbook.                  |
+| Command            | Description                                                                                                |
+| ------------------ | ---------------------------------------------------------------------------------------------------------- |
+| `l3 doctor`        | Inspect database size and reclaim disk space (`--dry-run`, `--fix`); names a settings file it cannot read. |
+| `l3 browser setup` | One-time Linux host setup (AppArmor sandbox profile, libraries, fonts) for the headless preview browser.   |
+| `l3 trace summary` | Summarize local server trace latency and errors (`--since 30m`, `--limit 50`).                             |
+| `l3 triage`        | Launch Claude Code, Codex, or Antigravity in your terminal with the L3 triage playbook.                    |

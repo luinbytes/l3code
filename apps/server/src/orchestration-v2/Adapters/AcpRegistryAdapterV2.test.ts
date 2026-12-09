@@ -1655,7 +1655,12 @@ describe("AcpRegistryAdapterV2", () => {
               ordinal === 1
                 ? l3AcpPromptWithInstructions({
                     prompt: "test prompt",
-                    state: { interactionMode: "default", hasL3Mcp: false, hasDeviceTools: false },
+                    state: {
+                      interactionMode: "default",
+                      hasL3Mcp: false,
+                      hasDeviceTools: false,
+                      hasBrowserTools: false,
+                    },
                   })
                 : "test prompt",
           },

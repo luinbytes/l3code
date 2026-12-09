@@ -8,6 +8,7 @@ import {
   PI_L3_MCP_EXTENSION_FILENAME,
   PI_L3_MCP_EXTENSION_SOURCE,
   L3_MCP_BEARER_ENV,
+  L3_MCP_BROWSER_TOOLS_ENV,
   L3_MCP_URL_ENV,
   L3_PI_RUNTIME_MODE_ENV,
   L3_PI_MCP_EXTENSION_PATH_ENV,
@@ -300,6 +301,7 @@ export function buildPiRpcLaunch(input: {
   // MCP credentials belong to this L3 session; discard inherited server/parent credentials.
   delete environment[L3_MCP_URL_ENV];
   delete environment[L3_MCP_BEARER_ENV];
+  delete environment[L3_MCP_BROWSER_TOOLS_ENV];
   delete environment[L3_PI_MCP_EXTENSION_PATH_ENV];
 
   return {
@@ -318,6 +320,8 @@ export function buildPiRpcLaunch(input: {
       ...(hasL3Mcp && input.mcpSession !== undefined
         ? {
             [L3_MCP_URL_ENV]: input.mcpSession.endpoint,
+            [L3_MCP_BROWSER_TOOLS_ENV]:
+              input.mcpSession.capabilities?.has("preview") === true ? "1" : "0",
             [L3_MCP_BEARER_ENV]: bearerTokenFromAuthorizationHeader(
               input.mcpSession.authorizationHeader,
             ),

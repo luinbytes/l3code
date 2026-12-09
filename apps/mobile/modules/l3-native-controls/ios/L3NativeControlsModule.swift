@@ -45,6 +45,7 @@ public final class L3NativeControlsModule: Module {
       Prop("selectedTab") { (view: L3SidebarTabBarView, value: String) in view.selectedTab = value }
       Prop("selectedColor") { (view: L3SidebarTabBarView, value: UIColor) in view.selectedColor = value }
       Prop("showsCompose") { (view: L3SidebarTabBarView, value: Bool) in view.showsCompose = value }
+      Prop("composeLabel") { (view: L3SidebarTabBarView, value: String) in view.composeLabel = value }
       Prop("compact") { (view: L3SidebarTabBarView, value: Bool) in view.compact = value }
       Prop("appearance") { (view: L3SidebarTabBarView, value: String) in view.appearance = value }
     }

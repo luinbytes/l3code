@@ -34,7 +34,7 @@ export const COMPLETION_HOLD_MS = 5_000;
 export function pushAlertKey(
   thread: Pick<AgentAwarenessThread, "latestRunId" | "pendingRuntimeRequest">,
   state: Pick<AgentAwarenessState, "phase"> | null,
-  subagentRequestId: RuntimeRequestId | null = null,
+  subagentRequestId: string | null = null,
 ): string | null {
   switch (state?.phase) {
     case "waiting_for_approval":

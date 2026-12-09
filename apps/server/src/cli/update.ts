@@ -15,7 +15,7 @@ import * as BootService from "../cloud/bootService.ts";
 import { resolveLatestStableRelease } from "../cloud/latestRelease.ts";
 import {
   ensurePinnedRuntimeInstalled,
-  findPosixLauncher,
+  findPosixLaunchers,
   pinnedRuntimeFailureReason,
   pinnedRuntimePaths,
   PinnedRuntimePreflightBlockedError,
@@ -61,24 +61,29 @@ export const repointLauncher = Effect.fn("cli.update.repoint_launcher")(function
   const path = yield* Path.Path;
   if (input.launchedAs === undefined) return Option.none<string>();
   const versionsDir = path.join(input.baseDir, "runtime", "versions");
-  const launcher = yield* findPosixLauncher({ launchedAs: input.launchedAs, versionsDir });
-  if (launcher === undefined) return Option.none<string>();
-  yield* recordPinnedRuntimeLauncher({ baseDir: input.baseDir, launcher }).pipe(
-    Effect.mapError(
-      () => new CliUpdateError({ reason: `Could not record the l3 launcher at ${launcher}.` }),
-    ),
-  );
-  yield* writePosixLauncher({
-    launcher,
-    executable: input.targetEntryPath,
-    exclusive: false,
-  }).pipe(
-    Effect.mapError(
-      (cause) =>
-        new CliUpdateError({ reason: `Could not repoint the l3 launcher at ${launcher}.`, cause }),
-    ),
-  );
-  return Option.some(launcher);
+  // argv0 names the runtime, not the script that ran it, so repoint every one that runs it.
+  const launchers = yield* findPosixLaunchers({ launchedAs: input.launchedAs, versionsDir });
+  for (const launcher of launchers) {
+    yield* recordPinnedRuntimeLauncher({ baseDir: input.baseDir, launcher }).pipe(
+      Effect.mapError(
+        () => new CliUpdateError({ reason: `Could not record the l3 launcher at ${launcher}.` }),
+      ),
+    );
+    yield* writePosixLauncher({
+      launcher,
+      executable: input.targetEntryPath,
+      exclusive: false,
+    }).pipe(
+      Effect.mapError(
+        (cause) =>
+          new CliUpdateError({
+            reason: `Could not repoint the l3 launcher at ${launcher}.`,
+            cause,
+          }),
+      ),
+    );
+  }
+  return Option.fromNullishOr(launchers[0]);
 });
 
 const updateFlags = {
