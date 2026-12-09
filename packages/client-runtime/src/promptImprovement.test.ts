@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { TextGenerationError } from "@l3tools/contracts";
 
 import {
+  isPromptCommand,
   promptImprovementFailureDetail,
   settlePromptImprovement,
   watchPromptImprovement,
@@ -80,6 +81,18 @@ describe("watchPromptImprovement", () => {
     expect(await settled).toBe("edited");
     expect(store.read("a")).toBe("fix it");
   });
+
+  it("drops a run whose draft was stashed or sent, even once the next message is typed", async () => {
+    const store = makeDrafts({ a: "fix it" });
+    const response = deferred<string>();
+    const { settled } = improve(store, response.promise);
+    store.write("a", "");
+    store.write("a", "add tests");
+    response.resolve("Fix the bug.");
+    expect(await settled).toBe("gone");
+    expect(store.read("a")).toBe("add tests");
+    expect(store.listenerCount()).toBe(0);
+  });
 });
 
 describe("settlePromptImprovement", () => {
@@ -150,6 +163,15 @@ describe("settlePromptImprovement", () => {
     watch.dispose();
     response.resolve({ prompt: "Fix the bug." });
     expect(await settled).toEqual({ _tag: "gone" });
+  });
+});
+
+describe("isPromptCommand", () => {
+  it("counts every leading slash word a provider could run, dotted names included", () => {
+    expect(isPromptCommand("/review.docs src")).toBe(true);
+    expect(isPromptCommand("  /clear")).toBe(true);
+    expect(isPromptCommand("Review the docs in /src")).toBe(false);
+    expect(isPromptCommand("/ alone")).toBe(false);
   });
 });
 

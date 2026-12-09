@@ -3,8 +3,8 @@ import * as Schema from "effect/Schema";
 
 /**
  * Watches one Improve prompt run so a late result touches only the draft it started from.
- * The composer calls `dispose` when it shows another draft, unmounts, or leaves the screen;
- * `subscribe` fires on draft store changes, so an edit counts even if it is later undone.
+ * `subscribe` fires on draft store changes, so an edit counts even if it is later undone, and a
+ * draft emptied meanwhile (stashed, cleared, sent) is gone: a send never takes the next message.
  */
 export function watchPromptImprovement(input: {
   readonly readText: () => string;
@@ -12,9 +12,12 @@ export function watchPromptImprovement(input: {
 }) {
   const original = input.readText();
   let edited = false;
+  let emptied = false;
   let disposed = false;
   const unsubscribe = input.subscribe(() => {
-    if (input.readText() !== original) edited = true;
+    const text = input.readText();
+    if (text !== original) edited = true;
+    if (text.trim().length === 0) emptied = true;
   });
   const dispose = () => {
     if (disposed) return;
@@ -24,10 +27,11 @@ export function watchPromptImprovement(input: {
   return {
     original,
     dispose,
-    /** "gone": the run was disposed, so its result must not surface. */
+    /** "gone": the run was disposed or its draft emptied, so its result must not surface. */
     finish: (): "gone" | "edited" | "current" => {
       if (disposed) return "gone";
       dispose();
+      if (emptied) return "gone";
       return edited || input.readText() !== original ? "edited" : "current";
     },
   };
@@ -71,6 +75,12 @@ export async function settlePromptImprovement(input: {
   if ("failure" in settled) return { _tag: "failed", failure: settled.failure };
   return state === "edited" ? { _tag: "edited" } : { _tag: "improved", prompt: settled.prompt };
 }
+
+/**
+ * Whether a send would hand `text` to a command rather than the model. Provider adapters run any
+ * leading `/name` they have registered (OpenCode's `/review.docs`), so every `/` word counts here.
+ */
+export const isPromptCommand = (text: string) => /^\/\S/.test(text.trim());
 
 const isTextGenerationError = Schema.is(TextGenerationError);
 
