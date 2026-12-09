@@ -106,6 +106,12 @@ describe("normalizeImprovedPrompt", () => {
       "Please check @README.md",
       "Please check @README.md ",
     ],
+    [
+      "sentence punctuation after a chip ending the reply",
+      "Check @README.md now",
+      "Please check @README.md.",
+      "Please check @README.md. ",
+    ],
   ])("keeps %s", (_name, draft, reply, expected = reply) => {
     expect(normalizeImprovedPrompt(draft, reply)).toEqual({ prompt: expected });
   });
@@ -118,11 +124,6 @@ describe("normalizeImprovedPrompt", () => {
       `Compare ${chip} with itself.`,
     ],
     ["drops an assistant quote", `do this ${quote}`, "Use a mutex."],
-    [
-      "puts punctuation after a chip ending the reply",
-      "Check @README.md now",
-      "Please check @README.md.",
-    ],
     [
       "moves a chip into a fence, where it is text",
       "Check @README.md now",
