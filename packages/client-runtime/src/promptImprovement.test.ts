@@ -1,8 +1,12 @@
-import { describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { TextGenerationError } from "@l3tools/contracts";
 
-import { promptImprovementFailureDetail, watchPromptImprovement } from "./promptImprovement.ts";
+import {
+  promptImprovementFailureDetail,
+  settlePromptImprovementForSend,
+  watchPromptImprovement,
+} from "./promptImprovement.ts";
 
 function makeDrafts(drafts: Record<string, string>) {
   const listeners = new Set<() => void>();
@@ -73,6 +77,67 @@ describe("watchPromptImprovement", () => {
     response.resolve("Fix the bug.");
     expect(await settled).toBe("edited");
     expect(store.read("a")).toBe("fix it");
+  });
+});
+
+describe("settlePromptImprovementForSend", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function improveForSend(store: ReturnType<typeof makeDrafts>) {
+    const response = deferred<{ prompt: string } | { failure: string }>();
+    const watch = watchPromptImprovement({
+      readText: () => store.read("a"),
+      subscribe: store.subscribe,
+    });
+    const settled = settlePromptImprovementForSend({
+      watch,
+      response: response.promise,
+      timeoutMs: 30_000,
+    });
+    return { watch, response, settled };
+  }
+
+  it("sends the rewrite when the draft is unchanged", async () => {
+    const store = makeDrafts({ a: "fix it" });
+    const { response, settled } = improveForSend(store);
+    response.resolve({ prompt: "Fix the bug." });
+    expect(await settled).toEqual({ _tag: "improved", prompt: "Fix the bug." });
+    expect(store.listenerCount()).toBe(0);
+  });
+
+  it("sends the draft as written when improving fails", async () => {
+    const store = makeDrafts({ a: "fix it" });
+    const { response, settled } = improveForSend(store);
+    response.resolve({ failure: "model unavailable" });
+    expect(await settled).toEqual({ _tag: "failed", failure: "model unavailable" });
+  });
+
+  it("sends the edited draft instead of a rewrite of the old one", async () => {
+    const store = makeDrafts({ a: "fix it" });
+    const { response, settled } = improveForSend(store);
+    store.write("a", "fix it in auth.ts");
+    response.resolve({ prompt: "Fix the bug." });
+    expect(await settled).toEqual({ _tag: "edited" });
+  });
+
+  it("sends the draft as written when the improver hangs, and ignores its late reply", async () => {
+    vi.useFakeTimers();
+    const store = makeDrafts({ a: "fix it" });
+    const { response, settled } = improveForSend(store);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(await settled).toEqual({ _tag: "timedOut" });
+    expect(store.listenerCount()).toBe(0);
+    response.resolve({ prompt: "Fix the bug." });
+  });
+
+  it("sends nothing once the draft is gone", async () => {
+    const store = makeDrafts({ a: "fix it" });
+    const { watch, response, settled } = improveForSend(store);
+    watch.dispose();
+    response.resolve({ prompt: "Fix the bug." });
+    expect(await settled).toEqual({ _tag: "gone" });
   });
 });
 

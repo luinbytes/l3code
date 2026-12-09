@@ -172,7 +172,10 @@ import { useDictationShortcut } from "../../speech/useDictationShortcut";
 import { useDictationSubmissionShortcut } from "../../speech/useDictationSubmissionShortcut";
 import { useEnvironmentSpeechInput } from "../../speech/useEnvironmentSpeechInput";
 import { ComposerSpeechButton, ComposerSpeechRecordingPill } from "./ComposerSpeechButton";
-import { ComposerImprovePromptButton } from "./ComposerImprovePromptButton";
+import {
+  ComposerImprovePromptButton,
+  type ComposerImprovePromptHandle,
+} from "./ComposerImprovePromptButton";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import { shortcutLabelForCommand, type ShortcutMatchContext } from "../../keybindings";
 import {
@@ -816,6 +819,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     attachmentTargetKeyRef.current = attachmentTargetKey;
   });
   const composerMountedRef = useRef(true);
+  const improvePromptRef = useRef<ComposerImprovePromptHandle>(null);
   // oxlint-disable-next-line l3code/no-unreasoned-state-sync -- tracks unmount so an awaited folder conversion cannot write into ChatView's reused promptRef
   useLayoutEffect(() => {
     composerMountedRef.current = true;
@@ -2465,7 +2469,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     (
       dispatchMode?: ComposerDispatchMode,
       submissionIntent?: ComposerSubmissionIntent,
-      options?: { readonly afterDictation?: boolean },
+      options?: { readonly afterDictation?: boolean; readonly afterImprovement?: boolean },
     ) => void
   >(() => {});
   const submitComposer = (
@@ -2474,6 +2478,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     submissionIntent?: ComposerSubmissionIntent,
     options?: {
       readonly afterDictation?: boolean;
+      readonly afterImprovement?: boolean;
       readonly fromShortcut?: boolean;
       readonly ctrlEnter?: boolean;
     },
@@ -2595,6 +2600,24 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       if (isSendBusy || environmentUnavailable !== null) return false;
       onResume();
       return true;
+    }
+    const improvePrompt = improvePromptRef.current;
+    if (
+      settings.autoImprovePromptOnSend &&
+      improvePrompt &&
+      !options?.afterImprovement &&
+      !options?.afterDictation &&
+      !isEditingQueuedMessage &&
+      promptRef.current.trim().length > 0 &&
+      getComposerSubmissionValidationMessage({ prompt: promptRef.current, submissionTarget }) ===
+        null
+    ) {
+      event?.preventDefault();
+      void improvePrompt.improveBeforeSend().then((next) => {
+        if (next === "cancel") return;
+        submitComposerRef.current(dispatchMode, submissionIntent, { afterImprovement: true });
+      });
+      return false;
     }
     const submission = submitComposerDraft({
       prompt: promptRef.current,
@@ -4692,6 +4715,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     {/* A pending question's answer is not the thread draft this rewrites. */}
                     {voiceInputActive || activePendingProgress ? null : (
                       <ComposerImprovePromptButton
+                        ref={improvePromptRef}
                         key={composerDraftTargetKey}
                         environmentId={environmentId}
                         disabled={improvePromptDisabled}

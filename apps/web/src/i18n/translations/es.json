@@ -16185,6 +16185,8 @@
   "b476ef7f36277cd1": "El borrador cambió durante la mejora",
   "ebfeedca5a15bd7a": "Se conservaron tus cambios. Vuelve a mejorar el prompt para incluirlos.",
   "020bc90d4c8c7dc3": "No se pudo mejorar el prompt",
+  "d9f3d0601f90bca5": "Enviado sin mejorar",
+  "618181371b9ba787": "La mejora del prompt tardó demasiado.",
   "25c5ce0cd564a6eb": [
     [
       "option"
@@ -30434,6 +30436,7 @@
   "1108860eb12b1a2c": "Abrir los paneles de subagentes, pull requests y cambios de forma proactiva",
   "086390aaf8ac8864": "Mostrar skills en el menú de barra",
   "a8b9148b7c375981": "Cuadro de mensaje con texto enriquecido",
+  "ebbb71459c4d2db0": "Mejorar prompts automáticamente antes de enviar",
   "707775b217e0ff0b": "Atajo de envío",
   "606a5e428d8689d7": "Comportamiento de los seguimientos",
   "a31a6194d7041928": "Abrir subagentes y chats laterales en",
@@ -30499,6 +30502,8 @@
   ],
   "0c806b0d379af99e": "Muestra el Markdown con formato mientras escribes.",
   "38eb041dfa98da64": "Restablecer el cuadro de mensaje con texto enriquecido al valor predeterminado",
+  "923544d94ed69242": "Reescribe tu mensaje con la mejora de prompts al enviarlo. Si la mejora falla, envía el original.",
+  "f8067d2469160d3d": "Restablecer la mejora automática de prompts al valor predeterminado",
   "eeaf7e17a6924e98": "Elige cuándo Enter envía un prompt o inserta una línea nueva",
   "9258c0e31a62c306": "Restablecer el atajo de envío al valor predeterminado",
   "67684646fd3d0740": "Incluye también las skills en el menú de comandos /. Las skills siempre aparecen al escribir $.",
@@ -33363,6 +33368,7 @@
   "03f05e395eb0ecad": "proactivo abrir automáticamente subagentes agentes diff pull request pr panel derecho agente finalización",
   "4a474a930795b92a": "menú de comandos dólar $ barra /",
   "6f260bda07e34519": "cuadro mensaje compositor texto enriquecido tiptap negrita cursiva markdown con estilo wysiwyg",
+  "27e8e2844bfd2f13": "prompt mejora mejorar reescribir lápiz enviar automático auto cuadro de mensaje",
   "6aa85bf2d9d5f5e1": "enter intro comando ctrl multilínea prompt nueva línea cuadro mensaje compositor",
   "f4746c09bca05263": "cola redirigir turno en ejecución enviar comportamiento predeterminado cuadro mensaje compositor",
   "638e14382e89a758": "subagente chat lateral hilo vinculado clic panel derecho panel lateral vista principal comando ctrl clic central",
