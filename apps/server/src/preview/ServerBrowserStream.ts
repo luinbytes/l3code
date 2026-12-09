@@ -5,7 +5,7 @@ import {
   PREVIEW_STREAM_HOST_SETUP_CLOSE_CODE,
   PREVIEW_STREAM_UNAVAILABLE_CLOSE_CODE,
   PreviewStreamHostSetup,
-} from "@t3tools/contracts";
+} from "@l3tools/contracts";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -147,7 +147,7 @@ const makeHandler = Effect.fnUntraced(function* (browser: ServerBrowser.ServerBr
             PREVIEW_STREAM_UNAVAILABLE_CLOSE_CODE,
             Buffer.byteLength(attached.message) <= 123
               ? attached.message
-              : "T3's headless browser is not available.",
+              : "L3's headless browser is not available.",
           ),
         );
         return HttpServerResponse.empty();
@@ -311,7 +311,7 @@ const closeReason = (setup: PreviewStreamHostSetup) => {
   const reason = encodeHostSetup(setup);
   return Buffer.byteLength(reason) <= 123
     ? reason
-    : encodeHostSetup({ need: setup.need, command: "sudo npx t3 browser setup" });
+    : encodeHostSetup({ need: setup.need, command: "sudo npx l3 browser setup" });
 };
 
 // The request span already covers this download route.

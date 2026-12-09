@@ -7,11 +7,11 @@ import type {
   VcsListRemotesResult,
   VcsListWorkspaceFilesResult,
   VcsRepositoryIdentity,
-} from "@t3tools/contracts";
-import { CheckpointRef } from "@t3tools/contracts";
+} from "@l3tools/contracts";
+import { CheckpointRef } from "@l3tools/contracts";
 import * as VcsProcess from "./VcsProcess.ts";
 
-export const CHECKPOINT_REFS_PREFIX = "refs/t3/orchestration-v2/checkpoints";
+export const CHECKPOINT_REFS_PREFIX = "refs/l3/orchestration-v2/checkpoints";
 
 export interface VcsCaptureCheckpointInput {
   readonly cwd: string;
@@ -161,4 +161,4 @@ export class VcsDriver extends Context.Service<
     ) => Effect.Effect<ReadonlyArray<string>, VcsError>;
     readonly initRepository: (input: VcsInitInput) => Effect.Effect<void, VcsError>;
   }
->()("t3/vcs/VcsDriver") {}
+>()("l3/vcs/VcsDriver") {}

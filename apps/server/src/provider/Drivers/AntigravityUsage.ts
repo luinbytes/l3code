@@ -1,13 +1,13 @@
-import { type AntigravitySettings, ProviderInstanceId, UsageReadError } from "@t3tools/contracts";
-import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
-import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
+import { type AntigravitySettings, ProviderInstanceId, UsageReadError } from "@l3tools/contracts";
+import { expandHomePath } from "@l3tools/provider-core/server/pathExpansion";
+import * as ProviderHost from "@l3tools/provider-core/server/ProviderHost";
 import type {
   ProviderUsageInstance,
   ProviderUsageReader,
   ProviderUsageScan,
-} from "@t3tools/provider-core/server/usage";
-import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+} from "@l3tools/provider-core/server/usage";
+import { writeFileStringAtomically } from "@l3tools/shared/atomicWrite";
+import * as HostProcess from "@l3tools/shared/HostProcess";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
@@ -41,7 +41,7 @@ export class AntigravityUsage extends Context.Service<
   {
     readonly scan: (input: {
       readonly instances: ReadonlyArray<ProviderUsageInstance<AntigravitySettings>>;
-      /** Configured instances that are off or not allowed; their T3-managed profiles stay unread. */
+      /** Configured instances that are off or not allowed; their L3-managed profiles stay unread. */
       readonly unreadInstanceIds: ReadonlyArray<ProviderInstanceId>;
       readonly windowStartMs: number;
       readonly fromMemory?: boolean;
@@ -49,7 +49,7 @@ export class AntigravityUsage extends Context.Service<
     }) => Effect.Effect<ReadonlyArray<ProviderUsageScan>, UsageReadError>;
     readonly awaitPersisted: Effect.Effect<void>;
   }
->()("t3/provider/Drivers/AntigravityUsage") {}
+>()("l3/provider/Drivers/AntigravityUsage") {}
 
 const make = Effect.gen(function* () {
   const digest = yield* Digest.Digest;
@@ -179,7 +179,7 @@ const make = Effect.gen(function* () {
       readonly files: readonly {
         readonly root: string;
         readonly path: string;
-        readonly records: readonly import("@t3tools/provider-core/server/usage").UsageRecord[];
+        readonly records: readonly import("@l3tools/provider-core/server/usage").UsageRecord[];
       }[];
       readonly errors: readonly string[];
       readonly existingDirs: ReadonlySet<string>;
@@ -214,7 +214,7 @@ const make = Effect.gen(function* () {
     fromMemory = false,
     maxStaleMs,
   }) {
-    // No allowed instance means nothing to count, not even T3's own Antigravity profiles.
+    // No allowed instance means nothing to count, not even L3's own Antigravity profiles.
     if (instances.length === 0) return [];
     yield* ensureLoaded;
     const roots: Array<string> = [];

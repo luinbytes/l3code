@@ -1,11 +1,10 @@
-import type { ThreadId } from "@t3tools/contracts";
-import { restoreHistoryPageBodies } from "@t3tools/shared/orchestrationV2DedupedBodies";
+import type { ThreadId } from "@l3tools/contracts";
+import { restoreHistoryPageBodies } from "@l3tools/shared/orchestrationV2DedupedBodies";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
 import type { RemoteEnvironmentAuthorization } from "../authorization/service.ts";
 import type { PreparedConnection } from "../connection/model.ts";
-import * as ManagedRelay from "../relay/managedRelay.ts";
 import {
   executeAuthenticatedEnvironmentHttpRequest,
   withOrchestrationProtocolHeader,

@@ -1,4 +1,4 @@
-import { SourceControlProviderKind } from "@t3tools/contracts";
+import { SourceControlProviderKind } from "@l3tools/contracts";
 import {
   ProjectId,
   type PullRequestCheck,
@@ -7,14 +7,14 @@ import {
   type PullRequestDetailView,
   type PullRequestReviewThread,
   type ThreadPullRequestLink,
-} from "@t3tools/contracts";
+} from "@l3tools/contracts";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 import { describe, expect, it } from "vite-plus/test";
 import {
   formatComposerContextReference,
   projectComposerContextForProvider,
-} from "@t3tools/shared/composerContextReferences";
+} from "@l3tools/shared/composerContextReferences";
 import {
   reviewCommentContextLabel,
   reviewCommentContextRecord,
@@ -767,9 +767,9 @@ describe("pull request panel context beside a thread", () => {
     overrides: Partial<ThreadPullRequestLink> = {},
   ): ThreadPullRequestLink => ({
     host: "github.com",
-    repository: "pingdotgg/t3code",
+    repository: "luinbytes/l3code",
     number,
-    url: `https://github.com/pingdotgg/t3code/pull/${number}`,
+    url: `https://github.com/luinbytes/l3code/pull/${number}`,
     source: "manual",
     linkedAt: "2026-09-09T00:00:00Z",
     snapshot: null,
@@ -782,7 +782,7 @@ describe("pull request panel context beside a thread", () => {
   ) => ({
     projectId: "proj-a",
     host: "github.com",
-    repository: "pingdotgg/t3code",
+    repository: "luinbytes/l3code",
     number,
     ...overrides,
   });
@@ -797,7 +797,7 @@ describe("pull request panel context beside a thread", () => {
     ],
     linkedPullRequest: {
       projectId: "proj-a",
-      repository: "pingdotgg/t3code",
+      repository: "luinbytes/l3code",
       number: 10856,
       url: "https://github.com/pingdotgg/t3code/pull/10856",
     },
@@ -820,9 +820,9 @@ describe("pull request panel context beside a thread", () => {
   describe("the Pull request entry's target", () => {
     const legacy = (number: number) => ({
       projectId: ProjectId.make("proj-a"),
-      repository: "pingdotgg/t3code",
+      repository: "luinbytes/l3code",
       number,
-      url: `https://github.com/pingdotgg/t3code/pull/${number}`,
+      url: `https://github.com/luinbytes/l3code/pull/${number}`,
     });
 
     it("opens a linked pull request the legacy field never named, ahead of the branch PR", () => {
@@ -982,15 +982,15 @@ describe("cached pull request detail", () => {
   // regression: a Source PR in a GitHub checkout offered "Open on GitHub" at a GitHub URL
   it("opens a reference on its own host, not the project's", () => {
     const github = {
-      canonicalKey: "github.com/pingdotgg/t3code",
+      canonicalKey: "github.com/luinbytes/l3code",
       locator: {
         source: "git-remote",
         remoteName: "origin",
-        remoteUrl: "https://github.com/pingdotgg/t3code.git",
+        remoteUrl: "https://github.com/luinbytes/l3code.git",
       },
       provider: SourceControlProviderKind.make("github"),
     } as const;
-    const pr = { projectId: reference.projectId, repository: "pingdotgg/t3code", number: 49038 };
+    const pr = { projectId: reference.projectId, repository: "luinbytes/l3code", number: 49038 };
     expect(pullRequestReferenceHostTarget({ ...pr, host: "source.tanstack.com" }, github)).toEqual({
       provider: "tanstack-source",
       url: "https://source.tanstack.com/@pingdotgg/t3code/pull/49038",

@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { AgentScope } from "@t3tools/shared/AgentScope";
+import { AgentScope } from "@l3tools/shared/AgentScope";
 import {
   CommandId,
   ContextTransferId,
@@ -18,7 +18,7 @@ import {
   ScheduledTaskId,
   ThreadId,
   TurnItemId,
-} from "@t3tools/contracts";
+} from "@l3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Option from "effect/Option";
@@ -63,8 +63,8 @@ import { pendingStoppedDelegatedTasks } from "./RestartBackgroundNote.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 import * as ThreadLaunchService from "./ThreadLaunchService.ts";
 import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
-import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
-import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import { checkpointWorkspace } from "@l3tools/provider-testing/replayWorkspace";
+import type * as ProviderAdapter from "@l3tools/provider-core/server/ProviderAdapter";
 
 const instanceId = ProviderInstanceId.make("codex");
 const modelSelection = { instanceId, model: "gpt-5.1-codex" };
@@ -101,7 +101,7 @@ const encodeEffectRequest = Schema.encodeSync(Schema.fromJsonString(Orchestratio
 
 const pullRequest = (number: number) => ({
   host: "github.com",
-  repository: "pingdotgg/t3code",
+  repository: "luinbytes/l3code",
   number,
 });
 
@@ -134,7 +134,7 @@ const watch = (threadId: ThreadId, number: number) =>
       threadId,
       ...pullRequest(number),
       watching: true,
-      link: { url: `https://github.com/pingdotgg/t3code/pull/${number}`, source: "agent" },
+      link: { url: `https://github.com/luinbytes/l3code/pull/${number}`, source: "agent" },
     });
   });
 
@@ -2082,7 +2082,7 @@ it.effect.each([
                   }),
                 );
               const runId = (yield* orchestrator.getThreadProjection(threadId)).runs[0]!.id;
-              const stop = yield* call("t3_thread_interrupt", { stop: true });
+              const stop = yield* call("l3_thread_interrupt", { stop: true });
               assert.deepInclude(stop.structuredContent, { runId, status: "interrupt_requested" });
               const stopWorker = yield* worker.drain().pipe(Effect.forkScoped);
               yield* Deferred.await(interruptStarted);
@@ -2094,7 +2094,7 @@ it.effect.each([
                 "running",
               );
 
-              const result = yield* call("t3_thread_force_stop", { runId });
+              const result = yield* call("l3_thread_force_stop", { runId });
               assert.deepEqual(result.structuredContent, {
                 outcome: "released",
                 sharedWithThreadIds: [],
@@ -2105,10 +2105,10 @@ it.effect.each([
               );
               assert.isFalse(yield* sessions.isLive(started[0]!.providerThread.providerSessionId!));
 
-              const followUp = yield* call("t3_thread_send", { message: "follow-up" });
+              const followUp = yield* call("l3_thread_send", { message: "follow-up" });
               assert.isNotTrue(followUp.isError);
               yield* worker.drain();
-              const retry = yield* call("t3_thread_force_stop", { runId });
+              const retry = yield* call("l3_thread_force_stop", { runId });
               assert.isTrue(retry.isError);
               const error = retry.content[0];
               assert.equal(

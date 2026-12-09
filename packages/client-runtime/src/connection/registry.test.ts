@@ -5,7 +5,7 @@ import {
   ORCHESTRATION_PROTOCOL_VERSION,
   type ServerConfig,
   type ServerConfigStreamEvent,
-} from "@t3tools/contracts";
+} from "@l3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -20,7 +20,6 @@ import * as Tracer from "effect/Tracer";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as ClientCapabilities from "../platform/capabilities.ts";
-import * as TokenStore from "../authorization/tokenStore.ts";
 import {
   BearerConnectionCredential,
   BearerConnectionProfile,
@@ -67,8 +66,6 @@ import * as RpcSession from "../rpc/session.ts";
 import * as EnvironmentSupervisor from "./supervisor.ts";
 import * as ConnectionWakeups from "./wakeups.ts";
 import { adoptDiscoveredEnvironments, watchDiscoveredCompatibility } from "./layer.ts";
-import * as RelayEnvironmentDiscovery from "../relay/discovery.ts";
-import type { RelayEnvironmentStatusResponse } from "@t3tools/contracts/relay";
 import { v2ShellSnapshot } from "../state/orchestrationV2TestFixtures.ts";
 
 const TARGET = new PrimaryConnectionTarget({
@@ -707,7 +704,7 @@ describe("EnvironmentRegistry", () => {
         httpBaseUrl: "https://fixture.tail1234.ts.net/",
         wsBaseUrl: "wss://fixture.tail1234.ts.net/",
         learned: true,
-        authorization: "t3-connect",
+        authorization: "l3-connect",
       });
       const rejection = yield* Ref.make<ConnectionBlockedError | undefined>(
         new ConnectionBlockedError({
@@ -869,7 +866,7 @@ describe("EnvironmentRegistry", () => {
           expect((yield* entry(first))?.target).toEqual(
             new RelayConnectionTarget({ environmentId: first, label: first }),
           );
-          // A machine saved over another route gets no T3 Connect route, and an unchecked one waits.
+          // A machine saved over another route gets no L3 Connect route, and an unchecked one waits.
           expect(connectionRoutes((yield* entry(BEARER_TARGET.environmentId))!)).toHaveLength(1);
           expect(yield* entry(second)).toBeUndefined();
 
@@ -897,7 +894,7 @@ describe("EnvironmentRegistry", () => {
         const profile = new BearerConnectionProfile({
           ...BEARER_PROFILE,
           learned: true,
-          authorization: "t3-connect",
+          authorization: "l3-connect",
         });
         const harness = yield* makeHarness(
           learned ? [relay, BEARER_TARGET] : [relay],
@@ -1760,7 +1757,7 @@ describe("EnvironmentRegistry routes", () => {
   const lanRegistration = (target = LAN_TARGET, profile = LAN_PROFILE) =>
     new BearerConnectionRegistration({ target, profile, credential: BEARER_CREDENTIAL });
 
-  it.effect("adds a paired LAN route ahead of T3 Connect instead of replacing it", () =>
+  it.effect("adds a paired LAN route ahead of L3 Connect instead of replacing it", () =>
     Effect.gen(function* () {
       const harness = yield* makeHarness([RELAY_TARGET]);
       yield* Effect.gen(function* () {
@@ -1806,7 +1803,7 @@ describe("EnvironmentRegistry routes", () => {
     }),
   );
 
-  it.effect("signing out of T3 Connect keeps an environment that still has a LAN route", () =>
+  it.effect("signing out of L3 Connect keeps an environment that still has a LAN route", () =>
     Effect.gen(function* () {
       // Paired with a code minted over Connect, so it belongs to the signed-in account.
       const pairedOverConnect = new BearerConnectionTarget({
@@ -1824,7 +1821,7 @@ describe("EnvironmentRegistry routes", () => {
             label: pairedOverConnect.label,
             httpBaseUrl: "http://192.168.1.11:3773/",
             wsBaseUrl: "ws://192.168.1.11:3773/",
-            pairedOver: "t3-connect",
+            pairedOver: "l3-connect",
           }),
         ],
         [
@@ -1882,7 +1879,7 @@ describe("EnvironmentRegistry routes", () => {
 
           const late = lanRegistration(
             LAN_TARGET,
-            new BearerConnectionProfile({ ...LAN_PROFILE, pairedOver: "t3-connect" }),
+            new BearerConnectionProfile({ ...LAN_PROFILE, pairedOver: "l3-connect" }),
           );
           expect(yield* Effect.flip(registry.register(late, { directPairing }))).toBeInstanceOf(
             ConnectionBlockedError,

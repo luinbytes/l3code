@@ -1,5 +1,5 @@
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import type { ReviewCommentTarget } from "@t3tools/shared/reviewCommentFormat";
+import { EnvironmentId, ThreadId } from "@l3tools/contracts";
+import type { ReviewCommentTarget } from "@l3tools/shared/reviewCommentFormat";
 import { AtomRegistry } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 

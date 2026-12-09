@@ -1,4 +1,4 @@
-import * as NetService from "@t3tools/shared/Net";
+import * as NetService from "@l3tools/shared/Net";
 import { assert, describe, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -104,7 +104,7 @@ const runningConfig = {
     mode: "desktop",
     noBrowser: true,
     port: 3774,
-    t3Home: "/tmp/t3",
+    l3Home: "/tmp/l3",
     host: "127.0.0.1",
     desktopBootstrapToken: "token",
     tailscaleServeEnabled: false,
@@ -147,7 +147,7 @@ function layerPool(
           runningUnderArm64Translation: false,
         }).pipe(
           Layer.provide(
-            Layer.mergeAll(Path.layer, DesktopConfig.layerTest({ T3CODE_HOME: "/test-home" })),
+            Layer.mergeAll(Path.layer, DesktopConfig.layerTest({ L3CODE_HOME: "/test-home" })),
           ),
           Layer.orDie,
         ),
@@ -261,7 +261,7 @@ const makeUpdateMarkerFixture = () =>
         mode: "desktop",
         noBrowser: true,
         port: 3774,
-        t3Home: "/test-home",
+        l3Home: "/test-home",
         host: "127.0.0.1",
         desktopBootstrapToken: "token",
         tailscaleServeEnabled: false,

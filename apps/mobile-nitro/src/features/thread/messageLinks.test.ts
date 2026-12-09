@@ -1,4 +1,4 @@
-import { EnvironmentId, type ScopedThreadRef, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, type ScopedThreadRef, ThreadId } from "@l3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
 
 import { messageLinkTarget, threadLinkRef } from "./messageLinks.ts";
@@ -22,7 +22,7 @@ describe("messageLinkTarget", () => {
   it("routes each kind of link a message can hold", () => {
     expect(
       [
-        "t3-thread://v2/env-there/thread-1",
+        "l3-thread://v2/env-there/thread-1",
         "https://app.t3.codes/threads/env-there/thread-1",
         "https://github.com/pingdotgg/t3code/pull/49508",
         "//example.com/docs",
@@ -31,7 +31,7 @@ describe("messageLinkTarget", () => {
         "mailto:hello@example.com",
         "/repo/src/http.ts:42",
         "src/http.ts",
-        "t3-settings://general",
+        "l3-settings://general",
       ].map((href) => {
         const target = messageLinkTarget(href);
         return target.kind === "thread"

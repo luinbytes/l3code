@@ -2,10 +2,10 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   pullRequestStackMergeScope,
   savedPullRequestStack,
-} from "@t3tools/client-runtime/pull-request-stack";
-import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
-import { threadPullRequestLinkMode } from "@t3tools/client-runtime/thread-pull-request-compatibility";
-import type { PullRequestDetail, PullRequestStack } from "@t3tools/contracts";
+} from "@l3tools/client-runtime/pull-request-stack";
+import { sourceControlClients } from "@l3tools/client-runtime/source-control-clients";
+import { threadPullRequestLinkMode } from "@l3tools/client-runtime/thread-pull-request-compatibility";
+import type { PullRequestDetail, PullRequestStack } from "@l3tools/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { msg, select } from "gt-i18n";
 import { useCallback, useMemo, useRef } from "react";
