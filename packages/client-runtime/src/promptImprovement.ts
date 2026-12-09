@@ -11,21 +11,27 @@ export function watchPromptImprovement(input: {
   readonly subscribe: (listener: () => void) => () => void;
 }) {
   const original = input.readText();
+  const { promise: gone, resolve: signalGone } = Promise.withResolvers<null>();
   let edited = false;
   let emptied = false;
   let disposed = false;
   const unsubscribe = input.subscribe(() => {
     const text = input.readText();
     if (text !== original) edited = true;
-    if (text.trim().length === 0) emptied = true;
+    if (text.trim().length === 0) {
+      emptied = true;
+      signalGone(null);
+    }
   });
   const dispose = () => {
     if (disposed) return;
     disposed = true;
     unsubscribe();
+    signalGone(null);
   };
   return {
     original,
+    gone,
     dispose,
     /** "gone": the run was disposed or its draft emptied, so its result must not surface. */
     finish: (): "gone" | "edited" | "current" => {
@@ -64,12 +70,13 @@ export async function settlePromptImprovement(input: {
     timer = setTimeout(() => resolve(null), input.timeoutMs);
   });
   let settled: Awaited<typeof response> | null;
+  let state: ReturnType<typeof input.watch.finish>;
   try {
-    settled = await Promise.race([response, deadline]);
+    settled = await Promise.race([response, deadline, input.watch.gone]);
   } finally {
     clearTimeout(timer);
+    state = input.watch.finish();
   }
-  const state = input.watch.finish();
   if (state === "gone") return { _tag: "gone" };
   if (settled === null) return { _tag: "timedOut" };
   if ("failure" in settled) return { _tag: "failed", failure: settled.failure };

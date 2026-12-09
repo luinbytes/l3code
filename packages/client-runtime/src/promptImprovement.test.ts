@@ -157,13 +157,22 @@ describe("settlePromptImprovement", () => {
     response.resolve({ prompt: "Fix the bug." });
   });
 
-  it("sends nothing once the draft is gone", async () => {
-    const store = makeDrafts({ a: "fix it" });
-    const { watch, response, settled } = improveForSend(store);
-    watch.dispose();
-    response.resolve({ prompt: "Fix the bug." });
-    expect(await settled).toEqual({ _tag: "gone" });
-  });
+  it.each(["cleared", "disposed"] as const)(
+    "settles a %s draft as gone while the response is pending",
+    async (how) => {
+      vi.useFakeTimers();
+      const store = makeDrafts({ a: "fix it" });
+      const { watch, settled } = improveForSend(store);
+
+      if (how === "cleared") store.write("a", "");
+      else watch.dispose();
+
+      await vi.advanceTimersByTimeAsync(0);
+      expect(vi.getTimerCount()).toBe(0);
+      expect(await settled).toEqual({ _tag: "gone" });
+      expect(store.listenerCount()).toBe(0);
+    },
+  );
 });
 
 describe("isPromptCommand", () => {
