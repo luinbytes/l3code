@@ -14,7 +14,7 @@ What's new in L3 Code. The first part of each section is for everyone; "Technica
 - Fixed: about 500 smaller fixes from upstream T3 Code.
 - New: `l3 thread send` now takes a `--mode` flag, so you and your agents can choose `queue` (leave the message for the next turn) or `steer` (feed it into the turn already running), with no patched builds needed.
 - Fixed: issues closed by a pull request now close when that work reaches a release, instead of staying open.
-- New: the prompt improver can run on its own when you send a message, so you no longer have to press the pencil each time. Turn it on in Settings > Chat > Improve prompts automatically before sending. It is off by default, and if improving fails your message is sent as you wrote it.
+- New: the prompt improver can run on its own when you send a message, so you no longer have to press the pencil each time. Turn it on in Settings > Chat > Improve prompts automatically before sending. Send shows a spinner while the prompt improves, even with the composer collapsed. The setting is off by default. If improving fails, your message is sent as you wrote it.
 
 ### Technical notes
 
@@ -25,3 +25,4 @@ What's new in L3 Code. The first part of each section is for everyone; "Technica
 - `promote-nightly.yml` lists the nightly PRs in the promotion PR body and repeats their closing keywords (`Closes #N`), because GitHub only acts on keywords in PRs merged into the default branch. The body is rewritten on each run while the promotion PR is open.
 - CI gives the server test step 15 minutes and the `test-server` job 35 minutes so shards can finish when apt mirrors are slow during setup.
 - New client setting `autoImprovePromptOnSend` (default `false`). The web composer owns Improve prompt runs in `useComposerPromptImprovement` (the button only shows its state), so a send still waits on a run while the footer is collapsed. A send runs `improveBeforeSend`, settled by `settlePromptImprovement` in `@l3tools/client-runtime/prompt-improvement` with a 30 s bound, then re-enters `submitComposer` once with `afterImprovement`, resolving the dispatch mode again at that point. Slash commands, pending-question answers and queued-message edits are sent as written; a draft switch while improving sends nothing. Mobile is unchanged.
+- Both web composer layouts reuse the primary Send busy state while prompt improvement runs and `autoImprovePromptOnSend` is on.

@@ -2212,9 +2212,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     ]),
     [...composerImages, ...composerFiles].map((attachment) => attachment.id),
   );
+  const promptImprovementSendReason =
+    settings.autoImprovePromptOnSend && promptImprovement.running ? gt`Improving prompt…` : null;
+  const primaryActionSendBusy = isSendBusy || promptImprovementSendReason !== null;
   // The pending Submit button follows the answer's own blockers, matching submitComposer.
   const primaryActionSendDisabledReason =
-    (activePendingProgress ? attachmentBlockReason : sendDisabledReason) ??
+    (activePendingProgress
+      ? attachmentBlockReason
+      : (promptImprovementSendReason ?? sendDisabledReason)) ??
     (speechInput.preparing ? gt`Preparing voice input` : null);
   const primaryActionEnvironmentUnavailable =
     environmentUnavailable !== null ||
@@ -4411,9 +4416,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     type="button"
                     data-chat-composer-transition-actions="true"
                     className="flex size-8 shrink-0 items-center justify-center rounded-full bg-message-action text-message-action-foreground hover:bg-message-action-hover disabled:opacity-64"
-                    disabled={collapsedComposerPrimaryActionDisabled}
-                    aria-label={collapsedComposerPrimaryActionLabel}
-                    aria-busy={composerSendHeld || isSendBusy || undefined}
+                    disabled={collapsedComposerPrimaryActionDisabled || primaryActionSendBusy}
+                    aria-label={promptImprovementSendReason ?? collapsedComposerPrimaryActionLabel}
+                    aria-busy={composerSendHeld || primaryActionSendBusy || undefined}
                     onPointerDown={(event) => event.preventDefault()}
                     onClick={(event) => {
                       event.stopPropagation();
@@ -4423,7 +4428,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       else submitComposer();
                     }}
                   >
-                    {composerSendHeld || isSendBusy ? (
+                    {composerSendHeld || primaryActionSendBusy ? (
                       <Spinner size="sm" aria-hidden="true" />
                     ) : showResumeAction ? (
                       <PlayIcon className="size-4 fill-current" aria-hidden="true" />
@@ -4721,7 +4726,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     canSteer={canSteer}
                     alternateShortcutLabel={alternateSendShortcutLabel}
                     voiceInputActive={voiceInputActive}
-                    isSendBusy={isSendBusy}
+                    isSendBusy={primaryActionSendBusy}
                     isSendHeld={composerSendHeld}
                     sendDisabledReason={primaryActionSendDisabledReason}
                     isEnvironmentUnavailable={primaryActionEnvironmentUnavailable}

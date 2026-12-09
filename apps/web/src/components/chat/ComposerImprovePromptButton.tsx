@@ -105,7 +105,7 @@ export function useComposerPromptImprovement(props: {
       });
       return;
     }
-    if (outcome._tag === "edited" || !props.onImproved(original, outcome.prompt)) {
+    if (outcome._tag !== "improved" || !props.onImproved(original, outcome.prompt)) {
       toastManager.add({
         type: "info",
         title: gt`Draft changed while improving`,
