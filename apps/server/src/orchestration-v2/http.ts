@@ -4,8 +4,8 @@ import {
   EnvironmentHttpApi,
   OrchestrationV2ThreadBoundedSnapshot,
   type OrchestrationProjectShell,
-} from "@t3tools/contracts";
-import { dedupeHistoryPageBodies } from "@t3tools/shared/orchestrationV2DedupedBodies";
+} from "@l3tools/contracts";
+import { dedupeHistoryPageBodies } from "@l3tools/shared/orchestrationV2DedupedBodies";
 import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -25,7 +25,6 @@ import {
   requireEnvironmentScope,
 } from "../auth/http.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
-import { traceLocalHandlerWork } from "../cloud/traceRelayRequest.ts";
 import { matchesIfNoneMatch } from "../httpConditional.ts";
 import * as OrchestrationEventStore from "../persistence/OrchestrationEventStore.ts";
 import * as ProjectEnrichmentService from "../project/ProjectEnrichmentService.ts";

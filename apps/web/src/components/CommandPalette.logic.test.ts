@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { EnvironmentId, ProjectId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, ProviderInstanceId, ThreadId } from "@l3tools/contracts";
 import type { Thread } from "../types";
 import { makeThreadFixture } from "../test-fixtures";
 import {
@@ -320,7 +320,7 @@ it.each(["#10839", "https://github.com/pingdotgg/t3code/pull/10839"])(
           pullRequests: [
             {
               host: "github.com",
-              repository: "pingdotgg/t3code",
+              repository: "luinbytes/l3code",
               number: 10839,
               url: "https://github.com/pingdotgg/t3code/pull/10839",
               source: "manual",

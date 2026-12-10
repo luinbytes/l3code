@@ -2,7 +2,6 @@ import { useAtomValue } from "@effect/atom-react";
 import { lazy, Suspense, useEffect } from "react";
 
 import { finishCustomSnooze, useCustomSnoozeRequest } from "./customSnoozeDialogStore";
-import { mcpAppDialogRequestAtom } from "./mcp/useInAnotherAppDialogStore";
 
 const LazyCustomSnoozeDialog = lazy(() =>
   import("./CustomSnoozeDialog").then((module) => ({ default: module.CustomSnoozeDialog })),
@@ -15,7 +14,7 @@ const LazyUseInAnotherAppDialog = lazy(() =>
 
 export function CustomSnoozeDialogHost() {
   const request = useCustomSnoozeRequest((state) => state.request);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- resolves any pending snooze request promise with null when the dialog host unmounts
+  // oxlint-disable-next-line l3code/no-unreasoned-state-sync -- resolves any pending snooze request promise with null when the dialog host unmounts
   useEffect(() => () => finishCustomSnooze(null), []);
   if (!request) return null;
   return (

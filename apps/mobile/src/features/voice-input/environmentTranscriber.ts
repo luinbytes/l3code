@@ -5,7 +5,7 @@ import {
   VoiceTranscriptionError,
   throwIfVoiceTranscriptionAborted,
   type VoiceTranscriber,
-} from "@t3tools/client-runtime/voice-input";
+} from "@l3tools/client-runtime/voice-input";
 
 export function createEnvironmentTranscriber(input: {
   readonly canSend: () => boolean;

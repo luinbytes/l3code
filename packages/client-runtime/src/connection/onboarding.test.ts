@@ -4,7 +4,7 @@ import {
   type AuthEnvironmentScope,
   type DpopFailureReason,
   ORCHESTRATION_PROTOCOL_VERSION,
-} from "@t3tools/contracts";
+} from "@l3tools/contracts";
 import { assert, describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -15,7 +15,6 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as RpcHttp from "../rpc/http.ts";
 import type * as RpcSession from "../rpc/session.ts";
 import * as ClientCapabilities from "../platform/capabilities.ts";
-import * as ManagedRelay from "../relay/managedRelay.ts";
 import * as Persistence from "../platform/persistence.ts";
 import { fetchRemoteSessionState } from "../authorization/remote.ts";
 import {
@@ -51,7 +50,7 @@ const layerClientPresentation = Layer.succeed(
   ClientCapabilities.ClientPresentation,
   ClientCapabilities.ClientPresentation.of({
     metadata: {
-      label: "T3 Code Test",
+      label: "L3 Code Test",
       deviceType: "desktop",
       os: "Test OS",
     },
@@ -77,7 +76,7 @@ function layerPairingHttp(
     const url = String(input);
     calls.push({ url, init });
 
-    if (url.endsWith("/.well-known/t3/environment")) {
+    if (url.endsWith("/.well-known/l3/environment")) {
       if (options?.failDescriptor === true) {
         return Promise.resolve(
           Response.json({ message: "descriptor unavailable" }, { status: 503 }),
@@ -158,7 +157,7 @@ function layerPairingHttp(
             policy: "remote-reachable",
             bootstrapMethods: ["one-time-token"],
             sessionMethods: ["bearer-access-token"],
-            sessionCookieName: "t3_session",
+            sessionCookieName: "l3_session",
           },
           scopes: sessionScopes,
           sessionMethod: "bearer-access-token",
@@ -279,7 +278,7 @@ describe("connection onboarding", () => {
         },
       });
       expect(calls.map((call) => call.url)).toEqual([
-        "https://remote.example.test/.well-known/t3/environment",
+        "https://remote.example.test/.well-known/l3/environment",
         "https://remote.example.test/oauth/token",
       ]);
 
@@ -291,7 +290,7 @@ describe("connection onboarding", () => {
       const tokenParams = new URLSearchParams(tokenBody);
       expect(tokenParams.get("subject_token")).toBe("pairing-token");
       expect(tokenParams.has("scope")).toBe(false);
-      expect(tokenParams.get("client_label")).toBe("T3 Code Test");
+      expect(tokenParams.get("client_label")).toBe("L3 Code Test");
       expect(tokenParams.get("client_device_type")).toBe("desktop");
       expect(tokenParams.get("client_os")).toBe("Test OS");
     }),
@@ -338,7 +337,7 @@ describe("connection onboarding", () => {
       expect(error).toMatchObject({ _tag: "ConnectionBlockedError", reason: "configuration" });
       expect(yield* SubscriptionRef.get(registry.entries)).toEqual(before);
       expect(calls.map((call) => call.url)).toEqual([
-        "https://attacker.example.test/.well-known/t3/environment",
+        "https://attacker.example.test/.well-known/l3/environment",
       ]);
     }).pipe(Effect.provide(layerPairingOnboarding(undefined, calls)));
   });
@@ -557,7 +556,7 @@ describe("connection onboarding", () => {
       );
       expect(error).toMatchObject({ reason: "unsupported" });
       expect(calls.map((call) => call.url)).toEqual([
-        "https://remote.example.test/.well-known/t3/environment",
+        "https://remote.example.test/.well-known/l3/environment",
       ]);
     }),
   );
@@ -625,7 +624,7 @@ describe("connection onboarding", () => {
       expect(error).toMatchObject({ reason: "configuration" });
       expect(error.message).toContain("different machine");
       expect(calls.map((call) => call.url)).toEqual([
-        "https://remote.example.test/.well-known/t3/environment",
+        "https://remote.example.test/.well-known/l3/environment",
       ]);
     }),
   );
@@ -676,7 +675,7 @@ describe("connection onboarding", () => {
   );
 });
 
-describe("pairing directly over T3 Connect", () => {
+describe("pairing directly over L3 Connect", () => {
   const RELAY = new RelayConnectionTarget({
     environmentId: PAIRED_ENVIRONMENT_ID,
     label: "Paired environment",
@@ -696,11 +695,11 @@ describe("pairing directly over T3 Connect", () => {
         httpBaseUrl: "http://192.168.1.10:3773/",
         wsBaseUrl: "ws://192.168.1.10:3773/",
         learned: true,
-        authorization: "t3-connect",
+        authorization: "l3-connect",
       }),
     ),
   };
-  // Paired by hand, so its session is not T3 Connect's to hand out.
+  // Paired by hand, so its session is not L3 Connect's to hand out.
   const MANUAL = {
     target: new BearerConnectionTarget({
       environmentId: PAIRED_ENVIRONMENT_ID,
@@ -736,7 +735,7 @@ describe("pairing directly over T3 Connect", () => {
     /** The environment the found address answers as. */
     readonly answersAs?: string;
     readonly sessionKeyPairing?: boolean;
-    /** The route the live session uses; T3 Connect unless set. */
+    /** The route the live session uses; L3 Connect unless set. */
     readonly activeTarget?: ConnectionTarget;
   }) =>
     Effect.gen(function* () {
@@ -781,7 +780,7 @@ describe("pairing directly over T3 Connect", () => {
         const body =
           typeof text === "string" && text.startsWith("{") ? JSON.parse(text) : undefined;
         options.calls.push({ url, body });
-        if (url.endsWith("/.well-known/t3/environment")) {
+        if (url.endsWith("/.well-known/l3/environment")) {
           return Promise.resolve(
             Response.json(descriptor(options.answersAs ?? "environment-paired", true)),
           );
@@ -864,14 +863,14 @@ describe("pairing directly over T3 Connect", () => {
 
       expect(calls.map((call) => call.url)).toEqual([
         "https://tunnel.example.test/api/auth/pairing-token",
-        "http://192.168.1.10:3773/.well-known/t3/environment",
+        "http://192.168.1.10:3773/.well-known/l3/environment",
         "http://192.168.1.10:3773/oauth/token",
       ]);
       expect(calls[0]?.body).toEqual({ bindToSessionKey: true });
       expect(registered).toHaveLength(1);
       expect(registered[0]).toMatchObject({
         credential: { _tag: "DpopConnectionCredential", accessToken: "direct-token" },
-        profile: { httpBaseUrl: "http://192.168.1.10:3773/", pairedOver: "t3-connect" },
+        profile: { httpBaseUrl: "http://192.168.1.10:3773/", pairedOver: "l3-connect" },
       });
       const saved = registered[0];
       assert(saved?._tag === "BearerConnectionRegistration");
@@ -889,7 +888,7 @@ describe("pairing directly over T3 Connect", () => {
       expect(error.message).toContain("different machine");
       expect(calls.map((call) => call.url)).toEqual([
         "https://tunnel.example.test/api/auth/pairing-token",
-        "http://192.168.1.10:3773/.well-known/t3/environment",
+        "http://192.168.1.10:3773/.well-known/l3/environment",
         "https://tunnel.example.test/api/auth/pairing-links/revoke",
       ]);
       expect(calls[2]?.body).toEqual({ id: "link-1" });
@@ -897,7 +896,7 @@ describe("pairing directly over T3 Connect", () => {
     }),
   );
 
-  it.effect("mints nothing over a session T3 Connect did not issue", () =>
+  it.effect("mints nothing over a session L3 Connect did not issue", () =>
     Effect.gen(function* () {
       const calls: Array<{ readonly url: string; readonly body: unknown }> = [];
       const registered: Array<ConnectionRegistration> = [];
@@ -905,7 +904,7 @@ describe("pairing directly over T3 Connect", () => {
         Effect.flip,
       );
 
-      expect(error.message).toContain("through T3 Connect");
+      expect(error.message).toContain("through L3 Connect");
       expect(calls).toEqual([]);
       expect(registered).toEqual([]);
     }),
@@ -917,7 +916,7 @@ describe("pairing directly over T3 Connect", () => {
       const registered: Array<ConnectionRegistration> = [];
       const error = yield* run({ calls, registered, sessionKeyPairing: false }).pipe(Effect.flip);
 
-      expect(error.message).toContain("Update T3 Code");
+      expect(error.message).toContain("Update L3 Code");
       expect(calls).toEqual([]);
       expect(registered).toEqual([]);
     }),

@@ -1,4 +1,4 @@
-import { T3MarkdownView } from "app-t3markdown";
+import { L3MarkdownView } from "app-l3markdown";
 import { memo, type ReactNode, useCallback, useContext } from "react";
 import {
   registerView,
@@ -35,11 +35,11 @@ interface NativeMarkdownProps extends SharedViewProps {
 
 declare module "nitro-ui-renderer" {
   interface ViewDefinitionMap {
-    T3MarkdownView: { view: T3MarkdownView; props: NativeMarkdownProps };
+    L3MarkdownView: { view: L3MarkdownView; props: NativeMarkdownProps };
   }
 }
 
-const NativeMarkdown = registerView("T3MarkdownView", () => new T3MarkdownView(), {
+const NativeMarkdown = registerView("L3MarkdownView", () => new L3MarkdownView(), {
   ...viewPropsSetters,
   styleJson: (view, styleJson) => {
     view.styleJson = styleJson ?? "";
@@ -70,7 +70,7 @@ const NativeMarkdown = registerView("T3MarkdownView", () => new T3MarkdownView()
   },
 });
 
-let prewarmHost: T3MarkdownView | null = null;
+let prewarmHost: L3MarkdownView | null = null;
 
 /** Pre-parses and pre-lays out non-streaming markdown off the scroll critical path. */
 export function prewarmMarkdown(
@@ -80,7 +80,7 @@ export function prewarmMarkdown(
   options?: { readonly splitImages?: boolean; readonly width?: number },
 ): void {
   if (text.trim().length === 0) return;
-  prewarmHost ??= new T3MarkdownView();
+  prewarmHost ??= new L3MarkdownView();
   const typography = appAtomRegistry.get(appearanceTypographyAtom);
   const styleJson = markdownStyleJson(theme, m, typography);
   const fileColor = fileLinkColor(theme);
@@ -211,7 +211,7 @@ const MarkdownText = memo(function MarkdownText(props: {
     props;
   const imagePress = onImagePress ?? onLinkPress;
   const bind = useCallback(
-    (view: T3MarkdownView | null) => {
+    (view: L3MarkdownView | null) => {
       if (view === null) return;
       // An image loading changes the height outside a commit, so the view asks for a layout pass.
       if (requestLayout !== undefined) view.setOnLayoutInvalidated(requestLayout);

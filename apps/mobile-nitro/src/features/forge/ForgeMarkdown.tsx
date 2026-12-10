@@ -1,14 +1,14 @@
-import { videoMimeType } from "@t3tools/shared/video";
+import { videoMimeType } from "@l3tools/shared/video";
 import { useAtomValue } from "@effect/atom-react";
-import { mediaReferenceFileName } from "@t3tools/client-runtime/media-reference";
+import { mediaReferenceFileName } from "@l3tools/client-runtime/media-reference";
 import {
   expandGithubEmojiAliases,
   makePullRequestMediaKindAtom,
   splitPullRequestBody,
   type PullRequestBodySegment,
-} from "@t3tools/client-runtime/pull-request-markdown";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
-import { normalizeMarkdownLinkDestination } from "@t3tools/shared/markdownLinks";
+} from "@l3tools/client-runtime/pull-request-markdown";
+import type { EnvironmentId, ProjectId } from "@l3tools/contracts";
+import { normalizeMarkdownLinkDestination } from "@l3tools/shared/markdownLinks";
 import { msg } from "gt-i18n";
 import { createContext, memo, useCallback, useContext, useMemo, useState } from "react";
 import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navigation";

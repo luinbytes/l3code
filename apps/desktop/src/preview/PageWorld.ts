@@ -1,6 +1,5 @@
 import { getElementContext } from "react-grab/primitives";
 
-import { installPasskeyBridge } from "./PasskeyBridge.ts";
 
 export interface PageWorldHost {
   /** Absent when this guest has no passkey bridge. */

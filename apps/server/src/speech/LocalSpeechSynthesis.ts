@@ -6,14 +6,14 @@ import {
   type SpeechSynthesisCatalog,
   type SpeechSynthesisModelInstall,
   type SpeechSynthesisRequest,
-} from "@t3tools/contracts";
+} from "@l3tools/contracts";
 import {
   AUDIO_CPP_ESPEAK_DATA,
   AUDIO_CPP_VERSION,
   audioCppRuntime,
   type AudioCppRuntime,
-} from "@t3tools/audio-cpp";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+} from "@l3tools/audio-cpp";
+import * as HostProcess from "@l3tools/shared/HostProcess";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -121,7 +121,7 @@ const gguf = (filename: string, size: number, sha256: string): SpeechModelStore.
 });
 
 // LibriTTS-R recordings (CC BY 4.0), for models that imitate a speaker instead of naming voices.
-const VOICE_CLIP_RELEASE = "t3-2026.11.17";
+const VOICE_CLIP_RELEASE = "l3-2026.11.17";
 const voiceClip = (id: string, name: string, size: number, sha256: string, text: string) => {
   const filename = `audio-${VOICE_CLIP_RELEASE}-voice-${id}.wav`;
   return {
@@ -1223,7 +1223,7 @@ export class LocalSpeechSynthesis extends Context.Service<
       request: Parameters<LocalAlignmentModel["align"]>[0],
     ) => Effect.Effect<Awaited<ReturnType<LocalAlignmentModel["align"]>>, SpeechSynthesisError>;
   }
->()("t3/speech/LocalSpeechSynthesis") {}
+>()("l3/speech/LocalSpeechSynthesis") {}
 
 // Meta's MMS-300M forced aligner (CC BY-NC 4.0), quantized to Q4_K by audio.cpp's converter.
 const SPEECH_ALIGNER_FILE: SpeechModelStore.ModelFile = {
@@ -1308,7 +1308,7 @@ const make = Effect.gen(function* () {
   // audio.cpp unpacks eSpeak's data package here on first use.
   const espeakCache = path.join(config.stateDir, "speech", "cache");
   // Written last, so a directory without it is an interrupted extraction.
-  const completeMarker = path.join(runtimeDirectory, ".t3-complete");
+  const completeMarker = path.join(runtimeDirectory, ".l3-complete");
 
   const runtimeReady = Effect.gen(function* () {
     if (!libraryPath) return false;
@@ -1335,7 +1335,7 @@ const make = Effect.gen(function* () {
         return yield* new LocalSynthesisInstallFailed({
           cause: `tar exited with ${exitCode} or the archive has no library.`,
         });
-      yield* fs.writeFileString(path.join(staging, ".t3-complete"), AUDIO_CPP_VERSION);
+      yield* fs.writeFileString(path.join(staging, ".l3-complete"), AUDIO_CPP_VERSION);
       yield* fs.remove(runtimeDirectory, { recursive: true, force: true });
       yield* fs.rename(staging, runtimeDirectory);
       // Runtimes from earlier releases for this platform; nothing loads them again.

@@ -29,13 +29,13 @@ import {
   isRelayLearnedRoute,
   pendingRouteOrder,
   signsInThroughConnect,
-} from "@t3tools/client-runtime/connection";
+} from "@l3tools/client-runtime/connection";
 import { GripVerticalIcon, PlusIcon, XIcon } from "lucide-react";
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { errorDisplayMessage } from "@l3tools/client-runtime/errors";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@l3tools/client-runtime/state/runtime";
 import { T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
@@ -240,7 +240,7 @@ function SortableRouteRow({
                 {" · "}
                 <SharedTooltipTrigger
                   render={<span />}
-                  label={<T>Removed when you sign out of T3 Connect or switch accounts.</T>}
+                  label={<T>Removed when you sign out of L3 Connect or switch accounts.</T>}
                 >
                   {gt`paired directly`}
                 </SharedTooltipTrigger>
@@ -268,7 +268,7 @@ function SortableRouteRow({
           }
           label={
             <T>
-              Pair this address so it keeps working without T3 Connect. The host lists this device
+              Pair this address so it keeps working without L3 Connect. The host lists this device
               under Sharing & access.
             </T>
           }
