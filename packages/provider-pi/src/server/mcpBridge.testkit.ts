@@ -55,6 +55,7 @@ function activatesOnRegistration(tool: RegisteredTool) {
 export async function loadMcpBridge(
   options: {
     readonly modern?: boolean;
+    readonly browserToolsAvailable?: boolean;
     readonly result?: unknown;
     readonly toolSearchAvailable?: boolean;
     readonly toolSearchDisabled?: boolean;
@@ -103,6 +104,7 @@ export async function loadMcpBridge(
   await NodeVM.runInNewContext(`${source}\nl3McpExtension(pi)`, {
     process: {
       env: {
+        L3_MCP_BROWSER_TOOLS: options.browserToolsAvailable ? "1" : "0",
         L3_MCP_URL: "http://fixture.invalid/mcp",
         L3_MCP_BEARER_TOKEN: "fixture-token",
         L3_PI_MCP_EXTENSION_PATH: "/fixture/pi-l3-extension.ts",

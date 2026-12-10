@@ -183,6 +183,15 @@ describe("ClientSettings quit confirmation", () => {
   });
 });
 
+describe("ClientSettings automatic prompt improvement", () => {
+  it("stays off for settings saved before the option existed", () => {
+    expect(decodeClientSettings({}).autoImprovePromptOnSend).toBe(false);
+    expect(decodeClientSettings({ autoImprovePromptOnSend: true }).autoImprovePromptOnSend).toBe(
+      true,
+    );
+  });
+});
+
 describe("provider enabled defaults", () => {
   it("resolves instance enabled state with explicit false winning", () => {
     const cursor = ProviderDriverKind.make("cursor");

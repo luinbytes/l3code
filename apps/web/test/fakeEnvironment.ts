@@ -4,7 +4,6 @@
 import {
   AuthStandardClientScopes,
   EnvironmentId,
-  EventId,
   ExecutionEnvironmentDescriptor,
   MessageId,
   OrchestrationV2DispatchCommandError,
@@ -112,11 +111,12 @@ const makeServerConfig = (
   supportsIssues = false,
   settings: Record<string, unknown> = {},
   scratchWorkspaceRoot?: string,
+  capabilities: Record<string, unknown> = {},
 ): ServerConfig => ({
   ...decodeServerConfig({
     environment: {
       ...descriptor,
-      capabilities: { ...descriptor.capabilities, issues: supportsIssues },
+      capabilities: { ...descriptor.capabilities, issues: supportsIssues, ...capabilities },
     },
     auth,
     cwd: "/workspace/render",
@@ -185,7 +185,7 @@ function userItem(threadId: ThreadId, runId: RunId, id: string, ordinal: number,
   } satisfies OrchestrationV2TurnItem;
 }
 
-export function assistantItem(
+function assistantItem(
   threadId: ThreadId,
   runId: RunId,
   id: string,
@@ -610,6 +610,8 @@ export function installFakeEnvironment(
     readonly providers?: ReadonlyArray<unknown>;
     readonly settings?: Record<string, unknown>;
     readonly scratchWorkspaceRoot?: string;
+    /** Extra environment capabilities, such as `promptImprovement`. */
+    readonly capabilities?: Record<string, unknown>;
   },
 ): Disposable {
   threads = fixtures;
@@ -619,6 +621,7 @@ export function installFakeEnvironment(
       fixtures.some((thread) => (thread.issues?.length ?? 0) > 0),
       options?.settings,
       options?.scratchWorkspaceRoot,
+      options?.capabilities,
     ),
     keybindings: options?.keybindings ?? DEFAULT_RESOLVED_KEYBINDINGS,
   };
@@ -688,8 +691,6 @@ export function dispatchedCommands(): ReadonlyArray<OrchestrationV2Command> {
   return dispatched;
 }
 
-type ThreadEvent = Extract<OrchestrationV2ThreadStreamItem, { readonly kind: "event" }>["event"];
-
 /** Answers one RPC method with `handler` until disposed. */
 export function answerRpc(method: string, handler: (input: never) => unknown): Disposable {
   const previous = handlers[method];
@@ -700,21 +701,4 @@ export function answerRpc(method: string, handler: (input: never) => unknown): D
       else delete handlers[method];
     },
   };
-}
-
-/** Delivers one domain event, such as a run or turn-item update, to the thread's subscription. */
-export async function emitThreadEvent(
-  threadId: ThreadId,
-  event: Pick<ThreadEvent, "type" | "payload">,
-): Promise<void> {
-  const queue = threadSubscribers.get(threadId);
-  if (!queue) throw new Error(`No live subscription for ${threadId}`);
-  sequence += 1;
-  await Effect.runPromise(
-    Queue.offer(queue, {
-      kind: "event",
-      sequence,
-      event: { ...event, id: EventId.make(`event-${sequence}`), threadId, occurredAt: AT },
-    } as OrchestrationV2ThreadStreamItem),
-  );
 }

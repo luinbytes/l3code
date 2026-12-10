@@ -2,7 +2,6 @@ import * as HttpObservability from "@l3tools/shared/httpObservability";
 import { makeLocalFileTracer } from "@l3tools/shared/observability";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as LogLevel from "effect/LogLevel";
 import * as References from "effect/References";
 import * as Tracer from "effect/Tracer";
 import * as Statement from "effect/sql/Statement";
@@ -40,9 +39,7 @@ export const layer = Layer.unwrap(
               count: stats.count,
               durationMs: stats.durationMs,
             }),
-          sampleRoutineSpans:
-            config.traceTimingEnabled &&
-            LogLevel.isGreaterThanOrEqualTo(config.traceMinLevel, "Info"),
+          sampleRoutineSpans: ServerConfig.sampleRoutineSpans(config),
         });
 
         const heapAttribution = yield* HeapAttribution.make(tracer);
