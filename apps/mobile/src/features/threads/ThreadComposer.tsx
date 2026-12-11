@@ -484,18 +484,38 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const autoImprovePromptOnSend =
     AsyncResult.isSuccess(preferencesResult) &&
     preferencesResult.value.autoImprovePromptOnSend === true;
-  // Once an approval shows, a waiting send would answer it instead of sending the draft.
+  // A waiting send must not land elsewhere: once an approval shows it would answer it, a question
+  // hides this composer, and a queued-message edit saves instead of sending.
   const promptImprovement = useComposerPromptImprovement({
     environmentId: props.environmentId,
     draftKey: composerDraftKey,
-    ownerKey: `${composerDraftKey}:${props.redirectsApproval ? "approval" : "draft"}`,
+    ownerKey: `${composerDraftKey}:${
+      props.hidden
+        ? "hidden"
+        : queuedEdit !== null
+          ? "edit"
+          : props.redirectsApproval
+            ? "approval"
+            : "draft"
+    }`,
     onReplaced: (text) => composerMenu.onSelectionChange({ start: text.length, end: text.length }),
   });
   const promptImprovementDisabled =
     isSubmissionLocked || operateDenied || props.connectionState !== "connected";
-  type ImprovedSend = { readonly followUp?: ActiveTurnComposerAction };
-  const [improvedSend, setImprovedSend] = useState<ImprovedSend | null>(null);
-  const consumedImprovedSendRef = useRef<ImprovedSend | null>(null);
+  type SendOwner = {
+    readonly claim: ReturnType<typeof promptImprovement.claimSend>;
+    readonly generation: number;
+  };
+  type SendRequest = {
+    /** Picked from the send menu. */
+    readonly followUp?: ActiveTurnComposerAction;
+    /** The keyboard's alternate send, resolved against the turn as it is when the message goes. */
+    readonly alternate?: boolean;
+    /** Set once Improve prompt ran for this send: who tapped Send, which must still own it. */
+    readonly improvedFor?: SendOwner;
+  };
+  const [improvedSend, setImprovedSend] = useState<SendRequest | null>(null);
+  const consumedImprovedSendRef = useRef<SendRequest | null>(null);
   const voicePresentation = resolveVoiceComposerPresentation(
     voiceInput.state,
     voiceInput.elapsedSeconds,
@@ -591,35 +611,54 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     settingsSheetPresentation.onEditorFocusChange(false);
     onEditorFocusChange?.(false);
   };
-  const handleSend = async (followUp?: ActiveTurnComposerAction, afterImprovement = false) => {
+  const ownsSend = (owner: SendOwner) =>
+    promptImprovement.ownsSend(owner.claim) &&
+    owner.generation === readResetGeneration() &&
+    navigation.isFocused();
+  const handleSend = async (request: SendRequest = {}) => {
     if (isSubmissionLocked || sendBlockedReason !== null) return;
     // Sending now would leave a still-converting pasted image out of the turn, so wait for it.
-    if (nativeImageSubmit.deferSend(followUp)) return;
+    if (nativeImageSubmit.deferSend(request)) return;
     if (pendingPastedTextAttachmentCountRef.current > 0) return;
     if (usageLimitsOffered && isUsageLimitsCommand(draftMessage) && draftAttachments.length === 0) {
       if (openUsageLimits()) onChangeDraftMessage("");
       return;
     }
+    let owner = request.improvedFor;
     if (
+      owner === undefined &&
       autoImprovePromptOnSend &&
       promptImprovement.supported &&
       !promptImprovementDisabled &&
       queuedEdit === null &&
-      !props.redirectsApproval &&
-      !afterImprovement
+      !props.redirectsApproval
     ) {
+      owner = { claim: promptImprovement.claimSend(), generation: readResetGeneration() };
       await inputRef.current?.flushPendingInput();
+      if (!ownsSend(owner)) return;
       const text = getComposerDraftSnapshot(composerDraftKey).text;
       // A rewrite could turn `/side …` or a provider command into plain text for the main thread.
       if (text.trim().length > 0 && !isPromptCommand(text)) {
-        if ((await promptImprovement.improveBeforeSend()) === "send") setImprovedSend({ followUp });
+        if ((await promptImprovement.improveBeforeSend()) === "send") {
+          setImprovedSend({ ...request, improvedFor: owner });
+        }
         return;
       }
     }
+    const followUp =
+      request.followUp ??
+      (request.alternate === true && sendPresentation.alternate !== null
+        ? sendPresentation.alternate
+        : undefined);
     const threadKey = scopedThreadKey(props.environmentId, props.selectedThread.id);
     if (inFlightThreadIdsRef.current.has(threadKey)) return;
     inFlightThreadIdsRef.current.add(threadKey);
     await inputRef.current?.flushPendingInput();
+    // An approval, question, queued edit, another draft or another screen took over while waiting.
+    if (owner !== undefined && !ownsSend(owner)) {
+      inFlightThreadIdsRef.current.delete(threadKey);
+      return;
+    }
     const draftAtSend = getComposerDraftSnapshot(composerDraftKey);
     const stillSendable = () => {
       const draft = getComposerDraftSnapshot(composerDraftKey);
@@ -652,16 +691,16 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     }
   };
 
-  const nativeImageSubmit = useSubmitAfterNativeImages({
+  const nativeImageSubmit = useSubmitAfterNativeImages<SendRequest>({
     draftKey: composerDraftKey,
     readResetGeneration,
     blocked: isSubmissionLocked || sendBlockedReason !== null,
     onPasteImages: props.onNativePasteImages,
-    onSubmit: (followUp) => void handleSend(followUp),
+    onSubmit: (request) => void handleSend(request),
   });
 
-  const sendImproved = useEffectEvent((held: ImprovedSend) => {
-    void handleSend(held.followUp, true);
+  const sendImproved = useEffectEvent((held: SendRequest) => {
+    void handleSend(held);
   });
   // oxlint-disable-next-line l3code/no-unreasoned-state-sync -- sends from the render where the improved draft and the released hold have landed, so the send sees current thread state
   useEffect(() => {
@@ -1062,13 +1101,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   placeholder={props.placeholder}
                   onFocus={handleFocus}
                   onBlur={handleBlur}
-                  onSubmit={(alternate) =>
-                    void handleSend(
-                      alternate && sendPresentation.alternate !== null
-                        ? sendPresentation.alternate
-                        : undefined,
-                    )
-                  }
+                  onSubmit={(alternate) => void handleSend({ alternate })}
                   submitTitle={sendPresentation.label}
                   alternateSubmitTitle={
                     sendPresentation.alternate === null
@@ -1160,7 +1193,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                     accessibilityLabel={sendBlockedReason ?? sendLabel}
                     presentation={sendPresentation}
                     disabled={!canSend}
-                    onSend={handleSend}
+                    onSend={(followUp) => void handleSend({ followUp })}
                   />
                 )}
               </View>
@@ -1231,7 +1264,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                       accessibilityLabel={sendBlockedReason ?? sendLabel}
                       presentation={sendPresentation}
                       disabled={!canSend}
-                      onSend={handleSend}
+                      onSend={(followUp) => void handleSend({ followUp })}
                     />
                   ) : null}
                 </View>
