@@ -6,6 +6,7 @@ import type { EnvironmentThreadShell } from "@l3tools/client-runtime/state/shell
 import { settlePromise, squashAtomCommandFailure } from "@l3tools/client-runtime/state/runtime";
 import { AsyncResult } from "effect/reactivity";
 import { isSkillReloadCommand } from "@l3tools/client-runtime/providerSkills";
+import { isPromptCommand } from "@l3tools/client-runtime/prompt-improvement";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useAtomValue } from "@effect/atom-react";
@@ -108,7 +109,11 @@ import {
   type ComposerSendPresentation,
 } from "./composerSendPresentation";
 import { useSubmitAfterNativeImages } from "./useSubmitAfterNativeImages";
-import { ComposerImprovePromptButton } from "./ComposerImprovePromptButton";
+import {
+  ComposerImprovePromptButton,
+  useComposerPromptImprovement,
+} from "./ComposerImprovePromptButton";
+import { mobilePreferencesAtom } from "../../state/preferences";
 import { ComposerCommandPopover } from "./ComposerCommandPopover";
 import { ComposerPopoverAnchor } from "./ComposerPopoverAnchor";
 import { ComposerQueuedEditAttachments } from "./ComposerQueuedEdit";
@@ -475,6 +480,22 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   });
   const isSubmissionLocked =
     props.interactionLocked === true || queuedEdit?.saving === true || voiceInput.blocksSubmission;
+  const preferencesResult = useAtomValue(mobilePreferencesAtom);
+  const autoImprovePromptOnSend =
+    AsyncResult.isSuccess(preferencesResult) &&
+    preferencesResult.value.autoImprovePromptOnSend === true;
+  // Once an approval shows, a waiting send would answer it instead of sending the draft.
+  const promptImprovement = useComposerPromptImprovement({
+    environmentId: props.environmentId,
+    draftKey: composerDraftKey,
+    ownerKey: `${composerDraftKey}:${props.redirectsApproval ? "approval" : "draft"}`,
+    onReplaced: (text) => composerMenu.onSelectionChange({ start: text.length, end: text.length }),
+  });
+  const promptImprovementDisabled =
+    isSubmissionLocked || operateDenied || props.connectionState !== "connected";
+  type ImprovedSend = { readonly followUp?: ActiveTurnComposerAction };
+  const [improvedSend, setImprovedSend] = useState<ImprovedSend | null>(null);
+  const consumedImprovedSendRef = useRef<ImprovedSend | null>(null);
   const voicePresentation = resolveVoiceComposerPresentation(
     voiceInput.state,
     voiceInput.elapsedSeconds,
@@ -513,6 +534,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   );
   const contextImports = useAtomValue(composerContextImportsAtom);
   const sendBlockedReason =
+    (promptImprovement.holdsSend ? gt`Improving prompt…` : null) ??
     (queuedEdit?.saving === true ? gt`Saving…` : null) ??
     props.sendBlockedReason ??
     (pendingPastedTextAttachmentCount > 0 ? gt`Attaching pasted text` : null) ??
@@ -569,7 +591,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     settingsSheetPresentation.onEditorFocusChange(false);
     onEditorFocusChange?.(false);
   };
-  const handleSend = async (followUp?: ActiveTurnComposerAction) => {
+  const handleSend = async (followUp?: ActiveTurnComposerAction, afterImprovement = false) => {
     if (isSubmissionLocked || sendBlockedReason !== null) return;
     // Sending now would leave a still-converting pasted image out of the turn, so wait for it.
     if (nativeImageSubmit.deferSend(followUp)) return;
@@ -577,6 +599,22 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     if (usageLimitsOffered && isUsageLimitsCommand(draftMessage) && draftAttachments.length === 0) {
       if (openUsageLimits()) onChangeDraftMessage("");
       return;
+    }
+    if (
+      autoImprovePromptOnSend &&
+      promptImprovement.supported &&
+      !promptImprovementDisabled &&
+      queuedEdit === null &&
+      !props.redirectsApproval &&
+      !afterImprovement
+    ) {
+      await inputRef.current?.flushPendingInput();
+      const text = getComposerDraftSnapshot(composerDraftKey).text;
+      // A rewrite could turn `/side …` or a provider command into plain text for the main thread.
+      if (text.trim().length > 0 && !isPromptCommand(text)) {
+        if ((await promptImprovement.improveBeforeSend()) === "send") setImprovedSend({ followUp });
+        return;
+      }
     }
     const threadKey = scopedThreadKey(props.environmentId, props.selectedThread.id);
     if (inFlightThreadIdsRef.current.has(threadKey)) return;
@@ -621,6 +659,21 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     onPasteImages: props.onNativePasteImages,
     onSubmit: (followUp) => void handleSend(followUp),
   });
+
+  const sendImproved = useEffectEvent((held: ImprovedSend) => {
+    void handleSend(held.followUp, true);
+  });
+  // oxlint-disable-next-line l3code/no-unreasoned-state-sync -- sends from the render where the improved draft and the released hold have landed, so the send sees current thread state
+  useEffect(() => {
+    if (
+      improvedSend === null ||
+      promptImprovement.holdsSend ||
+      consumedImprovedSendRef.current === improvedSend
+    )
+      return;
+    consumedImprovedSendRef.current = improvedSend;
+    sendImproved(improvedSend);
+  }, [improvedSend, promptImprovement.holdsSend]);
 
   const lockedProviderInstanceId = props.canSwitchProvider
     ? undefined
@@ -1071,14 +1124,8 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   <ComposerImprovePromptButton
                     key={composerDraftKey}
                     size={usesLargeControls ? "large" : "regular"}
-                    environmentId={props.environmentId}
-                    draftKey={composerDraftKey}
-                    disabled={
-                      isSubmissionLocked || operateDenied || props.connectionState !== "connected"
-                    }
-                    onReplaced={(text) =>
-                      composerMenu.onSelectionChange({ start: text.length, end: text.length })
-                    }
+                    improvement={promptImprovement}
+                    disabled={promptImprovementDisabled}
                   />
                 ) : null}
                 <ComposerDictationStartAction
