@@ -141,6 +141,9 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`streaming haptics`,
     msg({ context: "settings search keyword" })`vibration`,
     msg({ context: "settings search keyword" })`vibrate`,
+    msg({ context: "settings search keyword" })`improve prompts automatically before sending`,
+    msg({ context: "settings search keyword" })`prompt improvement`,
+    msg({ context: "settings search keyword" })`rewrite`,
   ],
   SettingsArchive: [
     msg({ context: "settings search keyword" })`archive`,
