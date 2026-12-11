@@ -51,6 +51,9 @@ export function SettingsFollowUpRouteScreen() {
   const resizeImageAttachments = AsyncResult.isSuccess(preferencesResult)
     ? resizeImageAttachmentsFromPreferences(preferencesResult.value)
     : true;
+  const autoImprovePromptOnSend =
+    AsyncResult.isSuccess(preferencesResult) &&
+    preferencesResult.value.autoImprovePromptOnSend === true;
 
   const content = (
     <ScrollView
@@ -84,6 +87,17 @@ export function SettingsFollowUpRouteScreen() {
           </T>
         </Text>
       </View>
+      <SettingsSection title={gt`Composer`}>
+        <SettingsSwitchRow
+          label={gt`Improve prompts automatically before sending`}
+          subtitle={gt`Rewrites your message with the prompt improver when you send it. Sends the original if improving fails.`}
+          value={autoImprovePromptOnSend}
+          disabled={!preferencesReady}
+          onValueChange={(value) => {
+            void savePreferences({ autoImprovePromptOnSend: value });
+          }}
+        />
+      </SettingsSection>
       <SettingsSection title={gt`Attachments`}>
         <SettingsSwitchRow
           label={gt`Resize image attachments`}

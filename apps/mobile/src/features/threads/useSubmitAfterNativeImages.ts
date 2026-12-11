@@ -1,17 +1,17 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import type { ActiveTurnComposerAction } from "@l3tools/client-runtime/state/composer-dispatch";
 
-export function useSubmitAfterNativeImages(props: {
+/** `Request` is whatever the held send needs to resume as it was (follow-up choice, improve state). */
+export function useSubmitAfterNativeImages<Request>(props: {
   readonly draftKey: string;
   readonly readResetGeneration: () => number;
   readonly blocked: boolean;
   readonly onPasteImages: (uris: ReadonlyArray<string>) => Promise<boolean>;
-  readonly onSubmit: (followUp?: ActiveTurnComposerAction) => void;
+  readonly onSubmit: (request?: Request) => void;
 }) {
   type HeldSend = {
     readonly draftKey: string;
     readonly generation: number;
-    readonly followUp?: ActiveTurnComposerAction;
+    readonly request?: Request;
   };
   const pendingCount = useRef(0);
   const failed = useRef(false);
@@ -20,7 +20,7 @@ export function useSubmitAfterNativeImages(props: {
   const consumedSend = useRef<HeldSend | null>(null);
   const sendReleased = useEffectEvent((held: HeldSend) => {
     if (held.draftKey === props.draftKey && held.generation === props.readResetGeneration()) {
-      props.onSubmit(held.followUp);
+      props.onSubmit(held.request);
     }
   });
   // oxlint-disable-next-line l3code/no-unreasoned-state-sync -- submits from the render where the native images joined the draft
@@ -30,12 +30,12 @@ export function useSubmitAfterNativeImages(props: {
     sendReleased(releasedSend);
   }, [releasedSend, props.blocked]);
   return {
-    deferSend: (followUp?: ActiveTurnComposerAction) => {
+    deferSend: (request?: Request) => {
       if (pendingCount.current === 0) return false;
       heldSend.current = {
         draftKey: props.draftKey,
         generation: props.readResetGeneration(),
-        followUp,
+        request,
       };
       return true;
     },
