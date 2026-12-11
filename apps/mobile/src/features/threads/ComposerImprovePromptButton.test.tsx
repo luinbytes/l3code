@@ -78,11 +78,11 @@ import {
 type Improvement = ReturnType<typeof useComposerPromptImprovement>;
 const handle = createRef<Improvement>();
 
-function Composer(props: { readonly ref: Ref<Improvement> }) {
+function Composer(props: { readonly ref: Ref<Improvement>; readonly ownerKey: string }) {
   const improvement = useComposerPromptImprovement({
     environmentId: EnvironmentId.make("mac"),
     draftKey: "thread-a",
-    ownerKey: "thread-a:draft",
+    ownerKey: props.ownerKey,
     onReplaced: () => {},
   });
   useImperativeHandle(props.ref, () => improvement);
@@ -105,14 +105,17 @@ function setup() {
   } as unknown as NavigationProp<ParamListBase>;
   const container = document.createElement("div");
   const root = createRoot(container);
-  act(() =>
-    root.render(
-      <NavigationContext.Provider value={navigation}>
-        <Composer ref={handle} />
-      </NavigationContext.Provider>,
-    ),
-  );
+  const render = (ownerKey: string) =>
+    act(() =>
+      root.render(
+        <NavigationContext.Provider value={navigation}>
+          <Composer ref={handle} ownerKey={ownerKey} />
+        </NavigationContext.Provider>,
+      ),
+    );
+  render("thread-a:draft");
   return {
+    render,
     press: () => act(() => container.querySelector("button")!.click()),
     blur: () =>
       act(() => {
@@ -156,7 +159,7 @@ it("drops a failed rewrite after another thread is pushed over this one", async 
   expect(state.alerts).toEqual([]);
 });
 
-it("holds a send until the rewrite lands, then sends the improved draft once", async () => {
+it("holds a send until the rewrite lands, then releases it once with the improved draft", async () => {
   using screen = setup();
   let send: Promise<"send" | "cancel"> | undefined;
   act(() => {
@@ -184,4 +187,16 @@ it("sends nothing when the draft is emptied while improving", async () => {
   await expect(send).resolves.toBe("cancel");
   await screen.succeed("Fix it.");
   expect(state.draftText).toBe("");
+});
+
+it("voids a claimed send once the screen blurs or the composer changes owner", () => {
+  using screen = setup();
+  const beforeQuestion = handle.current!.claimSend();
+  expect(handle.current!.ownsSend(beforeQuestion)).toBe(true);
+  // A question hides the composer while it stays mounted.
+  screen.render("thread-a:hidden");
+  expect(handle.current!.ownsSend(beforeQuestion)).toBe(false);
+  const beforeBlur = handle.current!.claimSend();
+  screen.blur();
+  expect(handle.current!.ownsSend(beforeBlur)).toBe(false);
 });

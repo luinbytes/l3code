@@ -45,12 +45,15 @@ export function useComposerPromptImprovement(props: {
     readonly watch: ReturnType<typeof watchPromptImprovement>;
   } | null>(null);
   const [running, setRunning] = useState<"manual" | "send" | null>(null);
+  /** Bumped whenever this owner loses the composer; a send claimed before then is void. */
+  const ownership = useRef(0);
   // Pushing another thread keeps this composer mounted with the same draft, so a blur ends the
   // run too: a late alert or send would land on a screen the user has left.
   useFocusEffect(
     useCallback(() => {
       const ownerKey = props.ownerKey;
       return () => {
+        ownership.current += 1;
         if (activeRun.current?.ownerKey !== ownerKey) return;
         activeRun.current.watch.dispose();
         activeRun.current = null;
@@ -157,6 +160,10 @@ export function useComposerPromptImprovement(props: {
     }
     return "send";
   };
+  /** Taken at Send, before any wait, so a blur or owner change during that wait voids the send. */
+  const claimSend = () => ({ ownerKey: props.ownerKey, ownership: ownership.current });
+  const ownsSend = (claim: ReturnType<typeof claimSend>) =>
+    claim.ownerKey === props.ownerKey && claim.ownership === ownership.current;
   return {
     supported,
     running: running !== null,
@@ -165,6 +172,8 @@ export function useComposerPromptImprovement(props: {
     dropManualRun,
     improveNow,
     improveBeforeSend,
+    claimSend,
+    ownsSend,
   };
 }
 
