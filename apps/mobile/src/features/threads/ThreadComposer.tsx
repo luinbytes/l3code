@@ -520,7 +520,11 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const [improvedSend, setImprovedSend] = useState<ClaimedSendRequest | null>(null);
   const consumedImprovedSendRef = useRef<ClaimedSendRequest | null>(null);
   /** The last text Improve prompt settled for a send, so another tap on it does not rewrite it. */
-  const sendRewriteRef = useRef<{ readonly draftKey: string; readonly text: string } | null>(null);
+  const sendRewriteRef = useRef<{
+    readonly draftKey: string;
+    readonly generation: number;
+    readonly text: string;
+  } | null>(null);
   const voicePresentation = resolveVoiceComposerPresentation(
     voiceInput.state,
     voiceInput.elapsedSeconds,
@@ -693,14 +697,22 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       const text = draftText();
       const rewrite = sendRewriteRef.current;
       // One rewrite per draft: a later tap on text already improved for a send sends it as is.
-      if (rewrite?.draftKey === composerDraftKey && rewrite.text === text) {
+      if (
+        rewrite?.draftKey === composerDraftKey &&
+        rewrite.generation === request.owner.generation &&
+        rewrite.text === text
+      ) {
         request = { ...request, text };
       }
       // A rewrite could turn `/side …` or a provider command into plain text for the main thread.
       if (request.text === undefined && text.trim().length > 0 && !isPromptCommand(text)) {
         if ((await promptImprovement.improveBeforeSend()) === "send") {
           const improved = draftText();
-          sendRewriteRef.current = { draftKey: composerDraftKey, text: improved };
+          sendRewriteRef.current = {
+            draftKey: composerDraftKey,
+            generation: request.owner.generation,
+            text: improved,
+          };
           setImprovedSend({ ...request, text: improved });
         }
         return;
