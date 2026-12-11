@@ -16257,6 +16257,9 @@
   "e36ec1053d6d6d48": "Umlenken",
   "4f45df35356752d3": "Deine Nachricht erreicht den Agenten sofort und ändert, woran er arbeitet.",
   "c6b68b5251170cac": "Während der Agent läuft",
+  "f5293dc1049d47c1": "Eingabefeld",
+  "ebbb71459c4d2db0": "Prompts vor dem Senden automatisch verbessern",
+  "923544d94ed69242": "Schreibt deine Nachricht beim Senden mit der Prompt-Verbesserung um. Schlägt die Verbesserung fehl, wird das Original gesendet.",
   "5963543c7c6a2c47": "Haptik",
   "b5db608b982cf547": "Haptik beim Streaming",
   "83b0225b2d79b155": "Vibrieren, während Antworten gestreamt werden.",
@@ -17583,6 +17586,9 @@
   "b81bb062c27f461b": "Haptik beim Streaming",
   "a1c25237e923958d": "Vibration",
   "0a118e17be80ac33": "vibrieren",
+  "9b8d247e90d6ccfb": "prompts vor dem senden automatisch verbessern",
+  "023f11fecc5d28d1": "prompt-verbesserung",
+  "8c4cd4a6653ee6f9": "umschreiben",
   "56dd442cf27bf0b9": "archivieren",
   "298e2b4f7b736140": "archiviert",
   "7ad97e99a67c320a": "wiederherstellen",
@@ -17834,6 +17840,14 @@
   "020bc90d4c8c7dc3": "Prompt konnte nicht verbessert werden",
   "b476ef7f36277cd1": "Entwurf wurde während der Verbesserung geändert",
   "ebfeedca5a15bd7a": "Deine Änderungen wurden beibehalten. Verbessere den Prompt erneut, um sie einzubeziehen.",
+  "ad39ed6acae43fa9": [
+    [
+      "reason"
+    ],
+    " Deine Nachricht wird so gesendet, wie du sie geschrieben hast."
+  ],
+  "447079fca4d16da5": "Deine Nachricht wird so gesendet, wie du sie geschrieben hast.",
+  "d87d6adfcacd7f5a": "Die Prompt-Verbesserung hat zu lange gedauert. Deine Nachricht wird so gesendet, wie du sie geschrieben hast.",
   "59b17889f8d73539": "Prompt verbessern",
   "916d94493a523a44": "Bearbeiten der eingereihten Nachricht abbrechen",
   "b2ec7dff2dde1179": "Eingereihte Nachricht wird bearbeitet",
@@ -18718,6 +18732,7 @@
   "fe3bfcfb45f5b2b3": "Wähle, wie diese Nachricht gesendet wird",
   "67fcf7c0cfe9aba4": "Nutzungslimits nicht verfügbar",
   "0d005f86cce397b6": "Dieser Anbieter meldet derzeit keine Limits.",
+  "ca0dbef5cffe5210": "Prompt wird verbessert…",
   "a4e5eb542d6e1711": "Eingefügter Text wird angehängt",
   "84f52e0e6608a31c": [
     "Beim nächsten Senden bleiben alle ",

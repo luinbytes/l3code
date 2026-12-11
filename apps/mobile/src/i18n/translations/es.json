@@ -16417,6 +16417,9 @@
   "e36ec1053d6d6d48": "Redirigir",
   "4f45df35356752d3": "Tu mensaje llega al agente al instante y cambia aquello en lo que está trabajando.",
   "c6b68b5251170cac": "Mientras el agente trabaja",
+  "f5293dc1049d47c1": "Cuadro de mensaje",
+  "ebbb71459c4d2db0": "Mejorar prompts automáticamente antes de enviar",
+  "923544d94ed69242": "Reescribe tu mensaje con la mejora de prompts al enviarlo. Si la mejora falla, envía el original.",
   "5963543c7c6a2c47": "Respuesta háptica",
   "b5db608b982cf547": "Háptica al transmitir",
   "83b0225b2d79b155": "Vibrar mientras llegan las respuestas.",
@@ -17737,6 +17740,9 @@
   "b81bb062c27f461b": "háptica al transmitir",
   "a1c25237e923958d": "vibración",
   "0a118e17be80ac33": "vibrar",
+  "9b8d247e90d6ccfb": "mejorar prompts automáticamente antes de enviar",
+  "023f11fecc5d28d1": "mejora de prompts",
+  "8c4cd4a6653ee6f9": "reescribir",
   "56dd442cf27bf0b9": "archivar",
   "298e2b4f7b736140": "archivados",
   "7ad97e99a67c320a": "restaurar",
@@ -17975,6 +17981,14 @@
   "020bc90d4c8c7dc3": "No se pudo mejorar el prompt",
   "b476ef7f36277cd1": "El borrador cambió durante la mejora",
   "ebfeedca5a15bd7a": "Se conservaron tus cambios. Vuelve a mejorar el prompt para incluirlos.",
+  "ad39ed6acae43fa9": [
+    [
+      "reason"
+    ],
+    " Se enviará tu mensaje tal como lo escribiste."
+  ],
+  "447079fca4d16da5": "Se enviará tu mensaje tal como lo escribiste.",
+  "d87d6adfcacd7f5a": "El mejorador de prompts tardó demasiado. Se enviará tu mensaje tal como lo escribiste.",
   "59b17889f8d73539": "Mejorar prompt",
   "916d94493a523a44": "Cancelar la edición del mensaje en cola",
   "b2ec7dff2dde1179": "Editando mensaje en cola",
@@ -18840,6 +18854,7 @@
   "fe3bfcfb45f5b2b3": "Elige cómo enviar este mensaje",
   "67fcf7c0cfe9aba4": "Límites de uso no disponibles",
   "0d005f86cce397b6": "Este proveedor no informa de límites actualmente.",
+  "ca0dbef5cffe5210": "Mejorando el prompt…",
   "a4e5eb542d6e1711": "Adjuntando texto pegado",
   "84f52e0e6608a31c": [
     "El próximo envío conserva los ",

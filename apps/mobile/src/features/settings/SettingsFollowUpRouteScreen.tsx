@@ -44,6 +44,9 @@ export function SettingsFollowUpRouteScreen() {
   const streamingHapticsEnabled = AsyncResult.isSuccess(preferencesResult)
     ? preferencesResult.value.streamingHapticsEnabled === true
     : false;
+  const autoImprovePromptOnSend =
+    AsyncResult.isSuccess(preferencesResult) &&
+    preferencesResult.value.autoImprovePromptOnSend === true;
 
   const content = (
     <ScrollView
@@ -77,6 +80,17 @@ export function SettingsFollowUpRouteScreen() {
           </T>
         </Text>
       </View>
+      <SettingsSection title={gt`Composer`}>
+        <SettingsSwitchRow
+          label={gt`Improve prompts automatically before sending`}
+          subtitle={gt`Rewrites your message with the prompt improver when you send it. Sends the original if improving fails.`}
+          value={autoImprovePromptOnSend}
+          disabled={!preferencesReady}
+          onValueChange={(value) => {
+            void savePreferences({ autoImprovePromptOnSend: value });
+          }}
+        />
+      </SettingsSection>
       <SettingsSection title={gt({ context: "settings section for haptic feedback" })`Feedback`}>
         <SettingsSwitchRow
           label={gt`Streaming haptics`}
