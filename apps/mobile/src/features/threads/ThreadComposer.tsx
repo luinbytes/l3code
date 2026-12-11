@@ -511,11 +511,16 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     readonly followUp?: ActiveTurnComposerAction;
     /** The keyboard's alternate send, resolved against the turn as it is when the message goes. */
     readonly alternate?: boolean;
-    /** Set once Improve prompt ran for this send: who tapped Send, which must still own it. */
-    readonly improvedFor?: SendOwner;
+    /** Who tapped Send, taken before any wait; the send is void once they lose the composer. */
+    readonly owner?: SendOwner;
+    /** Set once Improve prompt ran for this send: the draft text that must still be there. */
+    readonly text?: string;
   };
-  const [improvedSend, setImprovedSend] = useState<SendRequest | null>(null);
-  const consumedImprovedSendRef = useRef<SendRequest | null>(null);
+  type ClaimedSendRequest = SendRequest & { readonly owner: SendOwner };
+  const [improvedSend, setImprovedSend] = useState<ClaimedSendRequest | null>(null);
+  const consumedImprovedSendRef = useRef<ClaimedSendRequest | null>(null);
+  /** The last text Improve prompt settled for a send, so another tap on it does not rewrite it. */
+  const sendRewriteRef = useRef<{ readonly draftKey: string; readonly text: string } | null>(null);
   const voicePresentation = resolveVoiceComposerPresentation(
     voiceInput.state,
     voiceInput.elapsedSeconds,
@@ -611,54 +616,21 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     settingsSheetPresentation.onEditorFocusChange(false);
     onEditorFocusChange?.(false);
   };
-  const ownsSend = (owner: SendOwner) =>
-    promptImprovement.ownsSend(owner.claim) &&
-    owner.generation === readResetGeneration() &&
-    navigation.isFocused();
-  const handleSend = async (request: SendRequest = {}) => {
-    if (isSubmissionLocked || sendBlockedReason !== null) return;
-    // Sending now would leave a still-converting pasted image out of the turn, so wait for it.
-    if (nativeImageSubmit.deferSend(request)) return;
-    if (pendingPastedTextAttachmentCountRef.current > 0) return;
-    if (usageLimitsOffered && isUsageLimitsCommand(draftMessage) && draftAttachments.length === 0) {
-      if (openUsageLimits()) onChangeDraftMessage("");
-      return;
-    }
-    let owner = request.improvedFor;
-    if (
-      owner === undefined &&
-      autoImprovePromptOnSend &&
-      promptImprovement.supported &&
-      !promptImprovementDisabled &&
-      queuedEdit === null &&
-      !props.redirectsApproval
-    ) {
-      owner = { claim: promptImprovement.claimSend(), generation: readResetGeneration() };
-      await inputRef.current?.flushPendingInput();
-      if (!ownsSend(owner)) return;
-      const text = getComposerDraftSnapshot(composerDraftKey).text;
-      // A rewrite could turn `/side …` or a provider command into plain text for the main thread.
-      if (text.trim().length > 0 && !isPromptCommand(text)) {
-        if ((await promptImprovement.improveBeforeSend()) === "send") {
-          setImprovedSend({ ...request, improvedFor: owner });
-        }
-        return;
-      }
-    }
+  const draftText = () => getComposerDraftSnapshot(composerDraftKey).text;
+  const ownsSend = (request: ClaimedSendRequest) =>
+    promptImprovement.ownsSend(request.owner.claim) &&
+    request.owner.generation === readResetGeneration() &&
+    navigation.isFocused() &&
+    (request.text === undefined || draftText() === request.text);
+  // Runs with the latest render: the turn or an approval may have changed during the final flush.
+  const dispatchSend = useEffectEvent(async (request: ClaimedSendRequest) => {
+    // An approval, question, queued edit, another draft or screen, or new text took over.
+    if (!ownsSend(request)) return;
     const followUp =
       request.followUp ??
       (request.alternate === true && sendPresentation.alternate !== null
         ? sendPresentation.alternate
         : undefined);
-    const threadKey = scopedThreadKey(props.environmentId, props.selectedThread.id);
-    if (inFlightThreadIdsRef.current.has(threadKey)) return;
-    inFlightThreadIdsRef.current.add(threadKey);
-    await inputRef.current?.flushPendingInput();
-    // An approval, question, queued edit, another draft or another screen took over while waiting.
-    if (owner !== undefined && !ownsSend(owner)) {
-      inFlightThreadIdsRef.current.delete(threadKey);
-      return;
-    }
     const draftAtSend = getComposerDraftSnapshot(composerDraftKey);
     const stillSendable = () => {
       const draft = getComposerDraftSnapshot(composerDraftKey);
@@ -673,7 +645,6 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       );
     };
     const sent = await settlePromise(() => onSendMessage(followUp, stillSendable));
-    inFlightThreadIdsRef.current.delete(threadKey);
     if (AsyncResult.isFailure(sent)) {
       console.error("[composer] send failed", squashAtomCommandFailure(sent));
       return;
@@ -689,6 +660,57 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
         },
       });
     }
+  });
+  const handleSend = async (tapped: SendRequest = {}) => {
+    if (isSubmissionLocked || sendBlockedReason !== null) return;
+    // Claimed at the tap, before any wait below can let an approval or another screen take over.
+    let request: ClaimedSendRequest = tapped.owner
+      ? { ...tapped, owner: tapped.owner }
+      : {
+          ...tapped,
+          owner: { claim: promptImprovement.claimSend(), generation: readResetGeneration() },
+        };
+    if (!ownsSend(request)) return;
+    // Sending now would leave a still-converting pasted image out of the turn, so wait for it.
+    if (nativeImageSubmit.deferSend(request)) return;
+    if (pendingPastedTextAttachmentCountRef.current > 0) return;
+    if (usageLimitsOffered && isUsageLimitsCommand(draftMessage) && draftAttachments.length === 0) {
+      if (openUsageLimits()) onChangeDraftMessage("");
+      return;
+    }
+    const threadKey = scopedThreadKey(props.environmentId, props.selectedThread.id);
+    if (inFlightThreadIdsRef.current.has(threadKey)) return;
+    if (
+      request.text === undefined &&
+      autoImprovePromptOnSend &&
+      promptImprovement.supported &&
+      !promptImprovementDisabled &&
+      queuedEdit === null &&
+      !props.redirectsApproval
+    ) {
+      await inputRef.current?.flushPendingInput();
+      if (!ownsSend(request)) return;
+      const text = draftText();
+      const rewrite = sendRewriteRef.current;
+      // One rewrite per draft: a later tap on text already improved for a send sends it as is.
+      if (rewrite?.draftKey === composerDraftKey && rewrite.text === text) {
+        request = { ...request, text };
+      }
+      // A rewrite could turn `/side …` or a provider command into plain text for the main thread.
+      if (request.text === undefined && text.trim().length > 0 && !isPromptCommand(text)) {
+        if ((await promptImprovement.improveBeforeSend()) === "send") {
+          const improved = draftText();
+          sendRewriteRef.current = { draftKey: composerDraftKey, text: improved };
+          setImprovedSend({ ...request, text: improved });
+        }
+        return;
+      }
+    }
+    if (inFlightThreadIdsRef.current.has(threadKey)) return;
+    inFlightThreadIdsRef.current.add(threadKey);
+    await inputRef.current?.flushPendingInput();
+    await dispatchSend(request);
+    inFlightThreadIdsRef.current.delete(threadKey);
   };
 
   const nativeImageSubmit = useSubmitAfterNativeImages<SendRequest>({
@@ -699,7 +721,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     onSubmit: (request) => void handleSend(request),
   });
 
-  const sendImproved = useEffectEvent((held: SendRequest) => {
+  const sendImproved = useEffectEvent((held: ClaimedSendRequest) => {
     void handleSend(held);
   });
   // oxlint-disable-next-line l3code/no-unreasoned-state-sync -- sends from the render where the improved draft and the released hold have landed, so the send sees current thread state
