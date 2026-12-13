@@ -11,7 +11,7 @@ import {
   OrchestrationV2ThreadBoundedSnapshot,
   OrchestrationV2ThreadTranscript,
   type OrchestrationV2ThreadHistoryPage,
-} from "@t3tools/contracts";
+} from "@l3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -43,7 +43,6 @@ import {
   executeAuthenticatedEnvironmentHttpRequest,
   executeConnectedEnvironmentHttpRequest,
 } from "./environmentHttpAuth.ts";
-import * as ManagedRelay from "../relay/managedRelay.ts";
 import { type RemoteEnvironmentRequestError } from "../rpc/http.ts";
 import * as RpcHttp from "../rpc/http.ts";
 import { resolveDeviceHubAccess } from "./deviceHubAccess.ts";
@@ -84,7 +83,7 @@ const AUTH = {
   policy: "remote-reachable",
   bootstrapMethods: ["one-time-token"],
   sessionMethods: ["dpop-access-token"],
-  sessionCookieName: "t3_session",
+  sessionCookieName: "l3_session",
 } satisfies AuthSessionState["auth"];
 const SESSION = {
   authenticated: true,

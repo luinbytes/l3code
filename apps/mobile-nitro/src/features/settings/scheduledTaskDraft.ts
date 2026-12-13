@@ -11,13 +11,13 @@ import {
   type ServerConfig,
   type ServerProviderModel,
   type ThreadId,
-} from "@t3tools/contracts";
-import { webhookFilterDraftsChanged } from "@t3tools/client-runtime/scheduled-task-webhook";
-import { withImplicitFastModeDefault } from "@t3tools/shared/model";
+} from "@l3tools/contracts";
+import { webhookFilterDraftsChanged } from "@l3tools/client-runtime/scheduled-task-webhook";
+import { withImplicitFastModeDefault } from "@l3tools/shared/model";
 import {
   resolveProjectSettings,
   type LegacyProjectSettingsFields,
-} from "@t3tools/shared/projectSettings";
+} from "@l3tools/shared/projectSettings";
 import { Atom } from "effect/reactivity";
 import { msg } from "gt-i18n";
 

@@ -18,9 +18,9 @@ import {
   RunId,
   type RuntimeMode,
   ThreadId,
-} from "@t3tools/contracts";
-import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
-import { makeAcpAdapterV2, type AcpAdapterV2Flavor } from "@t3tools/provider-acp/server/adapter";
+} from "@l3tools/contracts";
+import type * as AcpSessionRuntime from "@l3tools/provider-acp/server/AcpSessionRuntime";
+import { makeAcpAdapterV2, type AcpAdapterV2Flavor } from "@l3tools/provider-acp/server/adapter";
 import {
   acpRequestError,
   acpTransportError,
@@ -29,21 +29,21 @@ import {
   type FakeAcpRuntimeAttachment,
   type FakeAcpRuntimeController,
   type FakeAcpRuntimeOptions,
-} from "@t3tools/provider-acp/testing";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
-import type * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
-import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
-import * as AdapterHarness from "@t3tools/provider-testing/adapterHarness";
-import { resolveSelfInvocation } from "@t3tools/shared/nodeRuntime";
+} from "@l3tools/provider-acp/testing";
+import * as IdAllocator from "@l3tools/provider-core/server/IdAllocator";
+import * as McpProviderSessions from "@l3tools/provider-core/server/McpProviderSessions";
+import * as ProviderAdapter from "@l3tools/provider-core/server/ProviderAdapter";
+import type * as ProviderContinuationRequests from "@l3tools/provider-core/server/ProviderContinuationRequests";
+import * as ProviderHost from "@l3tools/provider-core/server/ProviderHost";
+import * as AdapterHarness from "@l3tools/provider-testing/adapterHarness";
+import { resolveSelfInvocation } from "@l3tools/shared/nodeRuntime";
 import {
   compactDynamicToolOutput,
   htmlRenderFromToolItem,
   previewRecordingIdFromToolItem,
   sentMessageFromToolItem,
   toolOutputImages,
-} from "@t3tools/shared/toolOutput";
+} from "@l3tools/shared/toolOutput";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -195,7 +195,7 @@ const tStep = (
   ...extra,
 });
 
-const makeAgyProfile = Effect.fn("makeAgyProfile")(function* (prefix = "t3-agy-") {
+const makeAgyProfile = Effect.fn("makeAgyProfile")(function* (prefix = "l3-agy-") {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const dir = yield* fileSystem.makeTempDirectoryScoped({ prefix });
@@ -876,8 +876,8 @@ describe("AntigravityAdapterV2 client file system", () => {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const host = yield* ProviderHost.ProviderHost;
-      const workspace = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-ag-ws-" });
-      const outside = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-ag-out-" });
+      const workspace = yield* fileSystem.makeTempDirectoryScoped({ prefix: "l3-ag-ws-" });
+      const outside = yield* fileSystem.makeTempDirectoryScoped({ prefix: "l3-ag-out-" });
       const outsideFile = path.join(outside, "secret.txt");
       yield* fileSystem.writeFileString(outsideFile, "secret");
       const attachment = path.join(host.paths.attachmentsDir, "pasted.txt");
@@ -890,7 +890,7 @@ describe("AntigravityAdapterV2 client file system", () => {
         readTextFile: true,
         writeTextFile: false,
       });
-      assert.equal(attached.clientInfo?.name, "t3-code");
+      assert.equal(attached.clientInfo?.name, "l3-code");
 
       const read = (
         filePath: string,
@@ -948,8 +948,8 @@ describe("AntigravityAdapterV2 workspace changes", () => {
       });
       const documentPath = host.resolveAttachmentPath(document)!;
       yield* fileSystem.writeFileString(documentPath, "%PDF-1.7");
-      const workspaceA = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-ag-a-" });
-      const workspaceB = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-ag-b-" });
+      const workspaceA = yield* fileSystem.makeTempDirectoryScoped({ prefix: "l3-ag-a-" });
+      const workspaceB = yield* fileSystem.makeTempDirectoryScoped({ prefix: "l3-ag-b-" });
       yield* fileSystem.writeFileString(path.join(workspaceA, "a.txt"), "from a");
       yield* fileSystem.writeFileString(path.join(workspaceB, "b.txt"), "from b");
 
@@ -1009,7 +1009,7 @@ describe("AntigravityAdapterV2 workspace changes", () => {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const folderWith = Effect.fn("folderWith")(function* (name: string) {
-        const folder = yield* fileSystem.makeTempDirectoryScoped({ prefix: `t3-ag-${name}-` });
+        const folder = yield* fileSystem.makeTempDirectoryScoped({ prefix: `l3-ag-${name}-` });
         const file = path.join(folder, "note.txt");
         yield* fileSystem.writeFileString(file, `from ${name}`);
         return { folder, file };
@@ -1022,7 +1022,7 @@ describe("AntigravityAdapterV2 workspace changes", () => {
         folderWith("unrelated"),
       ]);
       const linkedFolder = path.join(
-        yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-ag-links-" }),
+        yield* fileSystem.makeTempDirectoryScoped({ prefix: "l3-ag-links-" }),
         "linked",
       );
       yield* fileSystem.symlink(linkTarget.folder, linkedFolder);
@@ -1079,7 +1079,7 @@ describe("AntigravityAdapterV2 silent prompts", () => {
   // regression: #44286 agy finished the reply but never answered session/prompt
   it.effect("completes a silent prompt whose session log already records the finished reply", () =>
     Effect.gen(function* () {
-      const profile = yield* makeAgyProfile("t3-ag-silent-");
+      const profile = yield* makeAgyProfile("l3-ag-silent-");
       yield* profile.appendStep(14, 3, "Summarize the README.");
       const replied = yield* Deferred.make<void>();
       const agy = yield* openAgyHarness({
@@ -1089,10 +1089,10 @@ describe("AntigravityAdapterV2 silent prompts", () => {
             yield* ctrl.emitSessionUpdate(
               normalizeAntigravitySessionUpdate({
                 sessionId: SESSION_ID,
-                update: u.msg("The README describes T3 Code."),
+                update: u.msg("The README describes L3 Code."),
               }).update,
             );
-            yield* profile.appendStep(15, 3, "The README describes T3 Code.");
+            yield* profile.appendStep(15, 3, "The README describes L3 Code.");
             yield* Deferred.succeed(replied, undefined);
             return yield* Effect.never;
           }),
@@ -1198,7 +1198,7 @@ describe("AntigravityAdapterV2 html_render pages", () => {
             yield* start(
               "agy-1.5.8",
               { ...telemetry, toolSummary: "Render telemetry" },
-              "Run mcp_t3-code_html_render",
+              "Run mcp_l3-code_html_render",
             );
             yield* mcpSessions.recordHtmlRender(threadId, telemetry, page("agy-1.5.8"));
             yield* finish("agy-1.5.8", "completed");
@@ -1206,7 +1206,7 @@ describe("AntigravityAdapterV2 html_render pages", () => {
             yield* start(
               "tool-call-proxy",
               { name: "html_render", arguments: proxied, toolSummary: "Render proxied" },
-              "Run mcp_t3-code_tool_call",
+              "Run mcp_l3-code_tool_call",
             );
             yield* mcpSessions.recordHtmlRender(threadId, proxied, page("tool-call-proxy"));
             yield* finish("tool-call-proxy", "completed");
@@ -1237,7 +1237,7 @@ describe("AntigravityAdapterV2 html_render pages", () => {
       ] as const) {
         assert.deepEqual(
           tool(id),
-          { status, toolName: "t3-code.html_render", page: expectedPage, output },
+          { status, toolName: "l3-code.html_render", page: expectedPage, output },
           id,
         );
       }
@@ -1271,7 +1271,7 @@ describe("AntigravityAdapterV2 html_render pages", () => {
           ? attached.httpMcpServers[0].headers
           : [];
       assert.isTrue(
-        stdioEnv.some((e) => e.name === "T3_ACP_MCP_TOOL_EXPOSURE" && e.value === "deferred-proxy"),
+        stdioEnv.some((e) => e.name === "L3_ACP_MCP_TOOL_EXPOSURE" && e.value === "deferred-proxy"),
       );
       assert.isTrue(
         httpHeaders.some(
@@ -1279,7 +1279,7 @@ describe("AntigravityAdapterV2 html_render pages", () => {
             typeof e === "object" &&
             e !== null &&
             "name" in e &&
-            e.name === "t3-tool-exposure" &&
+            e.name === "l3-tool-exposure" &&
             "value" in e &&
             e.value === "deferred-proxy",
         ),
@@ -1288,7 +1288,7 @@ describe("AntigravityAdapterV2 html_render pages", () => {
   );
 
   it.effect(
-    "recovers T3 MCP tool results across omitted outputs, replays, errors, and turn boundaries",
+    "recovers L3 MCP tool results across omitted outputs, replays, errors, and turn boundaries",
     () =>
       Effect.gen(function* () {
         const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
@@ -1314,7 +1314,7 @@ describe("AntigravityAdapterV2 html_render pages", () => {
                   normalizeAntigravitySessionUpdate({ sessionId: SESSION_ID, update }).update,
                 );
               const start = (id: string, name: string, rawInput: Record<string, unknown>) =>
-                emitNorm(u.tc(id, `Run mcp_t3-code_${name}`, "other", "in_progress", rawInput));
+                emitNorm(u.tc(id, `Run mcp_l3-code_${name}`, "other", "in_progress", rawInput));
               const upd = (
                 id: string,
                 status: "in_progress" | "completed" | "failed",
@@ -1607,7 +1607,7 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
 
   it.effect("handles two parallel background commands finishing 500 ms apart", () =>
     Effect.gen(function* () {
-      const profile = yield* makeAgyProfile("t3-agy-race-");
+      const profile = yield* makeAgyProfile("l3-agy-race-");
       const cmd1 = {
         toolCallId: "call_gates",
         kind: "execute",
@@ -1688,7 +1688,7 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
     }).pipe(Effect.provide(layerSession)),
   );
 
-  it.effect("ends the run when t3_background_wait releases a running command", () =>
+  it.effect("ends the run when l3_background_wait releases a running command", () =>
     Effect.gen(function* () {
       const agy = yield* openRunningCommand({ WaitMsBeforeAsync: 10000 });
       const turn = yield* agy.thread.startTurn("chart");
@@ -1775,7 +1775,7 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
     "keeps a silent coordinator turn open while a woken swarm worker makes progress or runs a background command, and retires once that work ends",
     () =>
       Effect.gen(function* () {
-        const profile = yield* makeAgyProfile("t3-ag-swarm-wd-");
+        const profile = yield* makeAgyProfile("l3-ag-swarm-wd-");
         const workerId = "11111111-1111-4000-8000-111111111111";
         yield* profile.writeMembers(workerId, "working", "worker");
         yield* profile.writeTranscript(workerId, [tStep(0, "PLANNER_RESPONSE", "Starting work")]);
@@ -2206,7 +2206,7 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
     { reports: "while the prompt runs", duringPrompt: true },
   ])("keeps a detached subagent running until it reports $reports", ({ duringPrompt }) =>
     Effect.gen(function* () {
-      const profile = yield* makeAgyProfile("t3-ag-kids-");
+      const profile = yield* makeAgyProfile("l3-ag-kids-");
       yield* profile.seedSubagent("child-1");
       const report = profile.writeJson(SESSION_ID, "messages", "report.json", {
         sender: "child-1",
@@ -2241,7 +2241,7 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
     "projects Antigravity subagent transcript thinking, typed tools, and assistant reply live and keeps them when Idle",
     () =>
       Effect.gen(function* () {
-        const profile = yield* makeAgyProfile("t3-ag-sub-live-");
+        const profile = yield* makeAgyProfile("l3-ag-sub-live-");
         yield* profile.seedSubagent("child-1", {
           role: "Codebase Researcher",
           content: "Read README.md",
@@ -2355,7 +2355,7 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
     "captures a subagent's closing assistant reply written shortly after send_message marks it Idle",
     () =>
       Effect.gen(function* () {
-        const profile = yield* makeAgyProfile("t3-ag-sub-trail-");
+        const profile = yield* makeAgyProfile("l3-ag-sub-trail-");
         yield* profile.seedSubagent("child-1", {
           role: "Rich Format Tester",
           content: "Format a markdown summary",
@@ -2452,7 +2452,7 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
     () =>
       Effect.gen(function* () {
         const { profile, roundOneSteps, agy, authorFinal } = yield* openSwarmAuthor(
-          "t3-ag-swarm-re-",
+          "l3-ag-swarm-re-",
           "Fix bug 1",
           "working",
         );
@@ -2560,7 +2560,7 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
     () =>
       Effect.gen(function* () {
         const { profile, roundOneSteps, agy, authorFinal } = yield* openSwarmAuthor(
-          "t3-ag-swarm-park-",
+          "l3-ag-swarm-park-",
           "Initial task",
           "mentions",
         );
@@ -2630,10 +2630,10 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
 describe("AntigravityAdapterV2 executed model", () => {
   it.effect("records the model agy's transcript reports on the completed provider turn", () =>
     Effect.gen(function* () {
-      const profile = yield* makeAgyProfile("t3-agy-model-");
+      const profile = yield* makeAgyProfile("l3-agy-model-");
       yield* profile.writeTranscript(SESSION_ID, [
         tStep(0, "USER_INPUT", undefined, { source: "USER_EXPLICIT" }),
-        tStep(1, "PLANNER_RESPONSE", "T3 READY", { source: "MODEL", model: "gemini-test-high" }),
+        tStep(1, "PLANNER_RESPONSE", "L3 READY", { source: "MODEL", model: "gemini-test-high" }),
       ]);
       const agy = yield* openRunningCommand(
         {},
@@ -2661,7 +2661,7 @@ describe("AntigravityAdapterV2 runtime mode ceiling", () => {
       modelSelection: {
         instanceId,
         model: "gemini-test-low",
-        options: [{ id: "_t3/session-mode", value: pickedMode }],
+        options: [{ id: "_l3/session-mode", value: pickedMode }],
       },
       runtimePolicy: modes,
       runtime: { onSetMode: () => Effect.succeed({}) },
@@ -2822,7 +2822,7 @@ describe("AntigravityAdapterV2 mid-turn restart recovery", () => {
     "completes a silent prompt after usage_update once the native log finishes and recycles the runtime",
     () =>
       Effect.gen(function* () {
-        const profile = yield* makeAgyProfile("t3-agy-silent-");
+        const profile = yield* makeAgyProfile("l3-agy-silent-");
         let pendingReply = true;
         const resumedSessions: Array<string> = [];
         const usageSent = yield* Deferred.make<void>();
@@ -2884,7 +2884,7 @@ describe("AntigravityAdapterV2 mid-turn restart recovery", () => {
     "detaches a running background command after reply end so queued turns run and its completion wakes",
     () =>
       Effect.gen(function* () {
-        const profile = yield* makeAgyProfile("t3-agy-detach-");
+        const profile = yield* makeAgyProfile("l3-agy-detach-");
         const turn2UsageSent = yield* Deferred.make<void>();
         const agy = yield* openRunningCommand(
           { WaitMsBeforeAsync: 10000 },
@@ -2992,7 +2992,7 @@ describe("AntigravityAdapterV2 mid-turn restart recovery", () => {
 
   it.effect("keeps an open prompt running when PLANNER_RESPONSE still has pending tool calls", () =>
     Effect.gen(function* () {
-      const profile = yield* makeAgyProfile("t3-agy-toolcall-");
+      const profile = yield* makeAgyProfile("l3-agy-toolcall-");
       const agy = yield* openRunningCommand(
         { WaitMsBeforeAsync: 10000 },
         {
@@ -3071,7 +3071,7 @@ describe("AntigravityAdapterV2 mid-turn restart recovery", () => {
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const profile = yield* makeAgyProfile("t3-agy-resume-");
+      const profile = yield* makeAgyProfile("l3-agy-resume-");
       if (withDetachedSubagent)
         yield* profile.seedSubagent("child-1", { toolCallId: "call_child" });
       const ops: Array<"cancel" | "prompt"> = [];

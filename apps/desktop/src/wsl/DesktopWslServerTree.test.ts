@@ -32,8 +32,8 @@ const layerEnvironment = (input: {
       Layer.mergeAll(
         NodeServices.layer,
         DesktopConfig.layerTest({
-          T3CODE_HOME: input.baseDir,
-          T3CODE_MODE: "desktop",
+          L3CODE_HOME: input.baseDir,
+          L3CODE_MODE: "desktop",
         }),
       ),
     ),
@@ -43,7 +43,7 @@ const withTempDir = <A, E, R>(run: (tempDir: string) => Effect.Effect<A, E, R>) 
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
     const tempDir = yield* fileSystem.makeTempDirectoryScoped({
-      prefix: "t3-wsl-server-tree-test-",
+      prefix: "l3-wsl-server-tree-test-",
     });
     return yield* run(tempDir);
   });
@@ -96,7 +96,7 @@ describe("DesktopWslServerTree", () => {
         const dep = yield* fileSystem.exists(path.join(root, "node_modules/effect/package.json"));
         assert.isTrue(dep);
         const marker = yield* fileSystem.readFileString(
-          path.join(root, "t3code-wsl-server-tree.json"),
+          path.join(root, "l3code-wsl-server-tree.json"),
         );
         assert.include(marker, '"version":"1.2.3"');
       }),

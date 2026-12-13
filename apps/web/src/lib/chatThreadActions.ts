@@ -1,12 +1,12 @@
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import { scopeProjectRef } from "@l3tools/client-runtime/environment";
+import type { EnvironmentThreadShell } from "@l3tools/client-runtime/state/shell";
 import type {
   EnvironmentId,
   ModelSelection,
   ProjectId,
   ScopedProjectRef,
-} from "@t3tools/contracts";
-import { modelSelectionForReuse } from "@t3tools/shared/model";
+} from "@l3tools/contracts";
+import { modelSelectionForReuse } from "@l3tools/shared/model";
 import type { ComposerThreadDraftState, DraftThreadEnvMode } from "../composerDraftStore";
 
 type ComposerModelSelectionState = Pick<

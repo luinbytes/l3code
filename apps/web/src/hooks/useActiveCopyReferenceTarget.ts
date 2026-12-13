@@ -1,17 +1,16 @@
 import { RegistryContext } from "@effect/atom-react";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopeThreadRef } from "@l3tools/client-runtime/environment";
 import {
   EnvironmentId,
   type IssueTrackerKind,
   ProjectId,
   type ScopedThreadRef,
   type ThreadPullRequestLink,
-} from "@t3tools/contracts";
+} from "@l3tools/contracts";
 import { AsyncResult, type AtomRegistry } from "effect/reactivity";
 import { useMessages } from "gt-react";
 import { useContext } from "react";
 
-import { configuredHostedAppUrl } from "../hostedPairing";
 import { selectThreadDiffPanelSelection, useDiffPanelStore } from "../diffPanelStore";
 import { m, type MessageResolver } from "../i18n/messages";
 import {

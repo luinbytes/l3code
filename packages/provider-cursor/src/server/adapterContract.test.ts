@@ -1,8 +1,8 @@
 import type { InteractionUpdate, RunResult } from "@cursor/sdk";
-import { ProviderInstanceId } from "@t3tools/contracts";
-import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
-import * as AdapterContract from "@t3tools/provider-testing/adapterContract";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import { ProviderInstanceId } from "@l3tools/contracts";
+import * as ProviderContinuationRequests from "@l3tools/provider-core/server/ProviderContinuationRequests";
+import * as AdapterContract from "@l3tools/provider-testing/adapterContract";
+import * as HostProcess from "@l3tools/shared/HostProcess";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

@@ -10,8 +10,8 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
-import type { ChatAttachment } from "@t3tools/contracts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import type { ChatAttachment } from "@l3tools/contracts";
+import * as HostProcess from "@l3tools/shared/HostProcess";
 import { extractedTextPath } from "../attachmentPaths.ts";
 import { attachmentFileExtension, resolveAttachmentPath } from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
@@ -47,7 +47,7 @@ export class DocumentText extends Context.Service<
   {
     readonly ensure: (path: string) => Effect.Effect<string | undefined>;
   }
->()("t3/provider/DocumentText") {}
+>()("l3/provider/DocumentText") {}
 
 export const makeRtfAttachmentPreparer = Effect.fn("DocumentText.makeRtfAttachmentPreparer")(
   function* () {

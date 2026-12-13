@@ -1,0 +1,12 @@
+{
+  "environment": "bare",
+  "cxxNamespace": ["app", "l3highlights"],
+  "apple": {
+    "moduleName": "L3Highlights"
+  },
+  "android": {
+    "namespace": ["app", "l3highlights"],
+    "cxxLibName": "L3Highlights"
+  },
+  "ignorePaths": ["**/node_modules", "**/.build", "**/.swiftpm", "**/lexer"]
+}
