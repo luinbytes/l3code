@@ -13,14 +13,14 @@ import {
   RunAttemptId,
   RunId,
   ThreadId,
-} from "@t3tools/contracts";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
-import type * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
-import type { ProviderUsageLimitsReport } from "@t3tools/provider-core/server/snapshot";
-import * as AdapterHarness from "@t3tools/provider-testing/adapterHarness";
-import { AgentScope } from "@t3tools/shared/AgentScope";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+} from "@l3tools/contracts";
+import * as McpProviderSessions from "@l3tools/provider-core/server/McpProviderSessions";
+import type * as ProviderAdapter from "@l3tools/provider-core/server/ProviderAdapter";
+import type * as ProviderContinuationRequests from "@l3tools/provider-core/server/ProviderContinuationRequests";
+import type { ProviderUsageLimitsReport } from "@l3tools/provider-core/server/snapshot";
+import * as AdapterHarness from "@l3tools/provider-testing/adapterHarness";
+import { AgentScope } from "@l3tools/shared/AgentScope";
+import * as HostProcess from "@l3tools/shared/HostProcess";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -135,7 +135,7 @@ describe("MuseAdapterV2", () => {
         const call = yield* fake.takeCall(nativeId ? "session/resume" : "session/start");
         assert.deepStrictEqual(call.params.config, {
           mcpServers: {
-            "t3-code": {
+            "l3-code": {
               transport: "streamableHttp",
               mode: "optional",
               url: "http://127.0.0.1:43210/mcp",
@@ -161,8 +161,8 @@ describe("MuseAdapterV2", () => {
           agentFeedback: "auto",
         });
         const turnInputJson = JSON.stringify((yield* fake.takeCall("turn/start")).params.input);
-        assert.match(turnInputJson, /t3_feedback/);
-        assert.equal(turnInputJson.includes("## T3 Code browser"), browser);
+        assert.match(turnInputJson, /l3_feedback/);
+        assert.equal(turnInputJson.includes("## L3 Code browser"), browser);
       }
     }).pipe(Effect.scoped, Effect.provide(MUSE_TEST_LAYER)),
   );
@@ -453,7 +453,7 @@ describe("MuseAdapterV2", () => {
           Effect.provideService(AgentScope, {
             ...AgentScope.defaultValue(),
             wrap: ({ command, args }) =>
-              Effect.succeed({ command, args, unit: "t3code-muse-test.scope" }),
+              Effect.succeed({ command, args, unit: "l3code-muse-test.scope" }),
             stop: (unit) =>
               Effect.sync(() => {
                 stopped.push({ unit, hostExited });
@@ -471,7 +471,7 @@ describe("MuseAdapterV2", () => {
             yield* TestClock.adjust("1 millis");
             assert.deepStrictEqual(
               [...stopped],
-              [{ unit: "t3code-muse-test.scope", hostExited: false }],
+              [{ unit: "l3code-muse-test.scope", hostExited: false }],
             );
             yield* Fiber.join(releasing);
           }).pipe(Effect.ensuring(Effect.sync(() => pipeClosed.resolve())));
@@ -480,7 +480,7 @@ describe("MuseAdapterV2", () => {
         }
         assert.strictEqual(fake.closeCount(), 1);
         assert.deepStrictEqual(stopped, [
-          { unit: "t3code-muse-test.scope", hostExited: shutdown === "normal" },
+          { unit: "l3code-muse-test.scope", hostExited: shutdown === "normal" },
         ]);
         yield* Effect.promise(() => fake.host.exited);
         assert.isTrue(hostExited);
@@ -511,7 +511,7 @@ describe("MuseAdapterV2", () => {
           yield* turn.awaitRequest();
           yield* fake.exitProcess();
           yield* Deferred.await(stopped);
-          assert.deepStrictEqual(units, ["t3code-muse-exit.scope"]);
+          assert.deepStrictEqual(units, ["l3code-muse-exit.scope"]);
           const terminal = yield* turn.awaitTerminal();
           assert.strictEqual(terminal.status, "failed");
           assert.strictEqual(terminal.threadDisposition, "broken");
@@ -533,14 +533,14 @@ describe("MuseAdapterV2", () => {
           Effect.provideService(AgentScope, {
             ...AgentScope.defaultValue(),
             wrap: ({ command, args }) =>
-              Effect.succeed({ command, args, unit: "t3code-muse-exit.scope" }),
+              Effect.succeed({ command, args, unit: "l3code-muse-exit.scope" }),
             stop: (unit) =>
               Effect.sync(() => units.push(unit)).pipe(
                 Effect.andThen(Deferred.succeed(stopped, undefined)),
               ),
           }),
         );
-        assert.deepStrictEqual(units, ["t3code-muse-exit.scope"]);
+        assert.deepStrictEqual(units, ["l3code-muse-exit.scope"]);
       }).pipe(Effect.provide(MUSE_TEST_LAYER)),
   );
 

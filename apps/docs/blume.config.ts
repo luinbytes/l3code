@@ -30,11 +30,11 @@ function sidebarFromReadme() {
 }
 
 export default defineConfig({
-  title: "T3 Code Docs",
+  title: "L3 Code Docs",
   description:
-    "How to install, use, and run T3 Code, the open-source control plane for coding agents.",
+    "How to install, use, and run L3 Code, the open-source control plane for coding agents.",
   logo: { image: "/logo.svg", text: "Code", href: "https://t3.codes" },
-  github: { owner: "pingdotgg", repo: "t3code", dir: "apps/docs" },
+  github: { owner: "pingdotgg", repo: "l3code", dir: "apps/docs" },
   theme: { mode: "dark", toggle: false },
   content: { root: DOCS_ROOT },
   navigation: {
@@ -47,16 +47,16 @@ export default defineConfig({
   footer: {
     copyright: `© ${new Date().getFullYear()} T3 Tools Inc · MIT licensed`,
     links: [
-      { label: "GitHub", href: "https://github.com/pingdotgg/t3code" },
+      { label: "GitHub", href: "https://github.com/luinbytes/l3code" },
       { label: "Discord", href: "https://discord.gg/jn4EGJjrvv" },
       { label: "Download", href: "https://t3.codes/download" },
       {
         label: "iOS app",
-        href: "https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824",
+        href: "https://apps.apple.com/us/app/l3-code-remote-claude-more/id6787819824",
       },
       {
         label: "Android app",
-        href: "https://play.google.com/store/apps/details?id=com.t3tools.t3code",
+        href: "https://play.google.com/store/apps/details?id=com.l3tools.l3code",
       },
       { label: "Terms", href: "https://t3.codes/terms-of-service" },
       { label: "Privacy", href: "https://t3.codes/privacy-policy" },

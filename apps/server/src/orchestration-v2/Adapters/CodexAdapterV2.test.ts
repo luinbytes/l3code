@@ -1,4 +1,4 @@
-import { historyResponseItems } from "@t3tools/provider-core/server/handoffBudget";
+import { historyResponseItems } from "@l3tools/provider-core/server/handoffBudget";
 import { recordCodexSteers } from "./CodexSteerReceipts.ts";
 import {
   makeProviderTextDeltaCoalescer,
@@ -25,7 +25,7 @@ import {
   ThreadId,
   TurnItemId,
   type ServerProviderModel,
-} from "@t3tools/contracts";
+} from "@l3tools/contracts";
 import { assert, describe, it } from "@effect/vitest";
 import * as CodexError from "effect-codex-app-server/errors";
 import * as CodexSchema from "effect-codex-app-server/schema";
@@ -44,13 +44,13 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { TestClock } from "effect/testing";
-import * as AdapterHarness from "@t3tools/provider-testing/adapterHarness";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
-import type * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
-import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
-import { MCP_APP_OUTPUT_KEY, readMcpAppReference } from "@t3tools/shared/mcpApp";
+import * as AdapterHarness from "@l3tools/provider-testing/adapterHarness";
+import * as IdAllocator from "@l3tools/provider-core/server/IdAllocator";
+import * as McpProviderSessions from "@l3tools/provider-core/server/McpProviderSessions";
+import * as ProviderAdapter from "@l3tools/provider-core/server/ProviderAdapter";
+import type * as ProviderContinuationRequests from "@l3tools/provider-core/server/ProviderContinuationRequests";
+import * as ProviderEventLoggers from "@l3tools/provider-core/server/ProviderEventLoggers";
+import { MCP_APP_OUTPUT_KEY, readMcpAppReference } from "@l3tools/shared/mcpApp";
 
 import { resolveAttachmentPath, resolveAttachmentPathById } from "../../attachmentStore.ts";
 import * as PortScanner from "../../preview/PortScanner.ts";
@@ -174,8 +174,8 @@ describe("CodexAdapterV2 assistant message streaming", () => {
 
 describe("CodexAdapterV2 runtime policy", () => {
   it.effect.each([false, true])(
-    "selects native collaboration modes without prompt overrides with hasT3Mcp=%s",
-    (hasT3Mcp) =>
+    "selects native collaboration modes without prompt overrides with hasL3Mcp=%s",
+    (hasL3Mcp) =>
       Effect.gen(function* () {
         for (const interactionMode of ["plan", "default"] as const) {
           for (const reasoningEffort of [undefined, "high"] as const) {
@@ -190,7 +190,7 @@ describe("CodexAdapterV2 runtime policy", () => {
                   ? {}
                   : { options: [{ id: "reasoningEffort", value: reasoningEffort }] }),
               },
-              ...(hasT3Mcp === undefined ? {} : { hasT3Mcp }),
+              ...(hasL3Mcp === undefined ? {} : { hasL3Mcp }),
             });
 
             assert.deepEqual(params.collaborationMode, {
@@ -203,13 +203,13 @@ describe("CodexAdapterV2 runtime policy", () => {
             assert.equal(params.effort, reasoningEffort);
             // Some Responses providers reject `detailed`; `auto` is the most detailed a model supports.
             assert.equal(params.summary, "auto");
-            assert.equal(params.additionalContext !== undefined, hasT3Mcp === true);
+            assert.equal(params.additionalContext !== undefined, hasL3Mcp === true);
           }
         }
       }),
   );
 
-  it.effect("derives concrete Codex turn policies from every T3 runtime mode", () =>
+  it.effect("derives concrete Codex turn policies from every L3 runtime mode", () =>
     Effect.gen(function* () {
       const build = (
         runtimeMode: "approval-required" | "auto-accept-edits" | "auto" | "full-access",
@@ -268,7 +268,7 @@ describe("CodexAdapterV2 runtime policy", () => {
           codexInput: [{ type: "text", text: "test" }],
           runtimePolicy: { runtimeMode, interactionMode: "default", cwd: "/work/app", workspace },
           modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
-          hasT3Mcp: false,
+          hasL3Mcp: false,
         });
 
       const autoAcceptEdits = yield* build("auto-accept-edits");
@@ -278,10 +278,10 @@ describe("CodexAdapterV2 runtime policy", () => {
       });
       assert.deepEqual((yield* build("approval-required")).sandboxPolicy, { type: "readOnly" });
       assert.deepEqual((yield* build("full-access")).sandboxPolicy, { type: "dangerFullAccess" });
-      // The folder list reaches the model without T3 Code's MCP tools.
-      assert.deepEqual(Object.keys(autoAcceptEdits.additionalContext ?? {}), ["t3_code_workspace"]);
+      // The folder list reaches the model without L3 Code's MCP tools.
+      assert.deepEqual(Object.keys(autoAcceptEdits.additionalContext ?? {}), ["l3_code_workspace"]);
       assert.include(
-        autoAcceptEdits.additionalContext?.["t3_code_workspace"]?.value,
+        autoAcceptEdits.additionalContext?.["l3_code_workspace"]?.value,
         "- api (Git repository): /work/api",
       );
     }),
@@ -307,14 +307,14 @@ describe("CodexAdapterV2 runtime policy", () => {
         codexInput: [{ type: "text", text: "what's on my list?" }],
         runtimePolicy: policy,
         modelSelection,
-        hasT3Mcp: true,
+        hasL3Mcp: true,
         appContext,
       });
       assert.deepEqual(withT3.additionalContext?.["mcp_app_todos_list_todos_item-1"], {
         kind: "untrusted",
         value: "Filtered to overdue",
       });
-      assert.isDefined(withT3.additionalContext?.["t3_code_runtime"]);
+      assert.isDefined(withT3.additionalContext?.["l3_code_runtime"]);
     }),
   );
 });
@@ -354,7 +354,7 @@ describe("CodexAdapterV2 native protocol logging", () => {
             payload: {
               id: requestId,
               method: "thread/start",
-              params: { config: { "shell_environment_policy.set.T3CODE_THREAD_ID": appThreadId } },
+              params: { config: { "shell_environment_policy.set.L3CODE_THREAD_ID": appThreadId } },
             },
           });
           yield* protocolLogger({
@@ -599,10 +599,10 @@ const CODEX_TEST_RUNTIME_POLICY = ProviderAdapter.ProviderAdapterV2RuntimePolicy
   interactionMode: "default",
   cwd: "/workspace",
 });
-const T3_THREAD_ENV_KEY = "shell_environment_policy.set.T3CODE_THREAD_ID";
+const L3_THREAD_ENV_KEY = "shell_environment_policy.set.L3CODE_THREAD_ID";
 const threadEnvOf = (params: unknown) =>
-  Predicate.hasProperty(params, "config") && Predicate.hasProperty(params.config, T3_THREAD_ENV_KEY)
-    ? params.config[T3_THREAD_ENV_KEY]
+  Predicate.hasProperty(params, "config") && Predicate.hasProperty(params.config, L3_THREAD_ENV_KEY)
+    ? params.config[L3_THREAD_ENV_KEY]
     : undefined;
 
 const makeSourceTurn = (input: {
@@ -785,7 +785,7 @@ describe("CodexAdapterV2 session lifecycle & initialize", () => {
         scenario: "broken-version",
         ensureThread: false,
         client: {
-          userAgent: "T3 Code/0.144.3 (Mac OS 15.5.0; x86_64) unknown (T3 Code; 0.1.5)",
+          userAgent: "L3 Code/0.144.3 (Mac OS 15.5.0; x86_64) unknown (L3 Code; 0.1.5)",
         },
         compatibility: (version) =>
           Effect.succeed(
@@ -801,7 +801,7 @@ describe("CodexAdapterV2 session lifecycle & initialize", () => {
       assert.instanceOf(failure.cause, ProviderSetupError);
       assert.equal(
         failure.cause.message,
-        "Codex 0.144.3 does not work with this T3 Code release. Update Codex to >=0.159.0, then retry.",
+        "Codex 0.144.3 does not work with this L3 Code release. Update Codex to >=0.159.0, then retry.",
       );
     }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
@@ -926,14 +926,14 @@ describe("CodexAdapterV2 model, approvals, MCP & steering", () => {
 
   it.effect.each([
     {
-      serverName: "t3-code",
+      serverName: "l3-code",
       asked: true,
       runtimeMode: "auto-accept-edits" as const,
       decision: "accept" as const,
       expectedOwn: true,
     },
     {
-      serverName: "t3-code",
+      serverName: "l3-code",
       asked: true,
       runtimeMode: "full-access" as const,
       decision: "decline" as const,
@@ -947,14 +947,14 @@ describe("CodexAdapterV2 model, approvals, MCP & steering", () => {
       expectedOwn: false,
     },
     {
-      serverName: "t3-code",
+      serverName: "l3-code",
       asked: false,
       runtimeMode: "auto-accept-edits" as const,
       decision: "accept" as const,
       expectedOwn: false,
     },
   ])(
-    "shows approval from $serverName (asked=$asked, mode=$runtimeMode) as T3 Code's own: $expectedOwn",
+    "shows approval from $serverName (asked=$asked, mode=$runtimeMode) as L3 Code's own: $expectedOwn",
     ({ serverName, asked, runtimeMode, decision, expectedOwn }) =>
       Effect.gen(function* () {
         const message = "Push tools and run this repository's hook file .husky/pre-push?";
@@ -981,7 +981,7 @@ describe("CodexAdapterV2 model, approvals, MCP & steering", () => {
         const ownAsked = asked
           ? yield* sessions.recordApprovalRequest(harness.defaultThreadId, { message, pushHooks })
           : undefined;
-        // Another call's request answered while this one waits leaves this one T3 Code's own.
+        // Another call's request answered while this one waits leaves this one L3 Code's own.
         const unrelated = yield* sessions.recordApprovalRequest(harness.defaultThreadId, {
           message: "Push docs and run this repository's hook file .husky/pre-push?",
         });
@@ -1464,7 +1464,7 @@ describe("CodexAdapterV2 model, approvals, MCP & steering", () => {
                 args: ["shared.js"],
                 env: [
                   { name: "SOURCE", value: "pilot", sensitive: false },
-                  { name: "T3CODE_THREAD_ID", value: "stale", sensitive: false },
+                  { name: "L3CODE_THREAD_ID", value: "stale", sensitive: false },
                 ],
               },
             },
@@ -1525,17 +1525,17 @@ describe("CodexAdapterV2 model, approvals, MCP & steering", () => {
       const startParams = controller.requests().find((request) => request.method === "thread/start")
         ?.params as { readonly config?: Record<string, unknown> };
       const config = startParams?.config ?? {};
-      assert.equal(config[T3_THREAD_ENV_KEY], `thread-${scenario}`);
-      assert.equal(config["mcp_servers.envprobe.env.T3CODE_THREAD_ID"], `thread-${scenario}`);
+      assert.equal(config[L3_THREAD_ENV_KEY], `thread-${scenario}`);
+      assert.equal(config["mcp_servers.envprobe.env.L3CODE_THREAD_ID"], `thread-${scenario}`);
       assert.deepEqual(config["mcp_servers.shared"], {
         command: "node",
         args: ["shared.js"],
-        env: { SOURCE: "pilot", T3CODE_THREAD_ID: `thread-${scenario}` },
+        env: { SOURCE: "pilot", L3CODE_THREAD_ID: `thread-${scenario}` },
       });
       assert.deepEqual(config["mcp_servers.managed"], {
         command: "node",
         args: [],
-        env: { T3CODE_THREAD_ID: `thread-${scenario}` },
+        env: { L3CODE_THREAD_ID: `thread-${scenario}` },
       });
       assert.deepEqual(config["mcp_servers.switched"], {
         url: "https://example.com/mcp",
@@ -1553,20 +1553,20 @@ describe("CodexAdapterV2 model, approvals, MCP & steering", () => {
       });
       assert.isUndefined(config.mcp_servers);
       assert.deepEqual(config.skills, { config: [{ name: "grill-me", enabled: false }] });
-      assert.deepEqual(config["mcp_servers.t3-code"], {
+      assert.deepEqual(config["mcp_servers.l3-code"], {
         url: "http://127.0.0.1:43123/mcp",
         tool_timeout_sec: 3_900,
         http_headers: { Authorization: "Bearer secret-codex-token" },
-        disabled_tools: ["t3_thread_wait", "delegate_task"],
+        disabled_tools: ["l3_thread_wait", "delegate_task"],
       });
-      assert.deepEqual(config["mcp_servers.t3-code-direct"], {
+      assert.deepEqual(config["mcp_servers.l3-code-direct"], {
         url: "http://127.0.0.1:43123/mcp",
         tool_timeout_sec: 3_900,
         http_headers: {
           Authorization: "Bearer secret-codex-token",
-          "t3-direct-tools": "1",
+          "l3-direct-tools": "1",
         },
-        enabled_tools: ["t3_thread_wait", "delegate_task"],
+        enabled_tools: ["l3_thread_wait", "delegate_task"],
         omit_tools_from: ["code_mode", "deferred"],
       });
     }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
@@ -2026,12 +2026,12 @@ describe("CodexAdapterV2 model, approvals, MCP & steering", () => {
       yield* t2.awaitTerminal();
 
       // Leaving full-access back to approval-required resets session grants.
-      const t3 = yield* thread.startTurn("Review round 3.", {
+      const l3 = yield* thread.startTurn("Review round 3.", {
         runtimePolicy: { runtimeMode: "approval-required" },
       });
       yield* answerNext(3, "command", "accept");
       yield* answerNext(4, "file-change", "accept");
-      yield* t3.awaitTerminal();
+      yield* l3.awaitTerminal();
 
       assert.lengthOf(harness.requests(), 4);
       assert.deepInclude(decisions, ["second-command", { decision: "acceptForSession" }]);
@@ -2041,10 +2041,10 @@ describe("CodexAdapterV2 model, approvals, MCP & steering", () => {
 
 describe("CodexAdapterV2 compaction, hooks, audio, effort & thread resume", () => {
   it.effect.each([
-    { userAgent: "T3 Code/0.156.1", restores: true },
-    { userAgent: "T3 Code/0.171.0", restores: false },
+    { userAgent: "L3 Code/0.156.1", restores: true },
+    { userAgent: "L3 Code/0.171.0", restores: false },
   ])(
-    "handles T3 context restoration after compaction on $userAgent (restores=$restores)",
+    "handles L3 context restoration after compaction on $userAgent (restores=$restores)",
     ({ userAgent, restores }) =>
       Effect.gen(function* () {
         const wireOrder: Array<string> = [];
@@ -2193,7 +2193,7 @@ describe("CodexAdapterV2 compaction, hooks, audio, effort & thread resume", () =
                 const mk = (id: string) => ({
                   type: itemType,
                   id,
-                  ...(itemType === "webSearch" ? { query: "T3 Code", action: null } : {}),
+                  ...(itemType === "webSearch" ? { query: "L3 Code", action: null } : {}),
                 });
                 yield* controller.emitItem({
                   phase: "started",
@@ -3862,7 +3862,7 @@ describe("CodexAdapterV2 retries, failure classification, reasoning & media", ()
                     id: `image-${index}`,
                     status: "completed",
                     result: secretBytes,
-                    revisedPrompt: "A tree shaped like T3",
+                    revisedPrompt: "A tree shaped like L3",
                     transparentBackground: true,
                     ...image,
                   },
@@ -4681,8 +4681,8 @@ describe("CodexAdapterV2 background commands, Stop containment & MCP apps", () =
                   item: {
                     type: "mcpToolCall",
                     id: "completed-wait",
-                    server: "t3-code",
-                    tool: "t3_thread_wait",
+                    server: "l3-code",
+                    tool: "l3_thread_wait",
                     status: "inProgress",
                     arguments: { threadId: "t-done" },
                   },
@@ -4694,8 +4694,8 @@ describe("CodexAdapterV2 background commands, Stop containment & MCP apps", () =
                   item: {
                     type: "mcpToolCall",
                     id: "completed-wait",
-                    server: "t3-code",
-                    tool: "t3_thread_wait",
+                    server: "l3-code",
+                    tool: "l3_thread_wait",
                     status: "completed",
                     arguments: { threadId: "t-done" },
                     result: { content: [{ type: "text", text: "idle" }] },
@@ -4708,8 +4708,8 @@ describe("CodexAdapterV2 background commands, Stop containment & MCP apps", () =
                   item: {
                     type: "mcpToolCall",
                     id: "orphan-wait",
-                    server: "t3-code",
-                    tool: "t3_thread_wait",
+                    server: "l3-code",
+                    tool: "l3_thread_wait",
                     status: "inProgress",
                     arguments: { threadId: "t-orphan" },
                   },
@@ -5415,9 +5415,9 @@ describe("CodexAdapterV2 subagents, rollback, fork & unconfirmed Stop", () => {
   it.effect.each([
     {
       name: "to thread start keeps imported history",
-      initialNativeTurns: ["imported-turn", "first-t3-turn"],
+      initialNativeTurns: ["imported-turn", "first-l3-turn"],
       target: "thread_start" as const,
-      turns: [{ id: "first-t3", ordinal: 1, nativeId: "first-t3-turn" }],
+      turns: [{ id: "first-l3", ordinal: 1, nativeId: "first-l3-turn" }],
       expected: ["imported-turn"],
     },
     {
@@ -5624,7 +5624,7 @@ describe("CodexAdapterV2 native goals", () => {
             ),
         );
 
-        // If Codex blocks the goal while the first turn starts, T3 must not overwrite it back to active.
+        // If Codex blocks the goal while the first turn starts, L3 must not overwrite it back to active.
         const blocked = yield* openCodexHarness({
           scenario: "goal-blocked-during-start",
           client: {

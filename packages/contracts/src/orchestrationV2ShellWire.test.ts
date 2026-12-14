@@ -150,7 +150,7 @@ describe("compact shell wire codec", () => {
       pullRequests: [
         {
           host: "github.com",
-          repository: "pingdotgg/t3code",
+          repository: "luinbytes/l3code",
           number: 42,
           url: "https://github.com/pingdotgg/t3code/pull/42",
           source: "agent",
@@ -557,7 +557,7 @@ describe("compact shell wire codec", () => {
       pullRequests: [
         {
           host: "github.com",
-          repository: "pingdotgg/t3code",
+          repository: "luinbytes/l3code",
           number: 48467,
           url: "https://github.com/pingdotgg/t3code/pull/48467",
           source: "agent",

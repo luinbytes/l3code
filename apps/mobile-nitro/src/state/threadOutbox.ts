@@ -1,14 +1,14 @@
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { asLaunchingThread } from "@t3tools/client-runtime/state/thread-inbox";
-import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import { errorDisplayMessage } from "@l3tools/client-runtime/errors";
+import { scopedThreadKey } from "@l3tools/client-runtime/environment";
+import type { EnvironmentThreadShell } from "@l3tools/client-runtime/state/shell";
+import { asLaunchingThread } from "@l3tools/client-runtime/state/thread-inbox";
+import { runAtomCommand } from "@l3tools/client-runtime/state/runtime";
 import {
   pendingThreadCreationShell,
   resolveThreadOutboxDeliveryAction,
   shouldRetryThreadOutboxDelivery,
   threadOutboxRetryDelayMs,
-} from "@t3tools/client-runtime/state/thread-outbox";
+} from "@l3tools/client-runtime/state/thread-outbox";
 import {
   AuthOrchestrationOperateScope,
   CommandId,
@@ -21,8 +21,8 @@ import {
   ProviderInteractionMode,
   RuntimeMode,
   ThreadId,
-} from "@t3tools/contracts";
-import { restoreAttachmentOnlyBootstrapPrompt } from "@t3tools/shared/composerContextReferences";
+} from "@l3tools/contracts";
+import { restoreAttachmentOnlyBootstrapPrompt } from "@l3tools/shared/composerContextReferences";
 import * as Cause from "effect/Cause";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -30,7 +30,7 @@ import { Atom } from "effect/reactivity";
 import { msg } from "gt-i18n";
 
 import { m as mNow } from "../i18n/messages.ts";
-import { t3Platform } from "../platform/native.ts";
+import { l3Platform } from "../platform/native.ts";
 import { discardAttachmentFiles, uploadAttachmentsForSend } from "./composerAttachments.ts";
 import { environmentShell } from "./environments.ts";
 import { alert } from "../ui/uikit.ts";
@@ -217,7 +217,7 @@ function setOutbox(chats: ReadonlyArray<QueuedNewChat>): Promise<void> {
   publishOutbox(chats);
   writes = writes
     .catch(() => undefined)
-    .then(() => t3Platform().writeCacheFile(OUTBOX_FILE, encodeFile({ chats })));
+    .then(() => l3Platform().writeCacheFile(OUTBOX_FILE, encodeFile({ chats })));
   return writes;
 }
 
@@ -463,7 +463,7 @@ let started: Promise<void> | undefined;
 
 /** Reads the saved outbox and sends whatever can go. Call once at app start. */
 export function startThreadOutbox(): Promise<void> {
-  started ??= t3Platform()
+  started ??= l3Platform()
     .readCacheFile(OUTBOX_FILE)
     .catch(() => undefined)
     .then((raw) => {

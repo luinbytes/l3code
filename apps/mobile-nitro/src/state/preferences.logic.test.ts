@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { EnvironmentId, ProjectId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId } from "@l3tools/contracts";
 
 import {
   decodePreferences,
@@ -61,7 +61,7 @@ describe("decodePreferences", () => {
       reviewDefaultSection: "latest-turn",
       composerEnterBehavior: "newline",
       projectGroupingMode: "repository_path",
-      threadListFilters: { environmentId: null, projectKey: "repo:github.com/t3/code" },
+      threadListFilters: { environmentId: null, projectKey: "repo:github.com/l3/code" },
       threadSearchHistory: ["flaky deploy", "sidebar"],
       pullRequestListFilters: {
         environmentId: null,
@@ -118,7 +118,7 @@ describe("decodePreferences", () => {
       },
       connectionTracesEnabled: false,
       threadListWorkingShelfExpanded: true,
-      threadListCollapsedProjectFolders: ["repo:github.com/t3/code"],
+      threadListCollapsedProjectFolders: ["repo:github.com/l3/code"],
       threadListSnoozedShelfExpanded: true,
       threadListSettledShelfExpanded: false,
       connectOnboardingOptOutAccounts: ["user_1"],

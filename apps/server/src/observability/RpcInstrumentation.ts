@@ -1,4 +1,4 @@
-import { ORCHESTRATION_V2_WS_METHODS, WS_METHODS, type WsRpcGroup } from "@t3tools/contracts";
+import { ORCHESTRATION_V2_WS_METHODS, WS_METHODS, type WsRpcGroup } from "@l3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -303,7 +303,7 @@ const RPC_METHODS_WITH_TRACING_DISABLED: ReadonlySet<string> = new Set([
 
 /** Add after RpcScopeAuthorization to wrap authorization and record rejected calls. */
 export class RpcInstrumentation extends RpcMiddleware.Service<RpcInstrumentation>()(
-  "t3/server/RpcInstrumentation",
+  "l3/server/RpcInstrumentation",
 ) {}
 
 const MAX_USER_AGENT_LENGTH = 256;
@@ -318,7 +318,7 @@ export const makeRpcInstrumentationLayer = (client: {
     ...(client.userAgent
       ? { "user_agent.original": client.userAgent.slice(0, MAX_USER_AGENT_LENGTH) }
       : {}),
-    ...(client.surface === undefined ? {} : { "t3.client.surface": client.surface }),
+    ...(client.surface === undefined ? {} : { "l3.client.surface": client.surface }),
   };
   return Layer.succeed(RpcInstrumentation)((effect, { rpc }) => {
     const method = rpc._tag;

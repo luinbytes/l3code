@@ -2,8 +2,8 @@ import {
   type OrchestrationV2TurnItem,
   type OrchestrationV2UserInputQuestion,
   type UserInputAttachmentAnswerPayload,
-} from "@t3tools/contracts";
-import { composerContextProviderTextForDisplay } from "@t3tools/shared/composerContextReferences";
+} from "@l3tools/contracts";
+import { composerContextProviderTextForDisplay } from "@l3tools/shared/composerContextReferences";
 import { mFallback, msg, type M } from "gt-i18n";
 
 function record(value: unknown): Record<string, unknown> | undefined {

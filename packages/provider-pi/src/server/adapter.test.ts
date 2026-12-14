@@ -18,16 +18,16 @@ import {
   type OrchestrationV2Subagent,
   type OrchestrationV2TurnItem,
   OrchestrationV2UserInputQuestion,
-} from "@t3tools/contracts";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
-import type * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
-import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
-import { handoffBudget } from "@t3tools/provider-core/server/handoffBudget";
-import * as AdapterHarness from "@t3tools/provider-testing/adapterHarness";
-import { AgentScope } from "@t3tools/shared/AgentScope";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { compactDynamicToolOutput, toolOutputImages } from "@t3tools/shared/toolOutput";
+} from "@l3tools/contracts";
+import * as McpProviderSessions from "@l3tools/provider-core/server/McpProviderSessions";
+import * as ProviderAdapter from "@l3tools/provider-core/server/ProviderAdapter";
+import type * as ProviderContinuationRequests from "@l3tools/provider-core/server/ProviderContinuationRequests";
+import * as ProviderHost from "@l3tools/provider-core/server/ProviderHost";
+import { handoffBudget } from "@l3tools/provider-core/server/handoffBudget";
+import * as AdapterHarness from "@l3tools/provider-testing/adapterHarness";
+import { AgentScope } from "@l3tools/shared/AgentScope";
+import * as HostProcess from "@l3tools/shared/HostProcess";
+import { compactDynamicToolOutput, toolOutputImages } from "@l3tools/shared/toolOutput";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -68,10 +68,10 @@ import {
 } from "./fakePi.testkit.ts";
 import { loadMcpBridge } from "./mcpBridge.testkit.ts";
 import {
-  PI_T3_COMPACTION_POINT_COMMAND,
-  PI_T3_COMPACTION_POINT_STATUS,
-  PI_T3_PREPARED_COMPACTION_COMMAND,
-  PI_T3_SERVICE_TIER_COMMAND,
+  PI_L3_COMPACTION_POINT_COMMAND,
+  PI_L3_COMPACTION_POINT_STATUS,
+  PI_L3_PREPARED_COMPACTION_COMMAND,
+  PI_L3_SERVICE_TIER_COMMAND,
 } from "./mcpExtensionSource.ts";
 import { makePiRpcConnection } from "./rpc.ts";
 
@@ -660,7 +660,7 @@ describe("PiAdapterV2", () => {
   );
 
   piTest(
-    "stops provider-initiated work that has no T3 turn owner",
+    "stops provider-initiated work that has no L3 turn owner",
     Effect.gen(function* () {
       const { fake, harness } = yield* openPi();
       yield* fake.emit(pi.agentStart);
@@ -706,7 +706,7 @@ describe("PiAdapterV2", () => {
         Effect.provideService(AgentScope, {
           ...AgentScope.defaultValue(),
           wrap: ({ command, args }) =>
-            Effect.succeed({ command, args, unit: "t3code-pi-test.scope" }),
+            Effect.succeed({ command, args, unit: "l3code-pi-test.scope" }),
           stop: (unit) =>
             Effect.sync(() => void stopped.push({ unit, processReleased })).pipe(
               Effect.andThen(Deferred.succeed(scopeStopped, undefined)),
@@ -715,7 +715,7 @@ describe("PiAdapterV2", () => {
         }),
       );
       assert.deepStrictEqual(stopped, [
-        { unit: "t3code-pi-test.scope", processReleased: exit === "session" },
+        { unit: "l3code-pi-test.scope", processReleased: exit === "session" },
       ]);
     }).pipe(Effect.provide(layerTest)),
   );
@@ -735,7 +735,7 @@ describe("PiAdapterV2", () => {
   );
 
   piTest(
-    "injects the T3 MCP extension and bearer when a session exists",
+    "injects the L3 MCP extension and bearer when a session exists",
     Effect.gen(function* () {
       yield* (yield* McpProviderSessions.McpProviderSessions).set({
         environmentId: EnvironmentId.make("environment-pi-mcp"),
@@ -749,16 +749,16 @@ describe("PiAdapterV2", () => {
       const { fake } = yield* openPiSession();
       const { args, env } = fake.lastSpawn();
       const extensions = args.flatMap((arg, i) => (arg === "--extension" ? [args[i + 1]] : []));
-      assert.isTrue(extensions.some((file) => file?.endsWith("pi-t3-mcp-extension.ts")));
+      assert.isTrue(extensions.some((file) => file?.endsWith("pi-l3-mcp-extension.ts")));
       assert.notInclude(args, "--no-extensions");
       // A thread's long-lived process keeps Pi's startup model refresh unless the user opts out.
       assert.notInclude(args, "--offline");
       assert.isUndefined(env.PI_OFFLINE);
       assert.deepInclude(env, {
-        T3_MCP_URL: "http://127.0.0.1:43123/mcp",
-        T3_MCP_BEARER_TOKEN: "secret-pi-token",
-        T3_PI_RUNTIME_MODE: "full-access",
-        T3CODE_THREAD_ID: THREAD_ID,
+        L3_MCP_URL: "http://127.0.0.1:43123/mcp",
+        L3_MCP_BEARER_TOKEN: "secret-pi-token",
+        L3_PI_RUNTIME_MODE: "full-access",
+        L3CODE_THREAD_ID: THREAD_ID,
       });
     }),
   );
@@ -1139,7 +1139,7 @@ describe("PiAdapterV2", () => {
 
       assert.deepEqual(fake.promptServiceTiers, ["priority", "priority", "ultrafast", null, null]);
       assert.deepEqual(fake.promptThinkingLevels, ["high", "high", "high", "high", "high"]);
-      const tierCmd = `/${PI_T3_SERVICE_TIER_COMMAND}`;
+      const tierCmd = `/${PI_L3_SERVICE_TIER_COMMAND}`;
       assert.deepEqual(
         fake
           .allRequests()
@@ -1516,7 +1516,7 @@ describe("PiAdapterV2", () => {
         { type: "text", text: "first" },
         { type: "text", text: "second" },
       ];
-      const preview = { server: "t3-code", tool: "preview_snapshot" };
+      const preview = { server: "l3-code", tool: "preview_snapshot" };
       const cases = [
         [
           "read",
@@ -1530,7 +1530,7 @@ describe("PiAdapterV2", () => {
           { content, structuredContent: structured },
         ],
         [
-          "mcp__t3-code__preview_snapshot",
+          "mcp__l3-code__preview_snapshot",
           {
             content,
             structuredContent: { content, structuredContent: { threadId: "child-thread" } },
@@ -1549,7 +1549,7 @@ describe("PiAdapterV2", () => {
           { content, structuredContent: { content: ["domain content"], ready: true } },
         ],
         [
-          "mcp__t3-code__preview_snapshot",
+          "mcp__l3-code__preview_snapshot",
           { content: twoText, structuredContent: { content: twoText }, details: preview },
           { content: twoText },
         ],
@@ -1668,7 +1668,7 @@ describe("PiAdapterV2", () => {
         const bridge = yield* Effect.promise(() =>
           loadMcpBridge({ modern: true, result: { content, structuredContent: metadata } }),
         );
-        const tool = bridge.tools.find((entry) => entry.name === "mcp__t3-code__preview_snapshot")!;
+        const tool = bridge.tools.find((entry) => entry.name === "mcp__l3-code__preview_snapshot")!;
         const result = yield* Effect.promise(() => tool.execute("screenshot", {}));
         assert.deepEqual(result.structuredContent, { content, structuredContent: metadata });
 
@@ -2245,7 +2245,7 @@ describe("PiAdapterV2", () => {
       );
       assert.deepEqual(forkedEntries(), ["u3"]);
 
-      // An adopted wake precedes its T3 turn, but follows turn 1 and its steer.
+      // An adopted wake precedes its L3 turn, but follows turn 1 and its steer.
       fake.queueEntries(UNCAPTURED_TREE);
       yield* rollBackToFirst(uncapturedTurns(id));
       assert.deepEqual(forkedEntries(), ["u3", "u2"]);
@@ -3151,14 +3151,14 @@ describe("PiAdapterV2", () => {
       ].join("\n");
       yield* fs.writeFileString(sessionFile, live);
 
-      const prepCmd = `/${PI_T3_PREPARED_COMPACTION_COMMAND}`;
+      const prepCmd = `/${PI_L3_PREPARED_COMPACTION_COMMAND}`;
       let rejectHandOff = false;
       const fake = yield* makeFakePi({
         override: (req, res) =>
           Effect.succeed(
             rejectHandOff && String(req["message"]).startsWith(`${prepCmd} `)
               ? { ...res, data: { disposition: "ignored" } }
-              : req["message"] === `/${PI_T3_COMPACTION_POINT_COMMAND}`
+              : req["message"] === `/${PI_L3_COMPACTION_POINT_COMMAND}`
                 ? { ...res, success: false, error: "busy" }
                 : res,
           ),
@@ -3257,7 +3257,7 @@ describe("PiAdapterV2", () => {
       assert.isUndefined(yield* thresh());
       yield* beginTurn(thread, fake);
       const reportPoint = (point: { model: string; tokens: number; cleared?: boolean }) =>
-        fake.emit(pi.status(PI_T3_COMPACTION_POINT_STATUS, JSON.stringify(point)));
+        fake.emit(pi.status(PI_L3_COMPACTION_POINT_STATUS, JSON.stringify(point)));
       const reportUsage = Effect.fn("PiTest.reportUsage")(function* (totalTokens: number) {
         const fresh = afterEvents(harness);
         yield* fake.emit({
@@ -3277,7 +3277,7 @@ describe("PiAdapterV2", () => {
       assert.equal(yield* thresh(), 200_000 - 16_384);
       assert.isUndefined(yield* thresh(`${dir}/other.jsonl`));
       assert.isTrue(
-        fake.allRequests().some((r) => r["message"] === `/${PI_T3_COMPACTION_POINT_COMMAND}`),
+        fake.allRequests().some((r) => r["message"] === `/${PI_L3_COMPACTION_POINT_COMMAND}`),
       );
 
       // Extension-registered model: copy runs without extensions, so it is tried once.

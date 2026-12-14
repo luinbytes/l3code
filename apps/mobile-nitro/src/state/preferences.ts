@@ -1,10 +1,10 @@
-import { T3Voice } from "app-t3voice";
+import { L3Voice } from "app-l3voice";
 import { Atom } from "effect/reactivity";
 import { Platform } from "nitro-ui-core";
 import { Appearance } from "nitro-ui-renderer";
 
 import { applyLanguage } from "../i18n/messages.ts";
-import { t3Platform } from "../platform/native.ts";
+import { l3Platform } from "../platform/native.ts";
 import { setAndroidNavigationStyle } from "../ui/uikit.ts";
 import { applyLoadedConnectionTraces, setConnectionTracesEnabled } from "./connectionTraces.ts";
 import {
@@ -36,9 +36,9 @@ export const preferencesLoadedAtom = Atom.make(false).pipe(
 function systemLocales(): ReadonlyArray<string> {
   const locales: string[] = [];
   try {
-    locales.push(...new T3Voice().preferredLocales());
+    locales.push(...new L3Voice().preferredLocales());
   } catch {}
-  // Android's T3Voice lists none; Hermes reports the device locale.
+  // Android's L3Voice lists none; Hermes reports the device locale.
   try {
     locales.push(Intl.DateTimeFormat().resolvedOptions().locale);
   } catch {}
@@ -51,7 +51,7 @@ let writes: Promise<void> = Promise.resolve();
 function applyAndroidNav(preference: Preferences["androidNavigationStyle"]): void {
   if (Platform.OS !== "android") return;
   try {
-    const manufacturer = t3Platform().deviceManufacturer();
+    const manufacturer = l3Platform().deviceManufacturer();
     setAndroidNavigationStyle(resolveAndroidNavigationStyle(preference, manufacturer));
   } catch {
     // Non-fatal on stub or non-Android runtimes.
@@ -68,7 +68,7 @@ export function loadPreferences(): void {
   loaded = true;
   let raw: string | undefined;
   try {
-    raw = t3Platform().readCacheFileSync(PREFERENCES_FILE);
+    raw = l3Platform().readCacheFileSync(PREFERENCES_FILE);
   } catch {
     raw = undefined;
   }
@@ -99,6 +99,6 @@ export function savePreferences(patch: Partial<Preferences>): Promise<void> {
   }
   writes = writes
     .catch(() => undefined)
-    .then(() => t3Platform().writeCacheFile(PREFERENCES_FILE, encodePreferences(next)));
+    .then(() => l3Platform().writeCacheFile(PREFERENCES_FILE, encodePreferences(next)));
   return writes;
 }

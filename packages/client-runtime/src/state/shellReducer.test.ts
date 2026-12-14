@@ -5,7 +5,7 @@ import {
   ProviderInstanceId,
   ThreadId,
   type ThreadPullRequestLink,
-} from "@t3tools/contracts";
+} from "@l3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -128,7 +128,7 @@ describe("applyShellStreamEvent", () => {
 describe("reuseUnchangedThreadShells", () => {
   const link: ThreadPullRequestLink = {
     host: "github.com",
-    repository: "pingdotgg/t3code",
+    repository: "luinbytes/l3code",
     number: 3,
     url: "https://github.com/pingdotgg/t3code/pull/3",
     source: "agent",
@@ -355,7 +355,7 @@ describe("decodeShellSnapshotDeferringPullRequests with compact wire", () => {
   const decodeHttp = Schema.decodeUnknownSync(Schema.toCodecJson(OrchestrationV2ShellHttpSnapshot));
   const link: ThreadPullRequestLink = {
     host: "github.com",
-    repository: "pingdotgg/t3code",
+    repository: "luinbytes/l3code",
     number: 99,
     url: "https://github.com/pingdotgg/t3code/pull/99",
     source: "agent",
