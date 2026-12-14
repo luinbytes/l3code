@@ -4,7 +4,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { writeDataSource, IN_PLACE_MODE } from "@l3tools/shared/dataHome";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-// @effect-diagnostics-next-line nodeBuiltinImport:off - a real home holds the data-source pointer.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- a real home holds the data-source pointer.
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 

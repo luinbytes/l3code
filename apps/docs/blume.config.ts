@@ -39,7 +39,26 @@ export default defineConfig({
   navigation: {
     sidebar: sidebarFromReadme(),
     actions: [{ href: "https://github.com/luinbytes/l3code/releases", label: "Download" }],
+    // The footer lists GitHub as a text link.
+    repo: false,
   },
+  // Mirrors the footer in apps/marketing/src/layouts/Layout.astro.
+  footer: {
+    links: [
+      {
+        label: "L3 Code · MIT licensed",
+        href: "https://github.com/luinbytes/l3code/blob/main/NOTICE",
+      },
+      { label: "GitHub", href: "https://github.com/luinbytes/l3code" },
+      { label: "Docs", href: "/docs" },
+      // Blume prefixes these paths with /docs. Go up one level to the marketing site.
+      { label: "Download", href: "/../download" },
+      { label: "License", href: "/../terms-of-service" },
+      { label: "Privacy", href: "/../privacy-policy" },
+      { label: "Security", href: "/../security-policy" },
+    ],
+  },
+  ai: { openInChat: false },
   feedback: false,
   // apps/marketing serves the site-wide robots.txt.
   seo: { robots: false },

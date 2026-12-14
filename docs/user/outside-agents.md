@@ -7,7 +7,7 @@ Connect external agents (such as Claude Code or Codex in your terminal) to your 
 Open the command palette (`Cmd/Ctrl+K`) and run **Use L3 Code in another app (MCP)** (or open **Settings → Sharing & access**), pick your app, and follow the prompts.
 
 - The MCP client must be able to reach the environment over localhost or Tailscale HTTPS.
-- To also reach other machines through the same connection, enable **Settings → Labs → Linked environments** and [link them](./remote-access.md#link-another-environment).
+- To also reach other machines through the same connection, [link them](./remote-access.md#link-another-environment).
 - To copy the raw MCP endpoint (`https://<environment-address>/mcp`) of the machine you are on, use **MCP URL** in **Settings → Sharing & access**: use a localhost or Tailscale HTTPS address. For a saved remote environment, open its menu in **Settings → Environments → Copy MCP URL**. OAuth requires `https://` or `localhost` (plain `http://` LAN/Tailscale addresses cannot complete OAuth).
 
 ### CLI clients
@@ -47,9 +47,12 @@ On the server machine itself, drive threads directly without OAuth:
 id=$(l3 thread start . "Find why the tests are slow")
 l3 thread send "$id" "Now fix it" --wait
 l3 thread show "$id"
+l3 thread configure "$id" --provider codex --model gpt-5.5
 l3 thread list
 ```
 
 - Pass `--worktree <base-branch>`, `--title` / `--generate-title`, `--provider <id> --model <slug>`, `--option id=value` (e.g. `reasoningEffort=high` for Codex, `effort=high` for Claude), or `-` to read the prompt from stdin.
 - `l3 thread send` defaults to `--mode queue`, which delivers the message on the next turn of a busy thread. Use `--mode steer` to send the message to a running turn, or `--mode restart` to interrupt and restart it. Use `--mode auto` to let the server choose whether to start a turn, steer, or queue.
 - `--wait` prints the reply and exits `1` on failure/stop or `2` when waiting for user input. Add `--json` for structured output including the thread ID.
+- `l3 thread configure` prints a thread's provider and model. With `--provider` and `--model` (and `--option`), it saves them right away, as the `l3_thread_configure` tool does. A running turn keeps its model, and the next turn uses the new one. A running turn blocks a provider change.
+- `l3 thread list` shows a thread that asked a question as `needs input`. `l3 thread send` answers that question instead of queuing a new turn.

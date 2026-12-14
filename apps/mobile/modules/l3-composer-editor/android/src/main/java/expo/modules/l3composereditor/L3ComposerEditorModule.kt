@@ -166,6 +166,9 @@ class L3ComposerEditorModule : Module() {
       Prop("placeholder") { view: L3ComposerEditorView, placeholder: String ->
         view.setPlaceholder(placeholder)
       }
+      Prop("placeholderHint") { view: L3ComposerEditorView, placeholderHint: String ->
+        view.setPlaceholderHint(placeholderHint)
+      }
       Prop("fontFamily") { view: L3ComposerEditorView, fontFamily: String ->
         view.setFontFamily(fontFamily)
       }

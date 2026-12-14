@@ -25,11 +25,11 @@ See [Install L3 Code](./install.md#command-line) for installation.
 
 ## Threads, projects, and workflows
 
-| Command       | Description                                                                                                                                                                                                   |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `l3 thread`   | Script threads on the host (`start`, `send`, `show`, `list`; supports `--wait`, `--json`, `--worktree`, `--provider`, `--model`, `--option`). See [Host scripts](./outside-agents.md#host-scripts-l3-thread). |
-| `l3 project`  | Manage projects on the host (e.g. `l3 project add <path> --track <folder>`).                                                                                                                                  |
-| `l3 workflow` | Start and steer durable workflows (`start`, `list`, `show`, `resume`, `cancel`, `questions`, `signal`, `withdraw`, `hooks`, `store`). See [Workflows](./workflows.md).                                        |
+| Command       | Description                                                                                                                                                                                                                |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `l3 thread`   | Script threads on the host (`start`, `send`, `show`, `configure`, `list`; supports `--wait`, `--json`, `--worktree`, `--provider`, `--model`, `--option`). See [Host scripts](./outside-agents.md#host-scripts-l3-thread). |
+| `l3 project`  | Manage projects on the host (e.g. `l3 project add <path> --track <folder>`).                                                                                                                                               |
+| `l3 workflow` | Start and steer durable workflows (`start`, `list`, `show`, `resume`, `cancel`, `questions`, `signal`, `withdraw`, `hooks`, `store`). See [Workflows](./workflows.md).                                                     |
 
 ## Environments, auth, themes, and policy
 

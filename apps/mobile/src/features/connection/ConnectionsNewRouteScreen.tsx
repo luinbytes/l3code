@@ -63,15 +63,13 @@ export function ConnectionsNewRouteScreen({
   );
 }
 
-function PairingForm({
-  routePairingUrl,
-  routeFor,
-  linked,
-}: {
+type PairingFormProps = {
   readonly routePairingUrl: string;
   readonly routeFor: EnvironmentId | undefined;
   readonly linked: { readonly label: string; readonly host: string | null } | null;
-}) {
+};
+
+function PairingForm({ routePairingUrl, routeFor, linked }: PairingFormProps) {
   const gt = useGT();
   const { connectionPairingUrl, onChangeConnectionPairingUrl, onConnectPress } =
     useRemoteConnections();
@@ -102,8 +100,9 @@ function PairingForm({
     };
   }, []);
   const [scannerLocked, setScannerLocked] = useState(false);
-  // A good scan parks the camera so it can't re-read the code over later edits.
-  const [scanComplete, setScanComplete] = useState(false);
+  // Park the camera after a good scan.
+  const [scannerPaused, setScannerPaused] = useState(false);
+  const cameraActive = cameraPermission?.granted === true && screenFocused && !scannerPaused;
 
   const headerIconColor = useUniwindTheme()["--color-icon"];
 
@@ -133,7 +132,7 @@ function PairingForm({
   const handleScanPress = async () => {
     const permission = await requestCameraPermission();
     if (permission.granted) {
-      setScanComplete(false);
+      setScannerPaused(false);
       return;
     }
     if (permission.canAskAgain) return;
@@ -160,7 +159,7 @@ function PairingForm({
       setHostInput(host);
       setCodeInput(code);
       onChangeConnectionPairingUrl(pairingUrl);
-      setScanComplete(true);
+      setScannerPaused(true);
       setScannerLocked(false);
     } catch (error) {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
@@ -236,16 +235,14 @@ function PairingForm({
       >
         <View collapsable={false} className="gap-6.5">
           <PairingScanCard
-            cameraActive={cameraPermission?.granted === true && screenFocused && !scanComplete}
+            cameraActive={cameraActive}
             onScan={handleQrScan}
-            onScanPress={() => {
-              void handleScanPress();
-            }}
+            onScanPress={() => void handleScanPress()}
           />
 
           <View collapsable={false} className="gap-2">
             <Text className="px-4 text-sm font-l3-medium text-foreground-muted">
-              <T>Or enter it</T>
+              {gt`Or enter the address and code`}
             </Text>
             <View
               collapsable={false}
@@ -304,6 +301,7 @@ function PairingScanCard(props: {
 }) {
   const gt = useGT();
   const light = useAppearancePreferences().themeAppearance === "light";
+  const hint = gt`On desktop, open Sharing & access or run ${{ command: "l3 pair" }}.`;
   return (
     <Pressable
       accessibilityRole={props.cameraActive ? undefined : "button"}
@@ -378,7 +376,7 @@ function PairingScanCard(props: {
           )}
         </View>
         <Text className={cn("text-center text-sm", light ? "text-black/70" : "text-white/80")}>
-          {gt`Scan the code from ${{ command: "l3 pair" }} or desktop Connections settings`}
+          {hint}
         </Text>
       </View>
     </Pressable>

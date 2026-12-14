@@ -37,8 +37,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libsecret-1-dev pkg-config
       - run: pnpm install --frozen-lockfile
       - run: vp run --filter @l3tools/desktop ensure:electron
-      - run: vp run typecheck
-      - run: vp run lint
+      - run: vp run check
       - run: vp run knip:check
       - run: vp run i18n:check
       - run: node apps/web/node_modules/playwright/cli.js install --with-deps --only-shell chromium

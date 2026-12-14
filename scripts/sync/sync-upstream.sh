@@ -33,7 +33,7 @@ Options:
   --main <ref>          L3 base ref (default origin/<base>, or pinned SHA for finish)
   --stack <ref>         trusted patch stack ref (default origin/l3/stack)
   --codemod-from <ref>  take scripts/rebrand from this ref (finish uses the pinned source)
-  --skip-checks         sync/finish: skip typecheck, lint, Knip, i18n, tests and the desktop build
+  --skip-checks         sync/finish: skip vp run check, Knip, i18n, tests and the desktop build
   --no-fetch            do not fetch origin and upstream
   --report <file>       sync/finish: report path (default <git dir>/sync-report.md)
   --manifest <file>     sync/finish: blocked manifest (default <git dir>/sync-manifest.json)
@@ -971,8 +971,7 @@ upstream_count=$(git rev-list --count "$stack_base..$upstream_sha")
 tree_match="not run"
 picks="not run"
 domain_check="not run"
-typecheck="not run"
-lint="not run"
+check="not run"
 knip="not run"
 i18n="not run"
 tests="not run"
@@ -1009,8 +1008,7 @@ render_report() {
     echo "| Stack applies to upstream | $picks |"
     echo "| Domain check | $domain_check |"
     echo "| Lockfile and i18n catalogs | $derive |"
-    echo "| Typecheck | $typecheck |"
-    echo "| Lint | $lint |"
+    echo "| Check | $check |"
     echo "| Knip | $knip |"
     echo "| i18n check | $i18n |"
     echo "| Tests | $tests |"
@@ -1241,17 +1239,14 @@ finalize_sync() {
   check_domains "$candidate" "after the lockfile and i18n commit"
 
   if [[ $skip_checks -eq 1 ]]; then
-    typecheck=skipped
-    lint=skipped
+    check=skipped
     knip=skipped
     i18n=skipped
     tests=skipped
     desktop_build=skipped
   else
-    run_check typecheck vp run typecheck
-    typecheck=$check_result
-    run_check lint vp run lint
-    lint=$check_result
+    run_check check vp run check
+    check=$check_result
     run_check knip vp run knip:check
     knip=$check_result
     run_check i18n vp run i18n:check

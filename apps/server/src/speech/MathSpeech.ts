@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off - Speech Rule Engine is required from disk, beside its rule files.
 import * as NodeModule from "node:module";
 import type { SpeechMathRequest } from "@l3tools/contracts";
 import { speakTex } from "@l3tools/shared/read-aloud";

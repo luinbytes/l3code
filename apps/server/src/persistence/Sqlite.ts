@@ -9,7 +9,13 @@ import * as SqlError from "effect/sql/SqlError";
 import type { DataMode } from "@l3tools/shared/dataHome";
 import * as NodeSqliteClient from "@l3tools/shared/nodeSqliteClient";
 
-import { hasPendingMigrations, runMigrations } from "./Migrations.ts";
+import {
+  checkPendingMigrations,
+  checkDatabaseFile,
+  isDatabaseBusy,
+  runMigrations,
+} from "./Migrations.ts";
+import { missingDatabaseError } from "./databaseMigrationHead.ts";
 import { initializeV2Database } from "./initializeV2Database.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerOwnership from "../serverOwnership.ts";
@@ -56,8 +62,6 @@ const runMigrationsAsOwner = Effect.fn("SqlitePersistence.runMigrationsAsOwner")
   dataMode: DataMode | undefined,
 ) {
   const options = { dataMode };
-  // With nothing pending, runMigrations only validates the recorded history and writes nothing.
-  if (!(yield* hasPendingMigrations(options))) return yield* runMigrations(options);
   const { serverRuntimeStatePath } = yield* ServerConfig.ServerConfig;
   yield* ServerOwnership.holdServerOwnershipLock(serverRuntimeStatePath).pipe(
     Effect.catchTags({
@@ -68,12 +72,16 @@ const runMigrationsAsOwner = Effect.fn("SqlitePersistence.runMigrationsAsOwner")
   yield* runMigrations(options);
 }, Effect.scoped);
 
-const makeLayerSetup = <E, R>(migrate: Effect.Effect<unknown, E, R>) =>
+const makeLayerSetup = <E, R>(
+  migrate: Effect.Effect<unknown, E, R>,
+  dataMode?: DataMode | undefined,
+) =>
   Layer.effectDiscard(
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       // CLI and server write from separate processes; wait rather than fail with SQLITE_BUSY.
       yield* sql`PRAGMA busy_timeout = 5000;`;
+      const { pending } = yield* checkPendingMigrations({ dataMode });
       yield* sql`PRAGMA foreign_keys = ON;`;
       // Existing databases need doctor's offline VACUUM to add pointer maps for this mode.
       const tables = yield* sql<{
@@ -91,7 +99,7 @@ const makeLayerSetup = <E, R>(migrate: Effect.Effect<unknown, E, R>) =>
       yield* sql`PRAGMA temp_store = MEMORY;`;
       // PASSIVE checkpoints retain peak WAL size until the last connection closes.
       yield* sql.unsafe(`PRAGMA journal_size_limit = ${WAL_SIZE_LIMIT_BYTES};`);
-      yield* migrate;
+      if (pending) yield* migrate;
       // Collecting stats scans every page, and stale small-table stats cause scans after growth; use indexes by default.
       // Connections cache stats; reload after deleting them.
       const statTables = yield* sql`SELECT 1 FROM sqlite_schema WHERE name = 'sqlite_stat1'`;
@@ -110,6 +118,26 @@ const makeLayerFromPath = <E, R>(
     const path = yield* Path.Path;
     yield* fs.makeDirectory(path.dirname(dbPath), { recursive: true });
 
+    const openError = <A>(error: A) =>
+      SqlError.isSqlError(error) && isDamagedDatabase(error)
+        ? damagedDatabaseError(dbPath, error)
+        : error;
+    const resolved = yield* fs.realPath(dbPath).pipe(
+      Effect.catchIf(
+        (error) => error.reason._tag === "NotFound",
+        () => Effect.undefined,
+      ),
+    );
+    if (resolved === undefined) {
+      const error = missingDatabaseError(dbPath);
+      if (error) return yield* error;
+    } else if (yield* fs.exists(`${resolved}-wal`)) {
+      yield* checkDatabaseFile(dbPath).pipe(
+        // On contention the worker waits up to five seconds without blocking the event loop.
+        Effect.catchIf(isDatabaseBusy, () => checkDatabaseFile(dbPath, { writerWorker: true })),
+        Effect.mapError(openError),
+      );
+    }
     return Layer.provideMerge(
       makeSetup(dataMode),
       NodeSqliteClient.layer({
@@ -124,20 +152,13 @@ const makeLayerFromPath = <E, R>(
       }),
     ).pipe(
       Layer.catchTag("SqlError", (error) =>
-        Layer.effect(
-          SqlClient.SqlClient,
-          Effect.fail(
-            SqlError.isSqlError(error) && isDamagedDatabase(error)
-              ? damagedDatabaseError(dbPath, error)
-              : error,
-          ),
-        ),
+        Layer.effect(SqlClient.SqlClient, Effect.fail(openError(error))),
       ),
     );
   }, Layer.unwrap);
 
 export const layerFromPath = makeLayerFromPath((dataMode) =>
-  makeLayerSetup(runMigrations({ dataMode })),
+  makeLayerSetup(runMigrations({ dataMode }), dataMode),
 );
 
 export const layerMemory = Layer.provideMerge(
@@ -163,5 +184,5 @@ export const layerConfig = makeLayerConfig(layerFromPath);
 
 /** For CLI commands: pending migrations run only while no server owns the L3 home. */
 export const layerCliConfig = makeLayerConfig(
-  makeLayerFromPath((dataMode) => makeLayerSetup(runMigrationsAsOwner(dataMode))),
+  makeLayerFromPath((dataMode) => makeLayerSetup(runMigrationsAsOwner(dataMode), dataMode)),
 );

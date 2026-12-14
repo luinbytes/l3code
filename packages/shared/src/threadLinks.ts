@@ -9,6 +9,7 @@ import { unified, type Processor } from "unified";
 import { UNFINISHED_DRIVE_PATH } from "./markdownLinks.ts";
 import { remarkKeepWindowsPaths } from "./markdownWindowsPaths.ts";
 import { fromLegacyLink } from "./legacyT3.ts";
+import { parseUrl } from "./url.ts";
 
 export const THREAD_LINK_PROTOCOL = "l3-thread";
 const V1_PREFIX = `${THREAD_LINK_PROTOCOL}://v1/`;
@@ -209,6 +210,10 @@ function parseEscapedThreadLink(href: string): ThreadLink | null {
     !ESCAPED_LINK_SEGMENT.test(thread)
   )
     return null;
+  return decodedThreadLink(environment, thread);
+}
+
+function decodedThreadLink(environment: string, thread: string): ThreadLink | null {
   try {
     const environmentId = Option.getOrNull(decodeEnvironmentId(decodeURIComponent(environment)));
     const threadId = Option.getOrNull(decodeThreadId(decodeURIComponent(thread)));
@@ -220,9 +225,45 @@ function parseEscapedThreadLink(href: string): ThreadLink | null {
   }
 }
 
-export function parseThreadLinkHref(storedHref: string): ThreadLink | null {
+const APP_SEGMENT = "[A-Za-z0-9_%-]+(?:\\.+[A-Za-z0-9_%-]+)*";
+const APP_THREAD_PATH = new RegExp(`^(${APP_SEGMENT})/(${APP_SEGMENT})$`);
+// First path segments the web app or its server serve as something other than `/$env/$thread`.
+const NON_THREAD_SEGMENTS = new Set([
+  "api",
+  "assets",
+  "attachments",
+  "draft",
+  "mcp",
+  "oauth",
+  "projects",
+  "settings",
+]);
+
+/** A `/$env/$thread` route on an origin serving L3 Code, which escapes the ids itself. */
+function parseAppThreadLink(href: string, appOrigins: ReadonlyArray<string>): ThreadLink | null {
+  const url = parseUrl(href);
+  // Opaque origins all serialize as "null", so they never name an app.
+  if (!url || url.origin === "null" || url.search || url.hash) return null;
+  if (!appOrigins.some((origin) => parseUrl(origin)?.origin === url.origin)) return null;
+  const path = url.pathname.slice(1);
+  if (NON_THREAD_SEGMENTS.has(path.slice(0, path.indexOf("/")))) return null;
+  const match = APP_THREAD_PATH.exec(path);
+  return match ? decodedThreadLink(match[1]!, match[2]!) : null;
+}
+
+/**
+ * The ids as written. Thread ids can hold percent escapes of their own, so they are not decoded,
+ * except in an escaped link or an app route, which escape them themselves. `appOrigins` are
+ * origins serving L3 Code (the page's own, a self-hosted server's), whose thread routes are
+ * thread links too.
+ */
+export function parseThreadLinkHref(
+  storedHref: string,
+  appOrigins: ReadonlyArray<string> = [],
+): ThreadLink | null {
   const href = fromLegacyLink(storedHref);
   if (href.startsWith(ESCAPED_V2_PREFIX)) return parseEscapedThreadLink(href);
+  if (appOrigins.length > 0 && /^https?:/i.test(href)) return parseAppThreadLink(href, appOrigins);
   if (href.startsWith(V1_PREFIX)) {
     const threadId = Option.getOrNull(decodeThreadId(href.slice(V1_PREFIX.length)));
     return threadId === null ? null : { environmentId: null, threadId };
@@ -297,7 +338,7 @@ const linkLabel = (label: string | undefined) =>
   label
     ?.replace(/\s+/g, " ")
     .trim()
-    .replace(/[[\]\\*_`~<&]/g, (character, index: number, text: string) =>
+    .replace(/[[\]\\*_`~<&|$]/g, (character, index: number, text: string) =>
       UNFINISHED_DRIVE_PATH.test(text.slice(text.lastIndexOf(" ", index) + 1, index))
         ? `&#${character.charCodeAt(0)};`
         : `\\${character}`,
@@ -431,8 +472,7 @@ const HTML_TAG_SCAN = new RegExp(
   "gm",
 );
 
-// Masks whole tags, keeping offsets and line breaks. `;` is not a URL character to `bare`, so a
-// bare URL touching a masked tag still matches.
+// Masks whole tags, keeping offsets, line breaks, and the `<` that ends a bare URL touching one.
 function maskHtmlTags(markdown: string) {
   if (!/<[A-Za-z][A-Za-z0-9-]*\s/.test(markdown)) return markdown;
   const pattern = new RegExp(HTML_TAG_SCAN);
@@ -449,7 +489,7 @@ function maskHtmlTags(markdown: string) {
       const spanEnd = findCodeSpanEnd(markdown, match.index, ticks.length, lines, lineIndex);
       if (spanEnd !== -1) pattern.lastIndex = spanEnd;
     } else if (match[0].startsWith("<") && (match[0].includes("`") || hasThreadLinks(match[0]))) {
-      masked += markdown.slice(cursor, match.index) + match[0].replace(/[^\r\n]/g, ";");
+      masked += markdown.slice(cursor, match.index) + match[0].replace(/(?!^)[^\r\n]/g, ";");
       cursor = pattern.lastIndex;
     }
   }

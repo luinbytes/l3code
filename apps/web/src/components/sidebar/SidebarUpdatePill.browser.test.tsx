@@ -402,6 +402,30 @@ describe("SidebarUpdatePill update everything", () => {
       .element(page.getByRole("dialog").getByRole("link", { name: "Update manually" }))
       .toHaveAttribute("href", "https://github.com/luinbytes/l3code/releases");
   });
+
+  it("still surfaces the update button for remote or provider updates when desktop updates are disabled", async () => {
+    const disabled: DesktopUpdateState = {
+      ...availableUpdate([]),
+      enabled: false,
+      status: "disabled",
+      availableVersion: null,
+      message: "Automatic updates on Linux require the AppImage or the .deb package.",
+    };
+    const checkForUpdate = vi.fn(async () => ({ checked: false, state: disabled }));
+    using _bridge = {
+      [Symbol.dispose]: () => vi.unstubAllGlobals(),
+    };
+    vi.stubGlobal("desktopBridge", { checkForUpdate });
+    setupFleet(disabled);
+    await using screen = await render(<SidebarUpdatePill />);
+
+    const button = screen.getByRole("button", { name: "Update everything" });
+    await expect.element(button).toBeVisible();
+    await userEvent.click(button);
+
+    await expect.element(page.getByRole("button", { name: "Cancel" })).toBeVisible();
+    expect(checkForUpdate).not.toHaveBeenCalled();
+  });
 });
 
 it("refreshes server offers while the sidebar is mounted and stops on unmount", async () => {
