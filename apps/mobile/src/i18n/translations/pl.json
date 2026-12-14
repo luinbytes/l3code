@@ -21191,6 +21191,9 @@
   "e36ec1053d6d6d48": "Steruj",
   "4f45df35356752d3": "Twoja wiadomość dociera do agenta od razu, zmieniając to, nad czym pracuje.",
   "c6b68b5251170cac": "Gdy agent działa",
+  "f5293dc1049d47c1": "Composer",
+  "ebbb71459c4d2db0": "Automatycznie ulepszaj prompty przed wysłaniem",
+  "923544d94ed69242": "Przepisuje wiadomość za pomocą ulepszania promptów przy wysyłaniu. Jeśli ulepszanie się nie powiedzie, wysyła oryginał.",
   "5963543c7c6a2c47": "Haptyka",
   "b5db608b982cf547": "Haptyka podczas strumieniowania",
   "83b0225b2d79b155": "Wibruj podczas strumieniowania odpowiedzi.",
@@ -22627,6 +22630,9 @@
   "b81bb062c27f461b": "haptyka podczas strumieniowania",
   "a1c25237e923958d": "wibracje",
   "0a118e17be80ac33": "wibrować",
+  "9b8d247e90d6ccfb": "automatycznie ulepszaj prompty przed wysłaniem",
+  "023f11fecc5d28d1": "ulepszanie promptów",
+  "8c4cd4a6653ee6f9": "przepisz",
   "56dd442cf27bf0b9": "archiwum",
   "298e2b4f7b736140": "zarchiwizowane",
   "7ad97e99a67c320a": "przywróć",
@@ -22891,6 +22897,14 @@
   "020bc90d4c8c7dc3": "Nie udało się ulepszyć promptu",
   "b476ef7f36277cd1": "Szkic zmienił się podczas ulepszania",
   "ebfeedca5a15bd7a": "Twoje zmiany zostały zachowane. Ulepsz prompt ponownie, aby je uwzględnić.",
+  "ad39ed6acae43fa9": [
+    [
+      "reason"
+    ],
+    " Wiadomość zostanie wysłana w takiej formie, w jakiej ją napisano."
+  ],
+  "447079fca4d16da5": "Wiadomość zostanie wysłana w takiej formie, w jakiej ją napisano.",
+  "d87d6adfcacd7f5a": "Ulepszanie promptu trwało zbyt długo. Wiadomość zostanie wysłana w takiej formie, w jakiej ją napisano.",
   "59b17889f8d73539": "Ulepsz prompt",
   "916d94493a523a44": "Anuluj edytowanie wiadomości w kolejce",
   "b2ec7dff2dde1179": "Edytowanie wiadomości w kolejce",
@@ -23809,6 +23823,7 @@
   "fe3bfcfb45f5b2b3": "Wybierz, jak wysłać tę wiadomość",
   "67fcf7c0cfe9aba4": "Limity użycia niedostępne",
   "0d005f86cce397b6": "Ten dostawca obecnie nie zgłasza limitów.",
+  "ca0dbef5cffe5210": "Ulepszanie promptu…",
   "a4e5eb542d6e1711": "Załączanie wklejonego tekstu",
   "84f52e0e6608a31c": [
     "Następne wysłanie zachowuje wszystkie ",

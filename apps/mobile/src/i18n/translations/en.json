@@ -16411,6 +16411,9 @@
   "e36ec1053d6d6d48": "Steer",
   "4f45df35356752d3": "Your message reaches the agent right away, changing what it is working on.",
   "c6b68b5251170cac": "While the agent is running",
+  "f5293dc1049d47c1": "Composer",
+  "ebbb71459c4d2db0": "Improve prompts automatically before sending",
+  "923544d94ed69242": "Rewrites your message with the prompt improver when you send it. Sends the original if improving fails.",
   "5963543c7c6a2c47": "Feedback",
   "b5db608b982cf547": "Streaming haptics",
   "83b0225b2d79b155": "Vibrate while replies stream in.",
@@ -17733,6 +17736,9 @@
   "b81bb062c27f461b": "streaming haptics",
   "a1c25237e923958d": "vibration",
   "0a118e17be80ac33": "vibrate",
+  "9b8d247e90d6ccfb": "improve prompts automatically before sending",
+  "023f11fecc5d28d1": "prompt improvement",
+  "8c4cd4a6653ee6f9": "rewrite",
   "56dd442cf27bf0b9": "archive",
   "298e2b4f7b736140": "archived",
   "7ad97e99a67c320a": "restore",
@@ -17969,6 +17975,14 @@
   "020bc90d4c8c7dc3": "Could not improve prompt",
   "b476ef7f36277cd1": "Draft changed while improving",
   "ebfeedca5a15bd7a": "Your edits were kept. Improve the prompt again to use them.",
+  "ad39ed6acae43fa9": [
+    [
+      "reason"
+    ],
+    " Sending your message as written."
+  ],
+  "447079fca4d16da5": "Sending your message as written.",
+  "d87d6adfcacd7f5a": "The prompt improver took too long. Sending your message as written.",
   "59b17889f8d73539": "Improve prompt",
   "916d94493a523a44": "Cancel editing queued message",
   "b2ec7dff2dde1179": "Editing queued message",
@@ -18825,6 +18839,7 @@
   "fe3bfcfb45f5b2b3": "Choose how to send this message",
   "67fcf7c0cfe9aba4": "Usage limits unavailable",
   "0d005f86cce397b6": "This provider does not currently report limits.",
+  "ca0dbef5cffe5210": "Improving prompt…",
   "a4e5eb542d6e1711": "Attaching pasted text",
   "84f52e0e6608a31c": [
     "Next send keeps all ",

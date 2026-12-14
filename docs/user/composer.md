@@ -151,7 +151,9 @@ On mobile, **Background playback** allows speech to continue while the app is in
 
 ## Improve a prompt
 
-Click the pen button beside the microphone to have a model rewrite your draft into a clearer prompt. The rewrite replaces the draft's text but is not sent; attachments and context chips stay. If you type while it runs, your edits win. Choose the model in **Settings → Threads → Prompt improvement model**. The rewrite runs with tools turned off, so Muse Code, ACP Registry agents, and OpenCode 1.x can't do it.
+Select the pen button beside the microphone to have a model rewrite your draft into a clearer prompt. The rewrite replaces the draft's text. You can review it before sending, and attachments and context chips stay. If you type while it runs, your edits win. On web and desktop, choose the model in **Settings → Threads → Prompt improvement model**. The rewrite runs with tools turned off, so Muse Code, ACP Registry agents, and OpenCode 1.x can't do it.
+
+Turn on **Improve prompts automatically before sending** under **Composer** in **Settings → Chat** on web and desktop, or in **Settings → Chat** on the phone app. If improving fails or times out, L3 Code sends your message as written. If you edit the draft while it's improving, L3 Code sends your edited draft.
 
 ## Voice input
 

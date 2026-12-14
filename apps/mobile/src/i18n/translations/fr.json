@@ -16280,6 +16280,9 @@
   "e36ec1053d6d6d48": "Réorienter",
   "4f45df35356752d3": "Votre message parvient immédiatement à l’agent et modifie ce sur quoi il travaille.",
   "c6b68b5251170cac": "Pendant que l’agent travaille",
+  "f5293dc1049d47c1": "Zone de saisie",
+  "ebbb71459c4d2db0": "Améliorer automatiquement les prompts avant l’envoi",
+  "923544d94ed69242": "Réécrit votre message avec l’amélioration de prompt lors de l’envoi. Envoie l’original si l’amélioration échoue.",
   "5963543c7c6a2c47": "Retour haptique",
   "b5db608b982cf547": "Haptique pendant la diffusion",
   "83b0225b2d79b155": "Vibrer pendant la réception des réponses.",
@@ -17600,6 +17603,9 @@
   "b81bb062c27f461b": "haptique pendant la diffusion",
   "a1c25237e923958d": "vibration",
   "0a118e17be80ac33": "vibrer",
+  "9b8d247e90d6ccfb": "améliorer automatiquement les prompts avant l’envoi",
+  "023f11fecc5d28d1": "amélioration de prompt",
+  "8c4cd4a6653ee6f9": "réécrire",
   "56dd442cf27bf0b9": "archiver",
   "298e2b4f7b736140": "archivés",
   "7ad97e99a67c320a": "restaurer",
@@ -17838,6 +17844,14 @@
   "020bc90d4c8c7dc3": "Impossible d’améliorer le prompt",
   "b476ef7f36277cd1": "Le brouillon a changé pendant l’amélioration",
   "ebfeedca5a15bd7a": "Vos modifications ont été conservées. Améliorez à nouveau le prompt pour les inclure.",
+  "ad39ed6acae43fa9": [
+    [
+      "reason"
+    ],
+    " Ton message est envoyé tel que tu l'as écrit."
+  ],
+  "447079fca4d16da5": "Ton message est envoyé tel que tu l'as écrit.",
+  "d87d6adfcacd7f5a": "L'amélioration du prompt a pris trop de temps. Ton message est envoyé tel que tu l'as écrit.",
   "59b17889f8d73539": "Améliorer le prompt",
   "916d94493a523a44": "Annuler la modification du message en file d’attente",
   "b2ec7dff2dde1179": "Modification d’un message en file d’attente",
@@ -18704,6 +18718,7 @@
   "fe3bfcfb45f5b2b3": "Choisissez comment envoyer ce message",
   "67fcf7c0cfe9aba4": "Limites d’utilisation indisponibles",
   "0d005f86cce397b6": "Ce fournisseur ne signale pas de limites actuellement.",
+  "ca0dbef5cffe5210": "Amélioration du prompt…",
   "a4e5eb542d6e1711": "Ajout du texte collé",
   "84f52e0e6608a31c": [
     "Le prochain envoi conserve les ",

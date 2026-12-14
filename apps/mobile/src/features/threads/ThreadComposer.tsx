@@ -6,6 +6,7 @@ import type { EnvironmentThreadShell } from "@l3tools/client-runtime/state/shell
 import { settlePromise, squashAtomCommandFailure } from "@l3tools/client-runtime/state/runtime";
 import { AsyncResult } from "effect/reactivity";
 import { isSkillReloadCommand } from "@l3tools/client-runtime/providerSkills";
+import { isPromptCommand } from "@l3tools/client-runtime/prompt-improvement";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useAtomValue } from "@effect/atom-react";
@@ -108,7 +109,11 @@ import {
   type ComposerSendPresentation,
 } from "./composerSendPresentation";
 import { useSubmitAfterNativeImages } from "./useSubmitAfterNativeImages";
-import { ComposerImprovePromptButton } from "./ComposerImprovePromptButton";
+import {
+  ComposerImprovePromptButton,
+  useComposerPromptImprovement,
+} from "./ComposerImprovePromptButton";
+import { mobilePreferencesAtom } from "../../state/preferences";
 import { ComposerCommandPopover } from "./ComposerCommandPopover";
 import { ComposerPopoverAnchor } from "./ComposerPopoverAnchor";
 import { ComposerQueuedEditAttachments } from "./ComposerQueuedEdit";
@@ -475,6 +480,51 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   });
   const isSubmissionLocked =
     props.interactionLocked === true || queuedEdit?.saving === true || voiceInput.blocksSubmission;
+  const preferencesResult = useAtomValue(mobilePreferencesAtom);
+  const autoImprovePromptOnSend =
+    AsyncResult.isSuccess(preferencesResult) &&
+    preferencesResult.value.autoImprovePromptOnSend === true;
+  // A waiting send must not land elsewhere: once an approval shows it would answer it, a question
+  // hides this composer, and a queued-message edit saves instead of sending.
+  const promptImprovement = useComposerPromptImprovement({
+    environmentId: props.environmentId,
+    draftKey: composerDraftKey,
+    ownerKey: `${composerDraftKey}:${
+      props.hidden
+        ? "hidden"
+        : queuedEdit !== null
+          ? "edit"
+          : props.redirectsApproval
+            ? "approval"
+            : "draft"
+    }`,
+    onReplaced: (text) => composerMenu.onSelectionChange({ start: text.length, end: text.length }),
+  });
+  const promptImprovementDisabled =
+    isSubmissionLocked || operateDenied || props.connectionState !== "connected";
+  type SendOwner = {
+    readonly claim: ReturnType<typeof promptImprovement.claimSend>;
+    readonly generation: number;
+  };
+  type SendRequest = {
+    /** Picked from the send menu. */
+    readonly followUp?: ActiveTurnComposerAction;
+    /** The keyboard's alternate send, resolved against the turn as it is when the message goes. */
+    readonly alternate?: boolean;
+    /** Who tapped Send, taken before any wait; the send is void once they lose the composer. */
+    readonly owner?: SendOwner;
+    /** Set once Improve prompt ran for this send: the draft text that must still be there. */
+    readonly text?: string;
+  };
+  type ClaimedSendRequest = SendRequest & { readonly owner: SendOwner };
+  const [improvedSend, setImprovedSend] = useState<ClaimedSendRequest | null>(null);
+  const consumedImprovedSendRef = useRef<ClaimedSendRequest | null>(null);
+  /** The last text Improve prompt settled for a send, so another tap on it does not rewrite it. */
+  const sendRewriteRef = useRef<{
+    readonly draftKey: string;
+    readonly generation: number;
+    readonly text: string;
+  } | null>(null);
   const voicePresentation = resolveVoiceComposerPresentation(
     voiceInput.state,
     voiceInput.elapsedSeconds,
@@ -513,6 +563,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   );
   const contextImports = useAtomValue(composerContextImportsAtom);
   const sendBlockedReason =
+    (promptImprovement.holdsSend ? gt`Improving prompt…` : null) ??
     (queuedEdit?.saving === true ? gt`Saving…` : null) ??
     props.sendBlockedReason ??
     (pendingPastedTextAttachmentCount > 0 ? gt`Attaching pasted text` : null) ??
@@ -569,19 +620,21 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     settingsSheetPresentation.onEditorFocusChange(false);
     onEditorFocusChange?.(false);
   };
-  const handleSend = async (followUp?: ActiveTurnComposerAction) => {
-    if (isSubmissionLocked || sendBlockedReason !== null) return;
-    // Sending now would leave a still-converting pasted image out of the turn, so wait for it.
-    if (nativeImageSubmit.deferSend(followUp)) return;
-    if (pendingPastedTextAttachmentCountRef.current > 0) return;
-    if (usageLimitsOffered && isUsageLimitsCommand(draftMessage) && draftAttachments.length === 0) {
-      if (openUsageLimits()) onChangeDraftMessage("");
-      return;
-    }
-    const threadKey = scopedThreadKey(props.environmentId, props.selectedThread.id);
-    if (inFlightThreadIdsRef.current.has(threadKey)) return;
-    inFlightThreadIdsRef.current.add(threadKey);
-    await inputRef.current?.flushPendingInput();
+  const draftText = () => getComposerDraftSnapshot(composerDraftKey).text;
+  const ownsSend = (request: ClaimedSendRequest) =>
+    promptImprovement.ownsSend(request.owner.claim) &&
+    request.owner.generation === readResetGeneration() &&
+    navigation.isFocused() &&
+    (request.text === undefined || draftText() === request.text);
+  // Runs with the latest render: the turn or an approval may have changed during the final flush.
+  const dispatchSend = useEffectEvent(async (request: ClaimedSendRequest) => {
+    // An approval, question, queued edit, another draft or screen, or new text took over.
+    if (!ownsSend(request)) return;
+    const followUp =
+      request.followUp ??
+      (request.alternate === true && sendPresentation.alternate !== null
+        ? sendPresentation.alternate
+        : undefined);
     const draftAtSend = getComposerDraftSnapshot(composerDraftKey);
     const stillSendable = () => {
       const draft = getComposerDraftSnapshot(composerDraftKey);
@@ -596,7 +649,6 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       );
     };
     const sent = await settlePromise(() => onSendMessage(followUp, stillSendable));
-    inFlightThreadIdsRef.current.delete(threadKey);
     if (AsyncResult.isFailure(sent)) {
       console.error("[composer] send failed", squashAtomCommandFailure(sent));
       return;
@@ -612,15 +664,89 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
         },
       });
     }
+  });
+  const handleSend = async (tapped: SendRequest = {}) => {
+    if (isSubmissionLocked || sendBlockedReason !== null) return;
+    // Claimed at the tap, before any wait below can let an approval or another screen take over.
+    let request: ClaimedSendRequest = tapped.owner
+      ? { ...tapped, owner: tapped.owner }
+      : {
+          ...tapped,
+          owner: { claim: promptImprovement.claimSend(), generation: readResetGeneration() },
+        };
+    if (!ownsSend(request)) return;
+    // Sending now would leave a still-converting pasted image out of the turn, so wait for it.
+    if (nativeImageSubmit.deferSend(request)) return;
+    if (pendingPastedTextAttachmentCountRef.current > 0) return;
+    if (usageLimitsOffered && isUsageLimitsCommand(draftMessage) && draftAttachments.length === 0) {
+      if (openUsageLimits()) onChangeDraftMessage("");
+      return;
+    }
+    const threadKey = scopedThreadKey(props.environmentId, props.selectedThread.id);
+    if (inFlightThreadIdsRef.current.has(threadKey)) return;
+    if (
+      request.text === undefined &&
+      autoImprovePromptOnSend &&
+      promptImprovement.supported &&
+      !promptImprovementDisabled &&
+      queuedEdit === null &&
+      !props.redirectsApproval
+    ) {
+      await inputRef.current?.flushPendingInput();
+      if (!ownsSend(request)) return;
+      const text = draftText();
+      const rewrite = sendRewriteRef.current;
+      // One rewrite per draft: a later tap on text already improved for a send sends it as is.
+      if (
+        rewrite?.draftKey === composerDraftKey &&
+        rewrite.generation === request.owner.generation &&
+        rewrite.text === text
+      ) {
+        request = { ...request, text };
+      }
+      // A rewrite could turn `/side …` or a provider command into plain text for the main thread.
+      if (request.text === undefined && text.trim().length > 0 && !isPromptCommand(text)) {
+        if ((await promptImprovement.improveBeforeSend()) === "send") {
+          const improved = draftText();
+          sendRewriteRef.current = {
+            draftKey: composerDraftKey,
+            generation: request.owner.generation,
+            text: improved,
+          };
+          setImprovedSend({ ...request, text: improved });
+        }
+        return;
+      }
+    }
+    if (inFlightThreadIdsRef.current.has(threadKey)) return;
+    inFlightThreadIdsRef.current.add(threadKey);
+    await inputRef.current?.flushPendingInput();
+    await dispatchSend(request);
+    inFlightThreadIdsRef.current.delete(threadKey);
   };
 
-  const nativeImageSubmit = useSubmitAfterNativeImages({
+  const nativeImageSubmit = useSubmitAfterNativeImages<SendRequest>({
     draftKey: composerDraftKey,
     readResetGeneration,
     blocked: isSubmissionLocked || sendBlockedReason !== null,
     onPasteImages: props.onNativePasteImages,
-    onSubmit: (followUp) => void handleSend(followUp),
+    onSubmit: (request) => void handleSend(request),
   });
+
+  const sendImproved = useEffectEvent((held: ClaimedSendRequest) => {
+    void handleSend(held);
+  });
+  // oxlint-disable-next-line l3code/no-unreasoned-state-sync -- sends from the render where the improved draft and the released hold have landed, so the send sees current thread state
+  useEffect(() => {
+    if (
+      improvedSend === null ||
+      promptImprovement.holdsSend ||
+      consumedImprovedSendRef.current === improvedSend
+    )
+      return;
+    consumedImprovedSendRef.current = improvedSend;
+    sendImproved(improvedSend);
+  }, [improvedSend, promptImprovement.holdsSend]);
 
   const lockedProviderInstanceId = props.canSwitchProvider
     ? undefined
@@ -1009,13 +1135,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   placeholder={props.placeholder}
                   onFocus={handleFocus}
                   onBlur={handleBlur}
-                  onSubmit={(alternate) =>
-                    void handleSend(
-                      alternate && sendPresentation.alternate !== null
-                        ? sendPresentation.alternate
-                        : undefined,
-                    )
-                  }
+                  onSubmit={(alternate) => void handleSend({ alternate })}
                   submitTitle={sendPresentation.label}
                   alternateSubmitTitle={
                     sendPresentation.alternate === null
@@ -1071,14 +1191,8 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   <ComposerImprovePromptButton
                     key={composerDraftKey}
                     size={usesLargeControls ? "large" : "regular"}
-                    environmentId={props.environmentId}
-                    draftKey={composerDraftKey}
-                    disabled={
-                      isSubmissionLocked || operateDenied || props.connectionState !== "connected"
-                    }
-                    onReplaced={(text) =>
-                      composerMenu.onSelectionChange({ start: text.length, end: text.length })
-                    }
+                    improvement={promptImprovement}
+                    disabled={promptImprovementDisabled}
                   />
                 ) : null}
                 <ComposerDictationStartAction
@@ -1113,7 +1227,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                     accessibilityLabel={sendBlockedReason ?? sendLabel}
                     presentation={sendPresentation}
                     disabled={!canSend}
-                    onSend={handleSend}
+                    onSend={(followUp) => void handleSend({ followUp })}
                   />
                 )}
               </View>
@@ -1184,7 +1298,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                       accessibilityLabel={sendBlockedReason ?? sendLabel}
                       presentation={sendPresentation}
                       disabled={!canSend}
-                      onSend={handleSend}
+                      onSend={(followUp) => void handleSend({ followUp })}
                     />
                   ) : null}
                 </View>
