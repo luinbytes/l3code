@@ -283,6 +283,7 @@ describe("app thread links", () => {
     const thread = { environmentId: "env-1", threadId: "thread-1", escaped: true };
     const path = "/env-1/thread-1";
     expect(parseThreadLinkHref(`https://l3.example.com:8443${path}`, origins)).toEqual(thread);
+    expect(parseThreadLinkHref(`${origins[0]}/threads${path}`, origins)).toEqual(thread);
     expect(parseThreadLinkHref(`https://l3.example.com:8443${path}`)).toBeNull();
     expect(parseThreadLinkHref(`https://l3.example.com:9443${path}`, origins)).toBeNull();
     expect(parseThreadLinkHref(`https://l3.example.com:8443${path}?x=1`, origins)).toBeNull();

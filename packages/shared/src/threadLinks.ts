@@ -239,7 +239,7 @@ const NON_THREAD_SEGMENTS = new Set([
   "settings",
 ]);
 
-/** A `/$env/$thread` route on an origin serving L3 Code, which escapes the ids itself. */
+/** A `/$env/$thread` or `/threads/$env/$thread` route with escaped ids on an app origin. */
 function parseAppThreadLink(href: string, appOrigins: ReadonlyArray<string>): ThreadLink | null {
   const url = parseUrl(href);
   // Opaque origins all serialize as "null", so they never name an app.
@@ -247,7 +247,7 @@ function parseAppThreadLink(href: string, appOrigins: ReadonlyArray<string>): Th
   if (!appOrigins.some((origin) => parseUrl(origin)?.origin === url.origin)) return null;
   const path = url.pathname.slice(1);
   if (NON_THREAD_SEGMENTS.has(path.slice(0, path.indexOf("/")))) return null;
-  const match = APP_THREAD_PATH.exec(path);
+  const match = APP_THREAD_PATH.exec(path.replace(/^threads\//, ""));
   return match ? decodedThreadLink(match[1]!, match[2]!) : null;
 }
 

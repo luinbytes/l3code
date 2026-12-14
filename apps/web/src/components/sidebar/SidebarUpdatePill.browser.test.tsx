@@ -423,7 +423,8 @@ describe("SidebarUpdatePill update everything", () => {
     await expect.element(button).toBeVisible();
     await userEvent.click(button);
 
-    await expect.element(page.getByRole("button", { name: "Cancel" })).toBeVisible();
+    const dialog = page.getByRole("dialog");
+    await expect.element(dialog.getByRole("button", { name: "Update all" })).toBeEnabled();
     expect(checkForUpdate).not.toHaveBeenCalled();
   });
 });
