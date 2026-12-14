@@ -43,8 +43,9 @@ export const make = Effect.gen(function* () {
   const userDataPath = yield* DesktopUserData.resolveUserDataPath(environment);
   yield* electronApp.setPath("userData", userDataPath);
 
-  // Interrupt before runtime construction because quit is asynchronous.
-  if (!(yield* electronApp.requestSingleInstanceLock)) {
+  // Interrupt before runtime construction because quit is asynchronous. L3 has one release
+  // channel, so a second instance sends no build details.
+  if (!(yield* electronApp.requestSingleInstanceLock({}))) {
     yield* electronApp.quit;
     return yield* Effect.interrupt;
   }

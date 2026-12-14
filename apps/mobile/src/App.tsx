@@ -50,7 +50,6 @@ import { RootStack, rootPathnameFromState, workspaceLocationFromState } from "./
 import { I18nProvider } from "./i18n/I18nProvider";
 import { DEFAULT_LOCALE } from "./i18n/locales";
 import { appAtomRegistry } from "./state/atom-registry";
-import { environmentCatalog } from "./connection/catalog";
 import { subscribeComposerDraftModelReconciliation } from "./state/use-composer-drafts";
 import { environmentThreadShells, foregroundReturnsAtom, threadEnvironment } from "./state/threads";
 import { environmentShell, shellCachesReadAtom } from "./state/shell";
@@ -115,7 +114,6 @@ if (process.env.EXPO_PUBLIC_SHOWCASE === "1") {
   prepareNativeShowcaseCapture();
 }
 
-void SplashScreen.preventAutoHideAsync().catch(() => {});
 void hydrateWorkspaceSelections();
 
 const linkingConfig = {
@@ -213,10 +211,6 @@ function installForegroundReturns(): () => void {
 }
 
 const appServiceDisposers = [
-  // Building the connection runtime connects every saved environment. Starting here rather than at
-  // the first screen read lets the handshakes, several round trips on a slow network, overlap the
-  // first render instead of following it.
-  appAtomRegistry.mount(environmentCatalog.catalogValueAtom),
   installUiRuntimeMemoryWarningGc(),
   installForegroundReturns(),
   subscribeComposerDraftModelReconciliation({
@@ -244,7 +238,11 @@ disposeOnFoundationReplace(typeof module === "undefined" ? undefined : module.ho
 // read, or a list that does not lay out, from holding the splash screen.
 const SPLASH_WAIT_MS = 1_500;
 
-function SplashScreenCoordinator() {
+function SplashScreenCoordinator({
+  welcomePending = false,
+}: {
+  readonly welcomePending?: boolean;
+}) {
   const { isReady } = useAppearancePreferences();
   const shellCachesRead = useAtomValue(shellCachesReadAtom);
   const homeRowsPending = useLaunchSplashHomeRowsPending();
@@ -267,11 +265,11 @@ function SplashScreenCoordinator() {
       homeRowsPending: homeRowsPending || launchSplashHomeRowsPending(),
       waitEnded,
     });
-    if (!canHide || hidden.current) return;
+    if (!canHide || hidden.current || (welcomePending && !waitEnded)) return;
     hidden.current = true;
     settleLaunchSplashHomeRows();
     void SplashScreen.hide();
-  }, [isReady, shellCachesRead, homeRowsPending, waitEnded]);
+  }, [isReady, shellCachesRead, homeRowsPending, waitEnded, welcomePending]);
 
   return null;
 }

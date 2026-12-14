@@ -150,14 +150,22 @@ it.layer(NodeServices.layer)("l3 update refusals", (it) => {
 });
 
 it.layer(NodeServices.layer)("l3 update launcher", (it) => {
-  it.effect("replaces a legacy symlink with a script that execs the new version", () =>
+  it.effect.each([
+    { home: "the physical L3 home", symlinked: false },
+    { home: "a symlink to the L3 home", symlinked: true },
+  ])("updates the version a legacy symlink runs using $home", ({ symlinked }) =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "l3-update-" });
-      const oldExe = path.join(root, "runtime/versions/1.0.0/l3");
-      const newExe = path.join(root, "runtime/versions/2.0.0/l3");
+      const home = path.join(root, "home");
+      const alias = path.join(root, "home-link");
+      const baseDir = symlinked ? alias : home;
+      const oldExe = path.join(home, "runtime/versions/1.0.0/l3");
+      const newExe = path.join(baseDir, "runtime/versions/2.0.0/l3");
       const launcher = path.join(root, "bin/l3");
+      yield* fs.makeDirectory(home);
+      if (symlinked) yield* fs.symlink(home, alias);
       for (const file of [oldExe, newExe]) {
         yield* fs.makeDirectory(path.dirname(file), { recursive: true });
         yield* fs.writeFileString(file, "");
@@ -166,11 +174,11 @@ it.layer(NodeServices.layer)("l3 update launcher", (it) => {
       yield* fs.symlink(oldExe, launcher);
       const script = path.join(root, "bin/l3-script");
       yield* fs.writeFileString(script, posixLauncherScript(oldExe), { mode: 0o755 });
-      yield* fs.writeFileString(path.join(root, "runtime/launchers"), `${script}\n`);
+      yield* fs.writeFileString(path.join(home, "runtime/launchers"), `${script}\n`);
 
       const repointed = yield* repointLauncher({
         launchedAs: launcher,
-        baseDir: root,
+        baseDir,
         targetEntryPath: newExe,
       });
 

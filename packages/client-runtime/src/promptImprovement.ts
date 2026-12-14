@@ -66,7 +66,7 @@ export async function settlePromptImprovement(input: {
   }));
   const deadline = new Promise<null>((resolve) => {
     if (input.timeoutMs === undefined) return;
-    // @effect-diagnostics-next-line globalTimers:off - The composer awaits this outside an Effect runtime.
+    // oxlint-disable-next-line effecttsgo/global-timers -- The composer awaits this outside an Effect runtime.
     timer = setTimeout(() => resolve(null), input.timeoutMs);
   });
   let settled: Awaited<typeof response> | null;

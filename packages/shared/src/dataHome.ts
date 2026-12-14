@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Electron resolves this before ready, with no Effect runtime; the copy needs native SQLite.
+// oxlint-disable effecttsgo/node-builtin-import -- Electron resolves this before ready, with no Effect runtime; the copy needs native SQLite.
 /**
  * Where L3 keeps server data, and the first-launch choice for the upstream app's data
  * (scripts/rebrand/DECISIONS.md #3). `~/.l3/data-source.json` records the choice; the server,

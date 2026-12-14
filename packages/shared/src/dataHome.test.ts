@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - builds real data homes and SQLite files on disk.
+// oxlint-disable effecttsgo/node-builtin-import -- builds real data homes and SQLite files on disk.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";

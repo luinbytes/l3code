@@ -217,7 +217,7 @@ export function SidebarUpdatePill() {
   const releaseNotesTriggerId = useId();
   const prefersReducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
 
-  const updateStatus = state?.status;
+  const updateStatus = state?.enabled ? state.status : undefined;
   const [isCheckAnimationLatched, setIsCheckAnimationLatched] = useState(
     () => !prefersReducedMotion && updateStatus === "checking",
   );
@@ -333,7 +333,7 @@ export function SidebarUpdatePill() {
 
   const showCheckIcon = shouldShowDesktopUpdateCheckIcon({
     isAnimationLatched: isCheckAnimationLatched,
-    isChecking: state?.status === "checking" || isCheckingProviders,
+    isChecking: updateStatus === "checking" || isCheckingProviders,
     prefersReducedMotion,
   });
   const { iconStatus, showUpdateDetails, showUpdateIconState } = resolveSidebarUpdatePresentation({
@@ -470,7 +470,7 @@ export function SidebarUpdatePill() {
   const handleCheckAnimationIteration = () => {
     setIsCheckAnimationLatched(
       shouldContinueDesktopUpdateCheckAnimation({
-        isChecking: state?.status === "checking" || isCheckingProviders,
+        isChecking: updateStatus === "checking" || isCheckingProviders,
         prefersReducedMotion,
       }),
     );
@@ -540,7 +540,7 @@ export function SidebarUpdatePill() {
   if (!isElectron && !confirmsEverything && !canCheckServers && !updateDialogOpen) return null;
 
   return (
-    <SidebarMenuItem className="ml-auto shrink-0">
+    <SidebarMenuItem data-sidebar-update="" className="ms-auto shrink-0">
       {refreshableServers.map(({ environmentId, serverConfig }) =>
         managedUpdatesDenial(serverConfig?.managedPolicy) === undefined ? (
           <ServerUpdateStatusRefresh key={environmentId} environmentId={environmentId} />

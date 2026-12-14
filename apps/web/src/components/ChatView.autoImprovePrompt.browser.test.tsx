@@ -34,11 +34,6 @@ vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (i
   return { ...actual, layer: Layer.succeed(actual.ConnectionDriver, fakeDriver) };
 });
 
-vi.mock(import("~/rpc/requestLatencyState"), async (original) => ({
-  ...(await original()),
-  trackRpcRequestSent: () => {},
-}));
-
 // A browser cannot record here, so a test switches dictation on at the hook's boundary: while on,
 // a send queues behind it, and the test plays the transcript and the queued submit.
 const dictation = vi.hoisted(() => {

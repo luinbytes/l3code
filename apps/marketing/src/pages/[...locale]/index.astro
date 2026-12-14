@@ -767,6 +767,10 @@ const { home: t, layout } = messagesFor(locale);
     line-height: 1.55;
     letter-spacing: -0.005em;
   }
+  :global([data-platform="linux"]) .cta-actions .btn-ghost {
+    display: none;
+  }
+
   .cta-actions {
     display: flex; gap: 10px;
     justify-content: center; flex-wrap: wrap;

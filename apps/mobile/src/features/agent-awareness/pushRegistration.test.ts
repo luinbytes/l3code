@@ -118,8 +118,10 @@ const buildRegistration = Effect.fn("test.buildRegistration")(function* (
     state: (environmentId: EnvironmentId) =>
       Effect.succeed({ phase: options.online(environmentId) ? "connected" : "connecting" }),
     run: (environmentId: EnvironmentId, effect: Effect.Effect<void>) =>
-      Effect.flatMap(supervisorFor(environmentId), (supervisor) =>
-        Effect.provideService(effect, EnvironmentSupervisor.EnvironmentSupervisor, supervisor),
+      Effect.provideServiceEffect(
+        effect,
+        EnvironmentSupervisor.EnvironmentSupervisor,
+        supervisorFor(environmentId),
       ),
   } as unknown as EnvironmentRegistry.EnvironmentRegistry["Service"]);
   const storage = MobileStorage.MobileStorage.of({
