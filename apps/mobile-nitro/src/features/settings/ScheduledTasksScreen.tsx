@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
+import { managedCapabilityDenial } from "@l3tools/client-runtime/contract-labels";
 import {
   DEFAULT_WEBHOOK_PROMPT,
   emptyWebhookFilterDraft,
@@ -8,22 +8,22 @@ import {
   removeWebhookFilterDraft,
   WEBHOOK_FILTER_OPS,
   type WebhookFilterDraft,
-} from "@t3tools/client-runtime/scheduled-task-webhook";
-import { nextLocalHour } from "@t3tools/client-runtime/scheduled-task-time-zone";
-import { weekdayShortLabel } from "@t3tools/client-runtime/weekday-label";
-import { scheduledTaskWorktreeBaseRef } from "@t3tools/client-runtime/scheduled-task-worktree";
+} from "@l3tools/client-runtime/scheduled-task-webhook";
+import { nextLocalHour } from "@l3tools/client-runtime/scheduled-task-time-zone";
+import { weekdayShortLabel } from "@l3tools/client-runtime/weekday-label";
+import { scheduledTaskWorktreeBaseRef } from "@l3tools/client-runtime/scheduled-task-worktree";
 import {
   SCHEDULED_TASK_SEND_MODE_COPY,
   SCHEDULED_TASK_SEND_MODES,
-} from "@t3tools/client-runtime/scheduled-task-send-mode";
-import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+} from "@l3tools/client-runtime/scheduled-task-send-mode";
+import type { EnvironmentProject } from "@l3tools/client-runtime/state/shell";
 import {
   isAtomCommandInterrupted,
   runAtomCommand,
   squashAtomCommandFailure,
   type AtomCommandResult,
-} from "@t3tools/client-runtime/state/runtime";
-import { webhookAddress } from "@t3tools/client-runtime/webhook-address";
+} from "@l3tools/client-runtime/state/runtime";
+import { webhookAddress } from "@l3tools/client-runtime/webhook-address";
 import {
   AuthOrchestrationOperateScope,
   clampManagedRuntimeMode,
@@ -38,8 +38,8 @@ import {
   type ScheduledTask,
   type ScheduledTaskThreadMode,
   type ScheduledTaskUpsertInput,
-} from "@t3tools/contracts";
-import { resolvePastedPath } from "@t3tools/shared/path";
+} from "@l3tools/contracts";
+import { resolvePastedPath } from "@l3tools/shared/path";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 import { msg } from "gt-i18n";
@@ -616,7 +616,7 @@ function ScheduledTaskEditor(props: {
       void showAlert(
         m(msg("Once is not available here")),
         m(
-          msg`This environment runs an older ${{ product: "T3 Code" }}. Update it to schedule a one-time task, or pick another schedule.`,
+          msg`This environment runs an older ${{ product: "L3 Code" }}. Update it to schedule a one-time task, or pick another schedule.`,
         ),
       );
       return;
@@ -1258,7 +1258,7 @@ function ScheduledTaskEditor(props: {
             <FormField
               key={base.gateScript}
               label={m(msg("Gate script (optional)"))}
-              // oxlint-disable-next-line t3code/no-untranslated-copy -- example shell command
+              // oxlint-disable-next-line l3code/no-untranslated-copy -- example shell command
               placeholder='test -n "$(git status --porcelain)"'
               defaultValue={draft.gateScript}
               disabled={disabled}
@@ -1471,7 +1471,7 @@ function WebhookFilterRows(props: {
           {filter.op === "exists" ? null : (
             <FormField
               label={filter.op === "in" ? m(msg("Values, comma-separated")) : m(msg("Value"))}
-              // oxlint-disable-next-line t3code/no-untranslated-copy -- webhook action values
+              // oxlint-disable-next-line l3code/no-untranslated-copy -- webhook action values
               placeholder={filter.op === "in" ? "opened, reopened" : "opened"}
               defaultValue={filter.value}
               disabled={props.disabled}

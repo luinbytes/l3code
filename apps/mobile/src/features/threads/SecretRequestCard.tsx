@@ -12,17 +12,17 @@ import {
   type SecretRequestItem,
   type SecretRequestReply,
   type SecretRequestSource,
-} from "@t3tools/client-runtime/secret-request";
+} from "@l3tools/client-runtime/secret-request";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@l3tools/client-runtime/state/runtime";
 import {
   AuthProvidersManageScope,
   type EnvironmentId,
   type OrchestrationV2ProjectedTurnItem,
   type SecretProviderId,
-} from "@t3tools/contracts";
+} from "@l3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { useGT, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";
@@ -153,7 +153,7 @@ function PendingSecretRequestForm(props: {
   return (
     <View className="mb-3 gap-3 rounded-[20px] border border-border bg-card-alt p-4">
       <View className="gap-1">
-        <Text className="font-t3-bold text-base text-foreground" numberOfLines={1}>
+        <Text className="font-l3-bold text-base text-foreground" numberOfLines={1}>
           {item.label}
         </Text>
         {item.reason.trim() ? (
@@ -231,7 +231,7 @@ function PendingSecretRequestForm(props: {
           );
           return multiple ? (
             <View key={input.key} className="gap-1.5">
-              <Text className="font-t3-medium text-sm text-foreground-muted">{input.label}</Text>
+              <Text className="font-l3-medium text-sm text-foreground-muted">{input.label}</Text>
               {field}
             </View>
           ) : (

@@ -1,13 +1,13 @@
 import { useGT, useMessages } from "gt-react-native";
-import { resolveMarkedText } from "@t3tools/client-runtime/errors";
+import { resolveMarkedText } from "@l3tools/client-runtime/errors";
 import { FilePreviewGallery, useFilePreviewGallery } from "./ui/FilePreviewGallery";
 import { composerImageGallery } from "../lib/composerImageGallery";
 import { SymbolView } from "./ui/AppSymbol";
-import { wholeUploadPercent } from "@t3tools/client-runtime/upload-progress";
-import { imageMimeType } from "@t3tools/shared/image";
-import { voiceMessageDuration } from "@t3tools/shared/speech";
+import { wholeUploadPercent } from "@l3tools/client-runtime/upload-progress";
+import { imageMimeType } from "@l3tools/shared/image";
+import { voiceMessageDuration } from "@l3tools/shared/speech";
 import { ThreadInlineFilePreview } from "../features/threads/ThreadInlineFilePreview";
-import { videoMimeType } from "@t3tools/shared/video";
+import { videoMimeType } from "@l3tools/shared/video";
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { Paths } from "expo-file-system";
@@ -30,7 +30,7 @@ import { type MediaActionsSource } from "../lib/mediaActionsSource";
 import { PresentationSource } from "./ui/NativePresentation";
 import type { FilePreviewSource } from "./ui/FilePreviewModal";
 import { isPdfFile } from "../lib/filePreview";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@l3tools/contracts";
 import {
   retryComposerAttachmentUpload,
   useComposerAttachmentUploadState,

@@ -1,13 +1,13 @@
 import { useAtomValue } from "@effect/atom-react";
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
-import { voiceMessageDuration } from "@t3tools/shared/speech";
-import { filePreviewDelimiter, parseDelimitedPreview } from "@t3tools/shared/delimitedPreview";
+import { scopedThreadKey } from "@l3tools/client-runtime/environment";
+import { formatAttachmentSize } from "@l3tools/client-runtime/state/attachments";
+import { voiceMessageDuration } from "@l3tools/shared/speech";
+import { filePreviewDelimiter, parseDelimitedPreview } from "@l3tools/shared/delimitedPreview";
 import {
   decodeFilePreviewText,
   FILE_TEXT_PREVIEW_MAX_BYTES,
   filePreviewKind,
-} from "@t3tools/shared/filePreview";
+} from "@l3tools/shared/filePreview";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
@@ -17,7 +17,7 @@ import { useRoute } from "nitro-ui-navigation";
 import { ScrollView, ScrollViewContent, View } from "nitro-ui-renderer";
 
 import { m as mNow, useFormattingLocale, useMessages } from "../../i18n/messages.ts";
-import { copyText, randomUUID, t3Platform } from "../../platform/native.ts";
+import { copyText, randomUUID, l3Platform } from "../../platform/native.ts";
 import type { DetailRoutes } from "../../routes.ts";
 import { useAssetUrl } from "../../state/assets.ts";
 import { threadPendingMessageAtom } from "../../state/threadOutbox.ts";
@@ -117,7 +117,7 @@ function PendingRecording(
     if (!path) return;
     let disposed = false;
     const copy = `composer-attachments/${randomUUID()}.wav`;
-    const preview = t3Platform()
+    const preview = l3Platform()
       .copyCacheFile(path, copy)
       .catch(() => null);
     void preview.then((url) => {
@@ -125,7 +125,7 @@ function PendingRecording(
     });
     return () => {
       disposed = true;
-      void preview.then(() => t3Platform().removeCacheFiles(copy)).catch(() => undefined);
+      void preview.then(() => l3Platform().removeCacheFiles(copy)).catch(() => undefined);
     };
   }, [path]);
   const [opened, setOpened] = useState<Extract<AttachmentParams["attachment"], { id: string }>>();

@@ -9,7 +9,7 @@ import {
   ThreadId,
   VcsUnsupportedOperationError,
   type ProjectTrackedFolder,
-} from "@t3tools/contracts";
+} from "@l3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -113,7 +113,7 @@ describe("assertCheckoutIdle", () => {
     const databaseLayer = Layer.fresh(SqlitePersistence.layerMemory);
     const layerPlatform = Layer.mergeAll(NodeServices.layer, NodeCrypto.layer);
     const layerServerConfig = ServerConfig.layerTest(process.cwd(), {
-      prefix: "t3-shared-guard-",
+      prefix: "l3-shared-guard-",
     }).pipe(Layer.provide(layerPlatform));
     const layerServerSettings = ServerSettings.layerTest();
     const layerVcsDriver = GitVcsDriver.layer.pipe(
@@ -500,7 +500,7 @@ describe("assertCheckoutIdle", () => {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const tempRoot = yield* fileSystem.makeTempDirectoryScoped({
-        prefix: "t3-shared-guard-test-",
+        prefix: "l3-shared-guard-test-",
       });
       const workspace = path.join(tempRoot, "workspace");
       const otherWorkspace = path.join(tempRoot, "other-workspace");
@@ -516,7 +516,7 @@ describe("assertCheckoutIdle", () => {
         yield* fileSystem.makeDirectory(dir, { recursive: true });
       }
       yield* fileSystem.writeFileString(
-        path.join(workspace, "t3.json"),
+        path.join(workspace, "l3.json"),
         JSON.stringify({ ignoreRepositories: ["ignored-repo"] }),
       );
 

@@ -3,9 +3,9 @@ import {
   ChatAttachmentId,
   ChatFileAttachment,
   type OrchestrationV2ThreadProjection,
-} from "@t3tools/contracts";
+} from "@l3tools/contracts";
 import { Provider, Story, Thread } from "../testkit/story/Story.ts";
-import * as Quiescence from "@t3tools/shared/Quiescence";
+import * as Quiescence from "@l3tools/shared/Quiescence";
 import * as Effect from "effect/Effect";
 import { CodexAppServerRequestError } from "effect-codex-app-server/errors";
 import { vi } from "vite-plus/test";
@@ -550,7 +550,7 @@ describe("Regressions: Run Execution", () => {
   }> = [
     { name: "[#37290] a dead provider fails it", raisedByT3: false, expected: "failed" },
     {
-      name: "[#40724] a release T3 started leaves it to Stop",
+      name: "[#40724] a release L3 started leaves it to Stop",
       raisedByT3: true,
       expected: "running",
     },

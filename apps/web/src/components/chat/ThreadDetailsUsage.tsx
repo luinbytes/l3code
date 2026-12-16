@@ -5,7 +5,7 @@ import {
   type ServerProvider,
   type ServerProviderUsageWindow,
   type UsageLimitSourceSnapshots,
-} from "@t3tools/contracts";
+} from "@l3tools/contracts";
 import {
   type LimitPace,
   type LimitPoolMember,
@@ -14,8 +14,8 @@ import {
   paceRemainingPercent,
   remainingPercent,
   usageLimitDisplayPercent,
-} from "@t3tools/shared/usageLimits";
-import { formatDuration, limitsNotice } from "@t3tools/shared/usageLimitsCopy";
+} from "@l3tools/shared/usageLimits";
+import { formatDuration, limitsNotice } from "@l3tools/shared/usageLimitsCopy";
 import { Link } from "@tanstack/react-router";
 import { groupBy } from "effect/Array";
 import * as Schema from "effect/Schema";
@@ -27,7 +27,7 @@ import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useEnvironmentScope } from "../../state/session";
-import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
+import type { ContextWindowSnapshot } from "@l3tools/client-runtime/state/context-window";
 import { useFormattingLocale } from "../../i18n/I18nProvider";
 import { formatContextWindowTokens } from "../../lib/contextWindow";
 import { cn } from "../../lib/utils";
@@ -133,7 +133,7 @@ export function ThreadDetailsUsage({
     return { key, group, limits, weeklyLimits };
   });
   const [saved, setCollapsed] = useLocalStorage(
-    `t3code:thread-details:collapsed-limits:${JSON.stringify([environmentId, providerInstanceId])}`,
+    `l3code:thread-details:collapsed-limits:${JSON.stringify([environmentId, providerInstanceId])}`,
     {},
     CollapsedLimitGroups,
   );
@@ -288,7 +288,7 @@ export function ThreadDetailsUsage({
   );
 }
 
-/** Limits that need T3 to read the agent's sign-in, which the user has not allowed yet. */
+/** Limits that need L3 to read the agent's sign-in, which the user has not allowed yet. */
 function UsageAccessRow({
   environmentId,
   instanceId,

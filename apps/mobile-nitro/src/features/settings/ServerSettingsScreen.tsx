@@ -1,11 +1,11 @@
 import {
-  T3_TOOLS_TITLE,
+  L3_TOOLS_TITLE,
   alwaysAllowedCount,
   projectToolApprovals,
   revokeToolApprovalWrites,
   supportsSharedSettingsSync,
-} from "@t3tools/client-runtime/state/shared-settings";
-import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+} from "@l3tools/client-runtime/state/shared-settings";
+import { runAtomCommand, squashAtomCommandFailure } from "@l3tools/client-runtime/state/runtime";
 import {
   AuthSettingsWriteScope,
   codexMcpToolApprovalKey,
@@ -22,7 +22,7 @@ import {
   type ServerSettingsPatch,
   type ThreadEnvMode,
   type WorktreeSubmodules,
-} from "@t3tools/contracts";
+} from "@l3tools/contracts";
 import { msg, part, plural, type Msg } from "gt-i18n";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useNavigation, useRoute } from "nitro-ui-navigation";
@@ -95,7 +95,7 @@ const WORKSPACE_CHOICES: ReadonlyArray<Choice<ThreadEnvMode | null>> = [
   {
     value: null,
     title: msg({ context: "use the inherited value" })`Inherit`,
-    description: msg("Use the repository's t3.json, or the current checkout."),
+    description: msg("Use the repository's l3.json, or the current checkout."),
   },
   {
     value: "local",
@@ -149,7 +149,7 @@ const SUBMODULE_CHOICES: ReadonlyArray<Choice<WorktreeSubmodules | null>> = [
   {
     value: null,
     title: msg({ context: "use the inherited value" })`Inherit`,
-    description: msg("Use the repository's t3.json, or initialize recursively."),
+    description: msg("Use the repository's l3.json, or initialize recursively."),
   },
   {
     value: "recursive",
@@ -363,7 +363,7 @@ function BranchNamingSettings(props: {
         >
           <Text fontSize={14} color={theme.secondary} numberOfLines={0}>
             {m(
-              msg`Use ${{ short: "t3" }} or ${{ slash: "t3/" }} for ${{ example: "t3/add-search" }}. Leave empty for no prefix.`,
+              msg`Use ${{ short: "l3" }} or ${{ slash: "l3/" }} for ${{ example: "l3/add-search" }}. Leave empty for no prefix.`,
             )}
           </Text>
           <View
@@ -815,7 +815,7 @@ export function ServerSettingsScreen() {
           <GroupedSection>
             <GroupedRow
               icon="wrench.and.screwdriver"
-              title={m(T3_TOOLS_TITLE)}
+              title={m(L3_TOOLS_TITLE)}
               detail={m(alwaysAllowedCount(rememberedApprovals.length))}
               accessory={
                 <Icon

@@ -1,7 +1,7 @@
 import {
   parsePullRequestAnchor,
   pullRequestAnchorMatchesUrl,
-} from "@t3tools/shared/pullRequestAnchor";
+} from "@l3tools/shared/pullRequestAnchor";
 import { PullRequestEntryRow } from "./PullRequestEntryRow";
 import { PullRequestBodyToggle } from "./PullRequestBodyToggle";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
@@ -10,7 +10,7 @@ import {
   pullRequestConversationThreads,
   type PullRequestActivity,
   type PullRequestComment,
-} from "@t3tools/contracts";
+} from "@l3tools/contracts";
 import { StackActions, type NavigationProp } from "@react-navigation/native";
 import { msg, T, useGT, useMessages, Var } from "gt-react-native";
 import { useMemo, useState, type ComponentProps, type ReactNode } from "react";
@@ -122,21 +122,21 @@ function TimelineComment({
           <Text className="text-sm">
             {approved ? (
               <T>
-                <Text className="font-t3-medium">
+                <Text className="font-l3-medium">
                   <Var>{comment.author?.login ?? gt`Unknown author`}</Var>
                 </Text>
                 <Text className="text-foreground-muted"> approved</Text>
               </T>
             ) : changes ? (
               <T>
-                <Text className="font-t3-medium">
+                <Text className="font-l3-medium">
                   <Var>{comment.author?.login ?? gt`Unknown author`}</Var>
                 </Text>
                 <Text className="text-foreground-muted"> requested changes</Text>
               </T>
             ) : (
               <T>
-                <Text className="font-t3-medium">
+                <Text className="font-l3-medium">
                   <Var>{comment.author?.login ?? gt`Unknown author`}</Var>
                 </Text>
                 <Text className="text-foreground-muted"> commented</Text>
@@ -224,7 +224,7 @@ export function pullRequestTimelineRows(
             <PullRequestAvatar actor={thread.comments[0]?.author ?? null} size={22} />
             <Text className="flex-1 text-sm">
               <T>
-                <Text className="font-t3-medium">
+                <Text className="font-l3-medium">
                   <Var>{thread.comments[0]?.author?.login ?? resolve(msg("Unknown author"))}</Var>
                 </Text>
                 <Text className="text-foreground-muted"> started a discussion</Text>

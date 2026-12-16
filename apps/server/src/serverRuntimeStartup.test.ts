@@ -11,10 +11,10 @@ import {
   ProviderInstanceId,
   TrimmedNonEmptyString,
   VcsProcessSpawnError,
-} from "@t3tools/contracts";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
-import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSourceControlHost";
+} from "@l3tools/contracts";
+import * as McpProviderSessions from "@l3tools/provider-core/server/McpProviderSessions";
+import * as ProviderContinuationRequests from "@l3tools/provider-core/server/ProviderContinuationRequests";
+import * as TestSourceControlHost from "@l3tools/source-control-testing/TestSourceControlHost";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -38,7 +38,6 @@ import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
 import * as BackgroundPolicy from "./background/BackgroundPolicy.ts";
 import * as HostPowerMonitor from "./background/HostPowerMonitor.ts";
 import * as CheckpointStore from "./checkpointing/CheckpointStore.ts";
-import * as EnvironmentKeys from "./cloud/environmentKeys.ts";
 import * as ServiceLauncherClient from "./cloud/serviceLauncherClient.ts";
 import { SERVICE_LAUNCHER_PROTOCOL } from "./cloud/serviceProtocol.ts";
 import * as ServerConfig from "./config.ts";
@@ -70,13 +69,11 @@ import * as RepositoryIdentityResolver from "./project/RepositoryIdentityResolve
 import * as WorktreeSetupTracker from "./project/WorktreeSetupTracker.ts";
 import * as ProviderInstallationGate from "./provider/ProviderInstallationGate.ts";
 import * as ProviderInstanceRegistry from "./provider/ProviderInstanceRegistry.ts";
-import * as AgentAwarenessRelay from "./relay/AgentAwarenessRelay.ts";
 import { ServerActivation } from "./serverActivation.ts";
 import * as ServerLifecycleEvents from "./serverLifecycleEvents.ts";
 import * as ServerRuntimeStartup from "./serverRuntimeStartup.ts";
 import * as ServerSettings from "./serverSettings.ts";
 import * as SourceControlProviderRegistry from "./sourceControl/SourceControlProviderRegistry.ts";
-import * as AnalyticsService from "./telemetry/AnalyticsService.ts";
 import * as TextGeneration from "./textGeneration/TextGeneration.ts";
 import * as GitVcsDriver from "./vcs/GitVcsDriver.ts";
 import * as VcsDriverRegistry from "./vcs/VcsDriverRegistry.ts";
@@ -112,7 +109,7 @@ const layerGitVcsDriver = (overrides: Partial<GitVcsDriver.GitVcsDriver["Service
     Layer.provide(GitVcsDriver.layer),
     Layer.provide(layerUnusedVcsProcess),
     Layer.provide(
-      ServerConfig.layerTest(process.cwd(), { prefix: "t3code-startup-git-test-" }).pipe(
+      ServerConfig.layerTest(process.cwd(), { prefix: "l3code-startup-git-test-" }).pipe(
         Layer.provideMerge(NodeServices.layer),
         Layer.provideMerge(NodeCrypto.layer),
       ),
@@ -214,7 +211,7 @@ const layerStartupDependencies = (options: {
     })),
   ).pipe(
     Layer.provide(
-      ServerConfig.layerTest(options.cwd, { prefix: "t3code-startup-test-" }).pipe(
+      ServerConfig.layerTest(options.cwd, { prefix: "l3code-startup-test-" }).pipe(
         Layer.provide(NodeServices.layer),
       ),
     ),
@@ -458,7 +455,7 @@ it.effect.each([
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const workspaceRoot = yield* fs.makeTempDirectoryScoped({
-      prefix: "t3code-startup-bootstrap-",
+      prefix: "l3code-startup-bootstrap-",
     });
     const instanceId = ProviderInstanceId.make(
       scenario === "disabled-default" ? "custom" : "codex",
@@ -559,7 +556,7 @@ it.effect.each([
 it.effect("parks automatic pull until activation without delaying command readiness", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "t3code-auto-pull-project-" });
+    const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "l3code-auto-pull-project-" });
     const activation = yield* Deferred.make<void>();
     const prepared = yield* Deferred.make<void>();
     const commitTrial = yield* Deferred.make<void>();

@@ -3,10 +3,10 @@ import {
   createReadAloudController,
   type SpeechPlayback,
   type SpokenWord,
-} from "@t3tools/client-runtime/read-aloud";
-import { speakSpeechMath } from "@t3tools/client-runtime/voice-input";
-import { markdownMathRanges } from "@t3tools/shared/markdownMath";
-import { spokenWordAt, type SpeakMath } from "@t3tools/shared/read-aloud";
+} from "@l3tools/client-runtime/read-aloud";
+import { speakSpeechMath } from "@l3tools/client-runtime/voice-input";
+import { markdownMathRanges } from "@l3tools/shared/markdownMath";
+import { spokenWordAt, type SpeakMath } from "@l3tools/shared/read-aloud";
 import { getLocale, getMessages } from "gt-react-native";
 import { AsyncResult } from "effect/reactivity";
 import { createAudioPlayer } from "expo-audio";
@@ -14,7 +14,7 @@ import { File, Paths } from "expo-file-system";
 import * as Speech from "expo-speech";
 import * as Option from "effect/Option";
 import { AppState, Platform } from "react-native";
-import type { EnvironmentId, ReadAloudSettings } from "@t3tools/contracts";
+import type { EnvironmentId, ReadAloudSettings } from "@l3tools/contracts";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { mobilePreferencesAtom } from "../../state/preferences";
 import { environmentSession } from "../../state/session";
@@ -249,7 +249,7 @@ export const readAloudController = createReadAloudController(
       play: async () => {
         if (pauseInBackground(settings)) return;
         if (settings.backgroundPlayback)
-          player.setActiveForLockScreen(true, { title: "T3 Code", artist: "Read aloud" });
+          player.setActiveForLockScreen(true, { title: "L3 Code", artist: "Read aloud" });
         if (!(await session.play())) throw new Error("Finish recording before reading aloud.");
       },
       pause: () => session.pause(),

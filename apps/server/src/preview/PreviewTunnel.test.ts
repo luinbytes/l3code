@@ -8,7 +8,7 @@ import {
   AuthTerminalOperateScope,
   type AuthEnvironmentScope,
   type ManagedPolicySummary,
-} from "@t3tools/contracts";
+} from "@l3tools/contracts";
 import * as NodeNet from "node:net";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -56,7 +56,7 @@ const serveTunnel = (options?: {
   Effect.gen(function* () {
     const layerNode = Layer.mergeAll(NodeServices.layer, NodeCrypto.layer);
     const layerConfig = ServerConfig.layerTest(process.cwd(), {
-      prefix: "t3-preview-tunnel-",
+      prefix: "l3-preview-tunnel-",
     }).pipe(Layer.provide(layerNode));
     const layerDatabase = SqlitePersistence.layerMemory;
     const layerSecretStore = ServerSecretStore.layer.pipe(

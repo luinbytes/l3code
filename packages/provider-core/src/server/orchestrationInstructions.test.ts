@@ -1,18 +1,18 @@
 import { assert, describe, it } from "@effect/vitest";
 
 import {
-  T3_CODE_BROWSER_TOOL_INSTRUCTIONS,
-  T3_CODE_DEVICE_TOOL_INSTRUCTIONS,
-  T3_CODE_ORCHESTRATION_INSTRUCTIONS,
-  t3AcpPromptWithInstructions,
-  t3OrchestrationPrompt,
-  t3OrchestrationSystemPrompt,
+  L3_CODE_BROWSER_TOOL_INSTRUCTIONS,
+  L3_CODE_DEVICE_TOOL_INSTRUCTIONS,
+  L3_CODE_ORCHESTRATION_INSTRUCTIONS,
+  l3AcpPromptWithInstructions,
+  l3OrchestrationPrompt,
+  l3OrchestrationSystemPrompt,
 } from "./orchestrationInstructions.ts";
 
-describe("T3 device instructions", () => {
+describe("L3 device instructions", () => {
   it.each([
-    ["device", "## T3 Code devices"],
-    ["browser", "## T3 Code browser"],
+    ["device", "## L3 Code devices"],
+    ["browser", "## L3 Code browser"],
   ] as const)(
     "reach OpenCode and Cursor only when the session holds %s access",
     (tool, heading) => {
@@ -21,9 +21,9 @@ describe("T3 device instructions", () => {
         readonly orchestrationDelivered: boolean;
         readonly delivered: boolean;
       }) =>
-        t3OrchestrationPrompt({
+        l3OrchestrationPrompt({
           prompt: "Check the login screen.",
-          hasT3Mcp: true,
+          hasL3Mcp: true,
           hasDeviceTools: tool === "device" && input.granted,
           hasBrowserTools: tool === "browser" && input.granted,
           orchestrationDelivered: input.orchestrationDelivered,
@@ -32,14 +32,14 @@ describe("T3 device instructions", () => {
         });
       const block =
         tool === "device"
-          ? T3_CODE_DEVICE_TOOL_INSTRUCTIONS
-          : T3_CODE_BROWSER_TOOL_INSTRUCTIONS.trim();
+          ? L3_CODE_DEVICE_TOOL_INSTRUCTIONS
+          : L3_CODE_BROWSER_TOOL_INSTRUCTIONS.trim();
       assert.include(
-        t3OrchestrationSystemPrompt(true, tool === "device", tool === "browser"),
+        l3OrchestrationSystemPrompt(true, tool === "device", tool === "browser"),
         block,
       );
-      assert.notInclude(t3OrchestrationSystemPrompt(true, false, false), heading);
-      assert.isUndefined(t3OrchestrationSystemPrompt(false, true, true));
+      assert.notInclude(l3OrchestrationSystemPrompt(true, false, false), heading);
+      assert.isUndefined(l3OrchestrationSystemPrompt(false, true, true));
 
       assert.include(
         prompt({ granted: true, orchestrationDelivered: false, delivered: false }),
@@ -52,7 +52,7 @@ describe("T3 device instructions", () => {
 
       const late = prompt({ granted: true, orchestrationDelivered: true, delivered: false });
       assert.include(late, block);
-      assert.notInclude(late, T3_CODE_ORCHESTRATION_INSTRUCTIONS.trim());
+      assert.notInclude(late, L3_CODE_ORCHESTRATION_INSTRUCTIONS.trim());
       assert.equal(
         prompt({ granted: true, orchestrationDelivered: true, delivered: true }),
         "Check the login screen.",
@@ -62,9 +62,9 @@ describe("T3 device instructions", () => {
 
   it("send a provider's own guidance to a conversation that already had the rest", () => {
     const providerRun = (providerInstructionsDelivered: boolean) =>
-      t3OrchestrationPrompt({
+      l3OrchestrationPrompt({
         prompt: "Check the login screen.",
-        hasT3Mcp: true,
+        hasL3Mcp: true,
         hasDeviceTools: false,
         hasBrowserTools: false,
         orchestrationDelivered: true,
@@ -74,55 +74,55 @@ describe("T3 device instructions", () => {
         providerInstructionsDelivered,
       });
     assert.include(providerRun(false), "Mark awaited shells.");
-    assert.notInclude(providerRun(false), T3_CODE_ORCHESTRATION_INSTRUCTIONS.trim());
+    assert.notInclude(providerRun(false), L3_CODE_ORCHESTRATION_INSTRUCTIONS.trim());
     assert.equal(providerRun(true), "Check the login screen.");
   });
 
   it("reach ACP agents again when device access changes mid-thread", () => {
     const state = {
       interactionMode: "default",
-      hasT3Mcp: true,
+      hasL3Mcp: true,
       hasDeviceTools: false,
       hasBrowserTools: false,
     } as const;
-    const withDevices = t3AcpPromptWithInstructions({
+    const withDevices = l3AcpPromptWithInstructions({
       prompt: "Check the login screen.",
       state: { ...state, hasDeviceTools: true },
       previousState: state,
     });
     for (const hasBrowserTools of [false, true]) {
       const next = { ...state, hasBrowserTools };
-      const text = t3AcpPromptWithInstructions({
+      const text = l3AcpPromptWithInstructions({
         prompt: "Hi.",
         state: next,
         previousState: state,
       });
-      assert.equal(text.includes("## T3 Code browser"), hasBrowserTools);
+      assert.equal(text.includes("## L3 Code browser"), hasBrowserTools);
       assert.equal(
-        t3AcpPromptWithInstructions({ prompt: "Again.", state: next, previousState: next }),
+        l3AcpPromptWithInstructions({ prompt: "Again.", state: next, previousState: next }),
         "Again.",
       );
       assert.notInclude(
-        t3AcpPromptWithInstructions({
+        l3AcpPromptWithInstructions({
           prompt: "No browser.",
           state,
           previousState: { ...state, hasBrowserTools: true },
         }),
-        "## T3 Code browser",
+        "## L3 Code browser",
       );
     }
-    assert.include(withDevices, T3_CODE_DEVICE_TOOL_INSTRUCTIONS);
+    assert.include(withDevices, L3_CODE_DEVICE_TOOL_INSTRUCTIONS);
     assert.equal(
-      t3AcpPromptWithInstructions({ prompt: "Again.", state, previousState: state }),
+      l3AcpPromptWithInstructions({ prompt: "Again.", state, previousState: state }),
       "Again.",
     );
-    assert.notInclude(t3AcpPromptWithInstructions({ prompt: "Hi.", state }), "## T3 Code devices");
-    const withProxy = t3AcpPromptWithInstructions({
+    assert.notInclude(l3AcpPromptWithInstructions({ prompt: "Hi.", state }), "## L3 Code devices");
+    const withProxy = l3AcpPromptWithInstructions({
       prompt: "Render a chart.",
       state: { ...state, toolExposure: "deferred-proxy" },
     });
     assert.include(withProxy, "including `delegate_task`");
     assert.include(withProxy, "tool_call({ name, arguments })");
-    assert.notInclude(t3AcpPromptWithInstructions({ prompt: "Hi.", state }), "tool_call(");
+    assert.notInclude(l3AcpPromptWithInstructions({ prompt: "Hi.", state }), "tool_call(");
   });
 });

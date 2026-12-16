@@ -1,4 +1,4 @@
-import { EnvironmentId, type ServerConfig } from "@t3tools/contracts";
+import { EnvironmentId, type ServerConfig } from "@l3tools/contracts";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -44,8 +44,6 @@ import * as ConnectionResolver from "../../src/connection/resolver.ts";
 import * as EnvironmentSupervisor from "../../src/connection/supervisor.ts";
 import * as ConnectionWakeups from "../../src/connection/wakeups.ts";
 import * as Persistence from "../../src/platform/persistence.ts";
-import * as RelayEnvironmentDiscovery from "../../src/relay/discovery.ts";
-import * as ManagedRelay from "../../src/relay/managedRelay.ts";
 import * as RpcHttp from "../../src/rpc/http.ts";
 import * as BoundedThreadSnapshotHttp from "../../src/state/boundedThreadSnapshotHttp.ts";
 import * as PullRequestDiffLoader from "../../src/state/pullRequestDiffHttp.ts";

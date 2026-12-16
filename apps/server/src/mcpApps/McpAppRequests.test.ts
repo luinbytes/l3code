@@ -12,8 +12,8 @@ import {
   type OrchestrationV2AppThread,
   type OrchestrationV2ProviderThread,
   type OrchestrationV2TurnItem,
-} from "@t3tools/contracts";
-import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+} from "@l3tools/contracts";
+import * as ProviderAdapter from "@l3tools/provider-core/server/ProviderAdapter";
 import { assert, describe, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -116,7 +116,7 @@ const appItem: OrchestrationV2TurnItem = {
   type: "dynamic_tool",
   toolName: "weather.get_weather",
   input: {},
-  output: { t3McpApp: app },
+  output: { l3McpApp: app },
 };
 
 const makeAdapter = (

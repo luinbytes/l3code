@@ -6,7 +6,7 @@ import type * as NodeOS from "node:os";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
-import type { ServerDirectEndpoint } from "@t3tools/contracts";
+import type { ServerDirectEndpoint } from "@l3tools/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -222,7 +222,7 @@ describe("headlessServeOutput", () => {
     ).pipe(
       Layer.provide(
         ServerConfig.layerTest(process.cwd(), {
-          prefix: "t3code-startup-access-test-",
+          prefix: "l3code-startup-access-test-",
         }).pipe(Layer.provide(NodeServices.layer)),
       ),
     );
@@ -385,9 +385,9 @@ describe("headlessServeOutput", () => {
       expect(text).not.toContain("oken");
       expect(text).toBe(
         [
-          "T3 Code server is ready.",
+          "L3 Code server is ready.",
           "Connection string: http://127.0.0.1:3773",
-          "Run `t3 pair` on this machine to connect a device.",
+          "Run `l3 pair` on this machine to connect a device.",
           "",
         ].join("\n"),
       );

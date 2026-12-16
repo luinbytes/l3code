@@ -18,7 +18,7 @@ import {
   ThreadId,
   type ThreadPullRequestLink,
   TurnItemId,
-} from "@t3tools/contracts";
+} from "@l3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -67,7 +67,7 @@ const emptyDispatchResult: Orchestrator.OrchestratorV2DispatchResult = {
 };
 
 const layerBase = McpToolkitSupport.makeMcpTestBaseLayer({
-  prefix: "t3-mcp-activity-test-",
+  prefix: "l3-mcp-activity-test-",
   name: "mcp-activity-test",
   environmentDescriptor,
 });
@@ -810,7 +810,7 @@ it.layer(layerBase)("OrchestratorMcpService activity", (it) => {
             thread: undefined,
             client: {
               sessionId: "laptop",
-              label: "T3 Code · laptop",
+              label: "L3 Code · laptop",
               access: "auto",
               linked: true,
             },
@@ -833,7 +833,7 @@ it.layer(layerBase)("OrchestratorMcpService activity", (it) => {
         expect(outside.items.at(-1)?.position).toBe(99);
         expect(outside.earlierPosition).toBe(outside.items[0]?.position);
         expect(outside.hasMore).toBe(false);
-        // The t3 thread CLI pages forward from here, following only hasMore.
+        // The l3 thread CLI pages forward from here, following only hasMore.
         expect(fromStart.items[0]?.position).toBe(0);
         expect(fromStart.hasMore).toBe(true);
         expect(fromStart.nextPosition).toBe(fromStart.items.at(-1)?.position);

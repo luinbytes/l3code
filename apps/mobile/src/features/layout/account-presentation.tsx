@@ -7,8 +7,6 @@ import { useResolveClassNames } from "uniwind";
 import { Atom } from "effect/reactivity";
 
 import { appAtomRegistry } from "../../state/atom-registry";
-import { AccountView } from "../cloud/AccountView";
-import { hasCloudPublicConfig } from "../cloud/publicConfig";
 
 // iOS shows the account in a sheet of its own: the iPhone Duo's side rail never takes the bars
 // of Clerk's navigation stack inside a native-stack screen.
@@ -34,7 +32,7 @@ const hostLayersAtom = Atom.make<readonly object[]>([]).pipe(Atom.keepAlive);
  */
 export function AccountSheetHost() {
   const [layer] = useState(() => ({}));
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers this host as a presentation layer while it is mounted
+  // oxlint-disable-next-line l3code/no-unreasoned-state-sync -- registers this host as a presentation layer while it is mounted
   useEffect(() => {
     appAtomRegistry.update(hostLayersAtom, (layers) => [...layers, layer]);
     return () =>
@@ -68,7 +66,7 @@ export function AccountSheetHost() {
  */
 export function AccountRouteScreen() {
   const navigation = useNavigation();
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a deep link landed on this route; leave it and open the account sheet once it is gone
+  // oxlint-disable-next-line l3code/no-unreasoned-state-sync -- a deep link landed on this route; leave it and open the account sheet once it is gone
   useEffect(() => {
     navigation.goBack();
     return openAccount;

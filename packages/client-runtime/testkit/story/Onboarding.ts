@@ -1,4 +1,4 @@
-import { EnvironmentId, type DesktopSshEnvironmentTarget } from "@t3tools/contracts";
+import { EnvironmentId, type DesktopSshEnvironmentTarget } from "@l3tools/contracts";
 import { expect } from "@effect/vitest";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -6,7 +6,6 @@ import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
-import * as TokenStore from "../../src/authorization/tokenStore.ts";
 import {
   BearerConnectionCredential,
   BearerConnectionProfile,
@@ -242,7 +241,7 @@ export const Onboarding = {
                 label,
                 httpBaseUrl: options.httpBaseUrl,
                 wsBaseUrl: options.wsBaseUrl,
-                pairedOver: "t3-connect",
+                pairedOver: "l3-connect",
               }),
               credential: new BearerConnectionCredential({ token: "stale-tok" }),
             }),
@@ -403,7 +402,7 @@ export const Onboarding = {
             (r) =>
               Option.isSome(r.profile) &&
               r.profile.value._tag === "BearerConnectionProfile" &&
-              r.profile.value.pairedOver === "t3-connect",
+              r.profile.value.pairedOver === "l3-connect",
           );
           expect(paired).toBeDefined();
           if (

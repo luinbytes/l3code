@@ -1,4 +1,4 @@
-import { chatMarkdownImageSources } from "@t3tools/shared/markdownPipeline";
+import { chatMarkdownImageSources } from "@l3tools/shared/markdownPipeline";
 import { describe, expect, it } from "vite-plus/test";
 
 import { guestHostImageType, repliesShowImage } from "./guestAttachments.ts";

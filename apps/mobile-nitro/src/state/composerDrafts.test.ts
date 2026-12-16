@@ -1,13 +1,13 @@
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@l3tools/contracts";
 import {
   formatComposerContextReference,
   threadContextRecord,
-} from "@t3tools/shared/composerContextReferences";
+} from "@l3tools/shared/composerContextReferences";
 import { AtomRegistry } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 
 vi.mock("../platform/native.ts", () => ({
-  t3Platform: () => ({
+  l3Platform: () => ({
     readCacheFile: async () =>
       JSON.stringify({
         version: 1,

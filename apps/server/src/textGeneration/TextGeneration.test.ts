@@ -8,12 +8,12 @@ import {
   ProviderInstanceId,
   type ModelSelection,
   type ServerProvider,
-} from "@t3tools/contracts";
-import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
-import type { ManagedServerProvider } from "@t3tools/provider-core/server/snapshot";
-import * as TextGenerationOperations from "@t3tools/provider-core/server/textGenerationOperations";
-import * as Quiescence from "@t3tools/shared/Quiescence";
-import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSourceControlHost";
+} from "@l3tools/contracts";
+import type { ProviderInstance } from "@l3tools/provider-core/server/driver";
+import type { ManagedServerProvider } from "@l3tools/provider-core/server/snapshot";
+import * as TextGenerationOperations from "@l3tools/provider-core/server/textGenerationOperations";
+import * as Quiescence from "@l3tools/shared/Quiescence";
+import * as TestSourceControlHost from "@l3tools/source-control-testing/TestSourceControlHost";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as HttpClient from "effect/http/HttpClient";
@@ -88,7 +88,7 @@ const layerEmptySourceControlRegistry = Layer.effect(
     Layer.mergeAll(
       VcsDriverRegistry.layer.pipe(Layer.provide(VcsProcess.layer)),
       TestSourceControlHost.layer(),
-      ServerConfig.layerTest(process.cwd(), { prefix: "t3code-text-generation-test-" }),
+      ServerConfig.layerTest(process.cwd(), { prefix: "l3code-text-generation-test-" }),
     ),
   ),
   Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),

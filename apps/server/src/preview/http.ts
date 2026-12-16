@@ -1,4 +1,4 @@
-import { AuthPreviewOperateScope, EnvironmentHttpApi } from "@t3tools/contracts";
+import { AuthPreviewOperateScope, EnvironmentHttpApi } from "@l3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 
@@ -7,7 +7,6 @@ import {
   failEnvironmentInternal,
   requireEnvironmentScope,
 } from "../auth/http.ts";
-import { traceLocalHandlerWork } from "../cloud/traceRelayRequest.ts";
 import * as ThreadBrowser from "./ThreadBrowser.ts";
 
 export const layer = HttpApiBuilder.group(

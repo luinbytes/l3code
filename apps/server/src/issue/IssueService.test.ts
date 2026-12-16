@@ -1,7 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import * as NodeSqliteClient from "@l3tools/shared/nodeSqliteClient";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -14,14 +14,14 @@ import {
   SourceControlProviderKind,
   type OrchestrationProjectShell,
   type ProjectId,
-} from "@t3tools/contracts";
+} from "@l3tools/contracts";
 import {
   IssueTrackerError,
   type IssueTrackerApi,
   type StandaloneIssueTrackerApi,
   type TrackerIssueDetail,
-} from "@t3tools/source-control-core/server/IssueTracker";
-import { IssueTrackerAccount } from "@t3tools/source-control-core/server/IssueTrackerHost";
+} from "@l3tools/source-control-core/server/IssueTracker";
+import { IssueTrackerAccount } from "@l3tools/source-control-core/server/IssueTrackerHost";
 
 import * as ServerConfig from "../config.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
@@ -31,12 +31,12 @@ import IssueTrackerBindingsMigration from "../persistence/Migrations/097_IssueTr
 import IssueTrackerAdditionalScopesMigration from "../persistence/Migrations/103_IssueTrackerAdditionalScopes.ts";
 import IssueTrackerAccountsMigration from "../persistence/Migrations/109_IssueTrackerAccounts.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import { normalizeGitRemoteUrl } from "@t3tools/shared/git";
+import { normalizeGitRemoteUrl } from "@l3tools/shared/git";
 
 import * as ProjectEnrichmentService from "../project/ProjectEnrichmentService.ts";
 import * as ProjectFaviconResolver from "../project/ProjectFaviconResolver.ts";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
-import * as T3ProjectFileLoader from "../project/T3ProjectFileLoader.ts";
+import * as L3ProjectFileLoader from "../project/L3ProjectFileLoader.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 import * as IssueService from "./IssueService.ts";
@@ -193,7 +193,7 @@ function projectServiceLayer(projects: ReadonlyArray<OrchestrationProjectShell>)
           Layer.provide(
             Layer.mergeAll(
               workspacePaths,
-              T3ProjectFileLoader.layer.pipe(Layer.provide(NodeServices.layer)),
+              L3ProjectFileLoader.layer.pipe(Layer.provide(NodeServices.layer)),
               NodeServices.layer,
             ),
           ),
@@ -204,7 +204,7 @@ function projectServiceLayer(projects: ReadonlyArray<OrchestrationProjectShell>)
   const projectDeps = Layer.mergeAll(
     ProjectStore.layer,
     enrichmentLayer,
-    ServerConfig.layerTest("/w", { prefix: "t3-issue-service-" }),
+    ServerConfig.layerTest("/w", { prefix: "l3-issue-service-" }),
     ServerSettings.layerTest(),
     workspacePaths,
   ).pipe(Layer.provideMerge(database), Layer.provideMerge(node));

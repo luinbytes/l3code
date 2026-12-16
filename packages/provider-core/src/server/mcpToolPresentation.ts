@@ -1,8 +1,8 @@
-import type { ToolActivityIcon, ToolActivitySource } from "@t3tools/contracts";
+import type { ToolActivityIcon, ToolActivitySource } from "@l3tools/contracts";
 import {
-  isT3McpServerName,
-  resolveT3McpToolDefinition,
-} from "@t3tools/shared/t3McpToolPresentation";
+  isL3McpServerName,
+  resolveL3McpToolDefinition,
+} from "@l3tools/shared/l3McpToolPresentation";
 
 export function normalizeMcpText(value: unknown, maxLength = 160): string | undefined {
   if (typeof value !== "string") return undefined;
@@ -41,12 +41,12 @@ export function mcpToolPresentation(input: {
     typeof input.toolName === "string" ? /^mcp__(.+?)__(.+)$/i.exec(input.toolName) : null;
   const server = normalizeMcpText(input.serverName ?? qualified?.[1] ?? input.serverDisplayName);
   const tool = normalizeMcpText(qualified?.[2] ?? input.toolName);
-  if (server && tool && resolveT3McpToolDefinition(`${server}.${tool}`)) return {};
+  if (server && tool && resolveL3McpToolDefinition(`${server}.${tool}`)) return {};
   const title =
     normalizeMcpText(input.title) ??
     (server && tool ? normalizeMcpText(tool.replace(/[_-]+/gu, " ")) : undefined);
-  // T3's own tools are never a third-party integration, even ones the summary registry lacks.
-  if (!server || isT3McpServerName(server)) return title ? { title } : {};
+  // L3's own tools are never a third-party integration, even ones the summary registry lacks.
+  if (!server || isL3McpServerName(server)) return title ? { title } : {};
   const name =
     normalizeMcpText(input.serverDisplayName) ??
     normalizeMcpText(source && Reflect.get(source, "name")) ??

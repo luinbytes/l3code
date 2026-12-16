@@ -6,12 +6,12 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as ClaudeAdapterSupport from "../orchestration-v2/Adapters/ClaudeAdapterSupport.ts";
 import * as CodexAdapterSupport from "../orchestration-v2/Adapters/CodexAdapterSupport.ts";
 import * as ProviderProcesses from "../process/providerProcesses.ts";
-import type * as CursorAgentSdk from "@t3tools/provider-cursor/server/CursorAgentSdk";
-import * as CursorAgentSdkProcessRunner from "@t3tools/provider-cursor/server/CursorAgentSdkProcessRunner";
-import * as CursorSdk from "@t3tools/provider-cursor/server/CursorSdk";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import type * as CursorAgentSdk from "@l3tools/provider-cursor/server/CursorAgentSdk";
+import * as CursorAgentSdkProcessRunner from "@l3tools/provider-cursor/server/CursorAgentSdkProcessRunner";
+import * as CursorSdk from "@l3tools/provider-cursor/server/CursorSdk";
+import * as IdAllocator from "@l3tools/provider-core/server/IdAllocator";
+import * as ProviderContinuationRequests from "@l3tools/provider-core/server/ProviderContinuationRequests";
+import * as HostProcess from "@l3tools/shared/HostProcess";
 
 export type ProviderOrchestrationAdapterInfrastructure =
   | ClaudeAdapterSupport.ClaudeAgentSdkQueryRunner

@@ -10,7 +10,7 @@ import {
 import { toastManager } from "../ui/toast";
 
 // System output can include private calls. Permission belongs to this device only.
-const key = "t3code.minimapSystemAudio";
+const key = "l3code.minimapSystemAudio";
 // When storage rejects a write, the choice still applies until reload. The next toggle retries.
 let unsaved: boolean | undefined;
 const unsavedListeners = new Set<() => void>();
