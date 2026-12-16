@@ -36,7 +36,8 @@ import {
 const LIMITS = { runtimeMode: "full-access", interactionMode: "default" } as const;
 
 // Bound each wait request so it returns before a client or proxy idle timeout.
-const WAIT_PIECE = Duration.seconds(50);
+// l3_thread_wait caps at 45 s.
+const WAIT_PIECE = Duration.seconds(45);
 
 /** The link is gone or the thread is: asking again cannot help. */
 const isFinal = (error: OrchestratorMcpFailure) =>
@@ -95,13 +96,12 @@ export const make = Effect.gen(function* () {
     const target = normalizeProjectPathForComparison(path);
     let cursor: number | null = 0;
     while (cursor !== null) {
-      const page: Schema.Schema.Type<typeof ProjectToolkit.tools.l3_project_list.successSchema> =
-        yield* call(
-          environment,
-          "l3_project_list",
-          ProjectToolkit.tools.l3_project_list.successSchema,
-          { cursor, limit: 100 },
-        );
+      const page: typeof ProjectToolkit.tools.l3_project_list.successSchema.Type = yield* call(
+        environment,
+        "l3_project_list",
+        ProjectToolkit.tools.l3_project_list.successSchema,
+        { cursor, limit: 100 },
+      );
       const found = page.projects.find(
         (project) => normalizeProjectPathForComparison(project.workspaceRoot) === target,
       );
@@ -194,11 +194,8 @@ export const make = Effect.gen(function* () {
     requestId: string,
     here: EnvironmentId,
   ) {
-    if (!(yield* links.enabled)) {
-      return yield* new WorkflowAgentError({
-        reason:
-          "Linked environments is off on this machine, so an agent step cannot run in another one. Turn it on in Settings → Labs.",
-      });
+    if (links.disabled !== undefined) {
+      return yield* new WorkflowAgentError({ reason: links.disabled });
     }
     const outputSchema =
       input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema };

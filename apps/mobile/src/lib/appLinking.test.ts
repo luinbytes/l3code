@@ -106,7 +106,7 @@ describe("consumeInitialAppURL", () => {
           getInitialURL: async () => "l3code://threads/env-1/thread-1",
           clearInitialURL,
           consumeNativeLaunchIntent,
-            isAndroid: true,
+          isAndroid: true,
         }),
       ).resolves.toBe("l3code://threads/env-1/thread-1");
 

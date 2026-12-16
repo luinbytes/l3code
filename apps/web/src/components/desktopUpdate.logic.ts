@@ -222,7 +222,7 @@ export function isDesktopManualUpdate(state: Pick<DesktopUpdateState, "manualUpd
 }
 
 export function canCheckForUpdate(state: DesktopUpdateState | null): boolean {
-  if (!state || !state.enabled) return false;
+  if (!state) return false;
   return (
     state.status !== "checking" && state.status !== "downloading" && state.status !== "disabled"
   );

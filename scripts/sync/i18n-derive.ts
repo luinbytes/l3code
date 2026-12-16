@@ -169,26 +169,29 @@ export const deriveCatalogs = Effect.fn("i18nDerive.deriveCatalogs")(function* (
   const previous = yield* resolve(input.previous);
   const overlay = yield* resolve(input.overlay);
 
+  const runVp = Effect.fn("i18nDerive.runVp")(function* (cwd: string, args: Array<string>) {
+    const exitCode = yield* spawner.exitCode(
+      ChildProcess.make("vp", args, {
+        cwd,
+        stdin: "inherit",
+        stdout: "inherit",
+        stderr: "inherit",
+      }),
+    );
+    if (exitCode !== 0) {
+      return yield* new DeriveCommandError({
+        command: `vp ${args.join(" ")}`,
+        cwd,
+        exitCode,
+        stderr: "",
+      });
+    }
+  });
+
   if (!input.skipGenerate) {
     for (const app of APPS) {
       yield* Console.log(`${app}: vp run i18n:generate`);
-      const cwd = path.join(root, app);
-      const exitCode = yield* spawner.exitCode(
-        ChildProcess.make("vp", ["run", "i18n:generate"], {
-          cwd,
-          stdin: "inherit",
-          stdout: "inherit",
-          stderr: "inherit",
-        }),
-      );
-      if (exitCode !== 0) {
-        return yield* new DeriveCommandError({
-          command: "vp run i18n:generate",
-          cwd,
-          exitCode,
-          stderr: "",
-        });
-      }
+      yield* runVp(path.join(root, app), ["run", "i18n:generate"]);
     }
   }
 
@@ -235,6 +238,7 @@ export const deriveCatalogs = Effect.fn("i18nDerive.deriveCatalogs")(function* (
       );
     }
   }
+  yield* runVp(root, ["fmt", ...APPS.map((app) => `${app}/src/i18n/translations`)]);
   if (input.conflictsFile !== undefined) {
     yield* fs.writeFileString(input.conflictsFile, conflicts.map((line) => `${line}\n`).join(""));
   }

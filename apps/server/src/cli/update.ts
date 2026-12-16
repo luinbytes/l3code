@@ -8,7 +8,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import { Command, Flag, GlobalFlag, Prompt } from "effect/cli";
-import { FetchHttpClient, HttpClient } from "effect/http";
+import { HttpClient } from "effect/http";
 
 import packageJson from "../../package.json" with { type: "json" };
 import * as BootService from "../cloud/bootService.ts";
@@ -66,7 +66,11 @@ export const repointLauncher = Effect.fn("cli.update.repoint_launcher")(function
   for (const launcher of launchers) {
     yield* recordPinnedRuntimeLauncher({ baseDir: input.baseDir, launcher }).pipe(
       Effect.mapError(
-        () => new CliUpdateError({ reason: `Could not record the l3 launcher at ${launcher}.` }),
+        (cause) =>
+          new CliUpdateError({
+            reason: `Could not record the l3 launcher at ${launcher}.`,
+            cause,
+          }),
       ),
     );
     yield* writePosixLauncher({
@@ -113,12 +117,7 @@ export const updateCommand = Command.make("update", updateFlags).pipe(
         assumeYes: flags.yes,
       }).pipe(
         Effect.provide(
-          Layer.mergeAll(
-            CliService.layer(config),
-            ProcessRunner.layer,
-            FetchHttpClient.layer,
-            ManagedPolicy.layer,
-          ),
+          Layer.mergeAll(CliService.layer(config), ProcessRunner.layer, ManagedPolicy.layer),
         ),
       );
     }),

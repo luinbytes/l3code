@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - builds real data homes on disk.
+// oxlint-disable effecttsgo/node-builtin-import -- builds real data homes on disk.
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
@@ -14,6 +14,7 @@ import * as NetService from "@l3tools/shared/Net";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Option from "effect/Option";
 import * as TestConsole from "effect/testing/TestConsole";
 import { Command } from "effect/cli";
@@ -138,7 +139,9 @@ describe("settleServerDataHome", () => {
 const runCli = (homeDirectory: string, args: ReadonlyArray<string>) =>
   Command.runWith(cli, { version: "0.0.0" })(args).pipe(
     inHome(homeDirectory),
-    Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer)),
+    Effect.provide(
+      Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer, FetchHttpClient.layer),
+    ),
   );
 
 describe("l3 data", () => {

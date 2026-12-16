@@ -20,7 +20,7 @@ com\.t3tools\.
 # Expo's published GraphQL schema documents its own u.expo.dev endpoints.
 ^apps/server/schema/expo\.graphql:
 # Unreferenced documentation diagram is an image asset owned outside X1.
-^docs/user/images/how-it-works\.svg:30:.*app\.t3\.codes or local
+^docs/user/images/how-it-works\.svg:20:.*app\.t3\.codes or local
 # Required upstream attribution in the root notice, README, and translated About row.
 ^(NOTICE|README\.md):[0-9]+:L3 Code is an unofficial fork based on the T3 Code source code\.
 ^apps/web/src/components/settings/SettingsPanels\.tsx:[0-9]+:.*upstream: "T3 Code"

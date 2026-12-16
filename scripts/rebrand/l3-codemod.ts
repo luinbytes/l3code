@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off - a one-shot repo codemod; synchronous Node APIs keep it small.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console -- a one-shot repo codemod; synchronous Node APIs keep it small.
 // Renames T3 Code to L3 Code across tracked files: contents first, then paths with `git mv`,
 // then deletes the L3 paths rules.json lists under deletePaths with `git rm`.
 // Usage: node scripts/rebrand/l3-codemod.ts [--check | --rekey-i18n [--base <rev>]] [--allow-domains] [--root <dir>]
