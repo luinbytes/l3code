@@ -9,15 +9,15 @@ import {
   type RunId,
   RuntimeMode,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@l3tools/contracts";
 import {
   collectComposerContextReferences,
   replaceComposerContextReferences,
-} from "@t3tools/shared/composerContextReferences";
+} from "@l3tools/shared/composerContextReferences";
 import { Atom } from "effect/reactivity";
 import * as Schema from "effect/Schema";
 
-import { t3Platform } from "../platform/native.ts";
+import { l3Platform } from "../platform/native.ts";
 import { discardAttachmentFiles, SavedDraftAttachment } from "./attachmentCache.ts";
 import { appAtomRegistry } from "./registry.ts";
 import { clearWhenEnvironmentRemoved } from "../connection/environmentOwnedData.ts";
@@ -97,7 +97,7 @@ let writes: Promise<void> = Promise.resolve();
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 function load() {
-  loading ??= t3Platform()
+  loading ??= l3Platform()
     .readCacheFile(DRAFTS_FILE)
     .catch(() => undefined)
     .then((raw) => {
@@ -162,7 +162,7 @@ function save() {
               ],
         ),
       );
-      return t3Platform().writeCacheFile(DRAFTS_FILE, encodeDocument({ version: 1, drafts }));
+      return l3Platform().writeCacheFile(DRAFTS_FILE, encodeDocument({ version: 1, drafts }));
     })
     // A failed write leaves the draft in memory; the next edit writes again.
     .catch(() => undefined);

@@ -11,7 +11,7 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { HttpRouter, HttpServer } from "effect/http";
 import * as Socket from "effect/socket/Socket";
-import { AuthOrchestrationOperateScope, LOCAL_DEVICE_HOST_ID } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope, LOCAL_DEVICE_HOST_ID } from "@l3tools/contracts";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
@@ -68,7 +68,7 @@ const layerAuth = EnvironmentAuth.layer.pipe(
   Layer.provide(SqlitePersistence.layerMemory),
   Layer.provide(ServerSecretStore.layer),
   Layer.provide(ServerEnvironment.layerIdentity),
-  Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "t3-device-hub-stream-" })),
+  Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "l3-device-hub-stream-" })),
   Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
 );
 

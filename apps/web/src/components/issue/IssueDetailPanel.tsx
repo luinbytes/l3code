@@ -1,7 +1,7 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
-import { issueEventSentence, issueWriteAccess } from "@t3tools/client-runtime/issue-presentation";
-import { createIssueCommentPager } from "@t3tools/client-runtime/state/issues";
-import { workflowRunsAboutIssue } from "@t3tools/client-runtime/workflows";
+import { issueEventSentence, issueWriteAccess } from "@l3tools/client-runtime/issue-presentation";
+import { createIssueCommentPager } from "@l3tools/client-runtime/state/issues";
+import { workflowRunsAboutIssue } from "@l3tools/client-runtime/workflows";
 import {
   issueAssigneeHeld,
   issueAssigneeSearchView,
@@ -12,9 +12,9 @@ import {
   issueWriteAfterPicks,
   matchingIssueLabels,
   noIssuePicks,
-} from "@t3tools/client-runtime/issue-selection";
-import { isSelected, toggleSelection } from "@t3tools/client-runtime/pull-request-selection";
-import { executeAtomQuery, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+} from "@l3tools/client-runtime/issue-selection";
+import { isSelected, toggleSelection } from "@l3tools/client-runtime/pull-request-selection";
+import { executeAtomQuery, squashAtomCommandFailure } from "@l3tools/client-runtime/state/runtime";
 import type {
   EnvironmentId,
   IssueAssigneeCandidate,
@@ -29,8 +29,8 @@ import type {
   IssueRef,
   PullRequestRef,
   ScopedThreadRef,
-} from "@t3tools/contracts";
-import { formatCount } from "@t3tools/shared/usageFormat";
+} from "@l3tools/contracts";
+import { formatCount } from "@l3tools/shared/usageFormat";
 import {
   CheckIcon,
   ChevronDownIcon,
@@ -503,7 +503,7 @@ export function IssueDetailPanel({
   const editTitleButtonRef = useRef<HTMLButtonElement>(null);
   const titleFormRef = useRef<HTMLFormElement>(null);
   const editDescriptionButtonRef = useRef<HTMLButtonElement>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- restores the issue scroller before paint, including when detail loads after a remount
+  // oxlint-disable-next-line l3code/no-unreasoned-state-sync -- restores the issue scroller before paint, including when detail loads after a remount
   useLayoutEffect(() => {
     const scroller = scrollRef.current;
     if (scrollKey === null || scroller === null) return;

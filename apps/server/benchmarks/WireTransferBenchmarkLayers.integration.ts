@@ -1,15 +1,15 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
+import * as McpProviderSessions from "@l3tools/provider-core/server/McpProviderSessions";
 import {
   defaultProviderContinuationIdentity,
   type ProviderInstance,
-} from "@t3tools/provider-core/server/driver";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import { makeManualOnlyProviderMaintenanceCapabilities } from "@t3tools/provider-core/server/maintenanceResolver";
-import { fromRunner } from "@t3tools/provider-core/server/textGenerationOperations";
-import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
-import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
+} from "@l3tools/provider-core/server/driver";
+import * as IdAllocator from "@l3tools/provider-core/server/IdAllocator";
+import { makeManualOnlyProviderMaintenanceCapabilities } from "@l3tools/provider-core/server/maintenanceResolver";
+import { fromRunner } from "@l3tools/provider-core/server/textGenerationOperations";
+import * as FeatureFlags from "@l3tools/shared/FeatureFlags";
+import * as SourceControlRateLimit from "@l3tools/source-control-core/server/SourceControlRateLimit";
 import {
   AuthEnvironmentScope,
   AuthSessionId,
@@ -30,7 +30,7 @@ import {
   type ServerProvider,
   type VcsStatusLocalResult,
   type VcsStatusRemoteResult,
-} from "@t3tools/contracts";
+} from "@l3tools/contracts";
 import * as Clock from "effect/Clock";
 import type * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -82,7 +82,7 @@ import * as ProjectFaviconResolver from "../src/project/ProjectFaviconResolver.t
 import * as ProjectService from "../src/project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../src/project/ProjectSetupScriptRunner.ts";
 import * as RepositoryIdentityResolver from "../src/project/RepositoryIdentityResolver.ts";
-import * as T3ProjectFileLoader from "../src/project/T3ProjectFileLoader.ts";
+import * as L3ProjectFileLoader from "../src/project/L3ProjectFileLoader.ts";
 import * as WorktreeSetupTracker from "../src/project/WorktreeSetupTracker.ts";
 import * as DocumentText from "../src/provider/DocumentText.ts";
 import * as ProviderInstallationGate from "../src/provider/ProviderInstallationGate.ts";
@@ -104,7 +104,6 @@ import * as ServerSettings from "../src/serverSettings.ts";
 import * as SourceControlBuiltInDrivers from "../src/sourceControl/builtInDrivers.ts";
 import * as SourceControlProviderRegistry from "../src/sourceControl/SourceControlProviderRegistry.ts";
 import * as SourceControlRepositoryService from "../src/sourceControl/SourceControlRepositoryService.ts";
-import * as AnalyticsService from "../src/telemetry/AnalyticsService.ts";
 import * as TerminalManager from "../src/terminal/Manager.ts";
 import * as TextGeneration from "../src/textGeneration/TextGeneration.ts";
 import * as UsageLimitSources from "../src/usage/UsageLimitSources.ts";
@@ -211,7 +210,7 @@ export function makeWireBenchmarkServicesLayer(input: WireBenchmarkServicesInput
     FetchHttpClient.layer,
     SqlitePersistence.layerMemory,
     ServerConfigModule.layerTest(input.terminalCwd, {
-      prefix: `t3-wire-bench-cfg-${input.mode}-`,
+      prefix: `l3-wire-bench-cfg-${input.mode}-`,
     }),
     ManagedPolicy.layerTest(),
     FeatureFlags.layer,
@@ -230,7 +229,7 @@ export function makeWireBenchmarkServicesLayer(input: WireBenchmarkServicesInput
     DesktopTelemetryReceiver.layerTest(),
     ProcessRunner.layer,
     WorkspacePaths.layer,
-    T3ProjectFileLoader.layer,
+    L3ProjectFileLoader.layer,
     McpProviderSessions.layer,
     EventLoopMonitor.layer,
     ServerLifecycleEvents.layer,

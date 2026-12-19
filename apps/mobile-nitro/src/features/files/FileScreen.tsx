@@ -1,19 +1,19 @@
 import { useAtomValue } from "@effect/atom-react";
-import { ProjectReadFileError, type AssetResource, type ScopedThreadRef } from "@t3tools/contracts";
-import { filePreviewDelimiter, parseDelimitedPreview } from "@t3tools/shared/delimitedPreview";
-import { filePreviewKind, isWorkspaceImagePreviewPath } from "@t3tools/shared/filePreview";
+import { ProjectReadFileError, type AssetResource, type ScopedThreadRef } from "@l3tools/contracts";
+import { filePreviewDelimiter, parseDelimitedPreview } from "@l3tools/shared/delimitedPreview";
+import { filePreviewKind, isWorkspaceImagePreviewPath } from "@l3tools/shared/filePreview";
 import {
   fileBasename,
   isAbsolutePath,
   isWindowsAbsolutePath,
   resolveWorkspaceFilePath,
-} from "@t3tools/shared/path";
+} from "@l3tools/shared/path";
 import {
   buildReviewCommentTarget,
   FILE_COMMENT_SECTION_TITLE,
   formatReviewSelectedRangeLabel,
   getSelectedReviewCommentLines,
-} from "@t3tools/shared/reviewCommentFormat";
+} from "@l3tools/shared/reviewCommentFormat";
 import * as Cause from "effect/Cause";
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";

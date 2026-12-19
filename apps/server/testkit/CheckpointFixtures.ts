@@ -13,8 +13,8 @@ import {
   type RunId,
   type ThreadId,
   type OrchestrationV2ProviderCapabilities,
-} from "@t3tools/contracts";
-import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+} from "@l3tools/contracts";
+import type * as ProviderAdapter from "@l3tools/provider-core/server/ProviderAdapter";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -63,7 +63,7 @@ export function makeCheckpoint(
     parentCheckpointId: null,
     ordinalWithinScope,
     appRunOrdinal: null,
-    ref: CheckpointRef.make(`refs/t3/test/${scopeId}/${ordinalWithinScope}`),
+    ref: CheckpointRef.make(`refs/l3/test/${scopeId}/${ordinalWithinScope}`),
     status: "ready",
     files: [],
     capturedAt: now,

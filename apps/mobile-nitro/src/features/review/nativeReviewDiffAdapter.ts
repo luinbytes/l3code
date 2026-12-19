@@ -1,7 +1,7 @@
-import { cutLineNoteStart } from "@t3tools/shared/diffCutLines";
-import { diffChangeMarker, findDiffExcerpt } from "@t3tools/shared/diffExcerpt";
-import { quoteGitPatchPath } from "@t3tools/shared/gitPatchPath";
-import { isFileReviewSectionId } from "@t3tools/shared/reviewCommentFormat";
+import { cutLineNoteStart } from "@l3tools/shared/diffCutLines";
+import { diffChangeMarker, findDiffExcerpt } from "@l3tools/shared/diffExcerpt";
+import { quoteGitPatchPath } from "@l3tools/shared/gitPatchPath";
+import { isFileReviewSectionId } from "@l3tools/shared/reviewCommentFormat";
 import type {
   NativeReviewDiffFile,
   NativeReviewDiffRow,

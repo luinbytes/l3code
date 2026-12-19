@@ -1,17 +1,17 @@
-import type { ArchivedSnapshotEntry } from "@t3tools/client-runtime/state/threads";
+import type { ArchivedSnapshotEntry } from "@l3tools/client-runtime/state/threads";
 import {
   scopeProject,
   scopeThreadShell,
   type EnvironmentProject,
   type EnvironmentThreadShell,
-} from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentId } from "@t3tools/contracts";
+} from "@l3tools/client-runtime/state/shell";
+import type { EnvironmentId } from "@l3tools/contracts";
 import {
   foldSearchQuery,
   projectSearchPathTerm,
   rankSearchItems,
   scoreThreadSearch,
-} from "@t3tools/shared/paletteSearch";
+} from "@l3tools/shared/paletteSearch";
 import * as Arr from "effect/Array";
 import * as Order from "effect/Order";
 

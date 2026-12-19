@@ -5,7 +5,7 @@ import {
   type EnvironmentId,
   type ServerConfig,
   sessionGrantsScope,
-} from "@t3tools/contracts";
+} from "@l3tools/contracts";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -24,7 +24,6 @@ import * as RemoteEnvironmentAuthorization from "../authorization/service.ts";
 import type { PreparedConnection, SupervisorConnectionState } from "../connection/model.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 import { safeErrorLogAttributes } from "../errors/safeLog.ts";
-import * as ManagedRelay from "../relay/managedRelay.ts";
 import { scopeRequiredError } from "../rpc/client.ts";
 import type { RemoteEnvironmentRequestError } from "../rpc/http.ts";
 import type { RpcSession } from "../rpc/session.ts";
@@ -226,7 +225,7 @@ export class EnvironmentSessions extends Context.Service<
       input?: unknown,
     ) => Effect.Effect<void, EnvironmentAuthorizationError>;
   }
->()("@t3tools/client-runtime/state/environmentSessions") {}
+>()("@l3tools/client-runtime/state/environmentSessions") {}
 
 const IDLE_TIME_TO_LIVE = "30 seconds";
 

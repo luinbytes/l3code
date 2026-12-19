@@ -14,20 +14,20 @@ import {
   type SecretRequestItem,
   type SecretRequestReply,
   type SecretRequestSource,
-} from "@t3tools/client-runtime/secret-request";
+} from "@l3tools/client-runtime/secret-request";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@l3tools/client-runtime/state/runtime";
 import {
   AuthProvidersManageScope,
   type EnvironmentId,
   type OrchestrationV2ProjectedTurnItem,
   type SecretProviderId,
   type ServerSettings,
-} from "@t3tools/contracts";
+} from "@l3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
-import { hasFeatureFlag } from "@t3tools/client-runtime/state/server";
+import { hasFeatureFlag } from "@l3tools/client-runtime/state/server";
 import { T, useGT, useMessages } from "gt-react";
 import {
   ArrowUpRightIcon,
@@ -195,7 +195,7 @@ function PendingSecretRequestForm(props: {
     return true;
   });
   const requestKey = `${props.environmentId}\u0000${item.threadId}`;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- register the mounted request as a paste target for this thread
+  // oxlint-disable-next-line l3code/no-unreasoned-state-sync -- register the mounted request as a paste target for this thread
   useEffect(() => {
     const requests = pendingRequests.get(requestKey) ?? new Set<FillSecret>();
     const take = (value: string) => fill(value);

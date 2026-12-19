@@ -1,11 +1,11 @@
 import { T, useGT, useLocale, Var, plural, part } from "gt-react";
-import { formatPercent, formatTokens, formatUsd } from "@t3tools/shared/usageFormat";
-import { isModelCostUnknown, type ModelTotals } from "@t3tools/shared/usageMerge";
+import { formatPercent, formatTokens, formatUsd } from "@l3tools/shared/usageFormat";
+import { isModelCostUnknown, type ModelTotals } from "@l3tools/shared/usageMerge";
 
 import {
   mergeAnsweredUsage,
   type EnvironmentUsageStatus,
-} from "@t3tools/client-runtime/state/usage-selection";
+} from "@l3tools/client-runtime/state/usage-selection";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { Button } from "../ui/button";
 import {

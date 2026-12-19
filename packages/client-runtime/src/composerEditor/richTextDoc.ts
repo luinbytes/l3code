@@ -52,7 +52,7 @@ import {
   type RichTextMark,
 } from "./richText.ts";
 import { collectInlineContextIds } from "./inlineContextReferences.ts";
-import { composerMathRanges } from "@t3tools/shared/composerInlineTokens";
+import { composerMathRanges } from "@l3tools/shared/composerInlineTokens";
 import { markdownMathRanges } from "./markdownMath.ts";
 
 export type SkillMeta = { label: string; description: string | null };

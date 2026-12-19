@@ -3,8 +3,8 @@ import type {
   ServerProvider,
   ServerProviderUsageLimits,
   ServerProviderUsageWindow,
-} from "@t3tools/contracts";
-import { planUsageWindows } from "@t3tools/shared/usageLimits";
+} from "@l3tools/contracts";
+import { planUsageWindows } from "@l3tools/shared/usageLimits";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 

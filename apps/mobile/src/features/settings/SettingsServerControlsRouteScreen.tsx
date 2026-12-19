@@ -1,7 +1,7 @@
 import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react-native";
 import { useNavigation } from "@react-navigation/native";
 import { SettingsRow } from "./components/SettingsRow";
-import { AuthSettingsWriteScope, codexMcpToolApprovalKey } from "@t3tools/contracts";
+import { AuthSettingsWriteScope, codexMcpToolApprovalKey } from "@l3tools/contracts";
 import { readEnvironmentScope, useEnvironmentsWithScope } from "../../state/session";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -13,7 +13,7 @@ import {
   type WorktreeSubmodules,
   PROJECT_SCOPED_SERVER_SETTING_KEYS,
   type ProjectScopedServerSettingKey,
-} from "@t3tools/contracts";
+} from "@l3tools/contracts";
 import { useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -46,12 +46,12 @@ import {
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { AutoSettleSettingsRows } from "./ThreadSettingsSections";
 import {
-  T3_TOOLS_TITLE,
+  L3_TOOLS_TITLE,
   alwaysAllowedCount,
   projectToolApprovals,
   revokeToolApprovalWrites,
   supportsSharedSettingsSync,
-} from "@t3tools/client-runtime/state/shared-settings";
+} from "@l3tools/client-runtime/state/shared-settings";
 
 type SettingsPage = "threads" | "source-control" | "worktrees" | "maintenance";
 
@@ -90,7 +90,7 @@ const SUBMODULE_CHOICES: ReadonlyArray<{
   {
     mode: null,
     label: msg({ context: "use the inherited value" })`Inherit`,
-    description: msg("Use the repository's t3.json, or initialize recursively."),
+    description: msg("Use the repository's l3.json, or initialize recursively."),
   },
   {
     mode: "recursive",
@@ -117,7 +117,7 @@ const WORKSPACE_CHOICES: ReadonlyArray<{
   {
     mode: null,
     label: msg({ context: "use the inherited value" })`Inherit`,
-    description: msg("Use the repository's t3.json, or the current checkout."),
+    description: msg("Use the repository's l3.json, or the current checkout."),
   },
   {
     mode: "local",
@@ -424,7 +424,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                       accessibilityRole="button"
                       accessibilityState={{ expanded: approvalsOpen }}
                       accessibilityLabel={[
-                        m(T3_TOOLS_TITLE),
+                        m(L3_TOOLS_TITLE),
                         m(alwaysAllowedCount(rememberedApprovals.length)),
                       ].join(", ")}
                       className="min-h-14 flex-row items-center gap-3 px-4 py-3 active:opacity-60"
@@ -436,7 +436,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                         tintColorClassName="accent-icon"
                       />
                       <Text textRole="body" className="flex-1 text-foreground">
-                        {m(T3_TOOLS_TITLE)}
+                        {m(L3_TOOLS_TITLE)}
                       </Text>
                       <Text
                         textRole="footnote"
@@ -480,7 +480,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                                   void writeSettings(targets, revokeToolApprovalWrites([entry]))
                                 }
                               >
-                                <Text className="text-sm font-t3-medium text-primary-text">{gt`Revoke`}</Text>
+                                <Text className="text-sm font-l3-medium text-primary-text">{gt`Revoke`}</Text>
                               </Pressable>
                             </View>
                           );

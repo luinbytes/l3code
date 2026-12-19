@@ -1,4 +1,4 @@
-import { COMPOSER_CONTEXT_REVIEW_DIFF_MAX_CHARS as MAX } from "@t3tools/contracts";
+import { COMPOSER_CONTEXT_REVIEW_DIFF_MAX_CHARS as MAX } from "@l3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { buildReviewCommentContextRecord, clampReviewCommentText } from "./reviewCommentFormat.ts";

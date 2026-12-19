@@ -6,7 +6,7 @@ import {
   isTerminalUrl,
   resolveTerminalLinkTarget,
   type TerminalBufferLineLike,
-} from "@t3tools/terminal-ghostty/links";
+} from "@l3tools/terminal-ghostty/links";
 
 function createBufferLine(text: string, isWrapped = false): TerminalBufferLineLike {
   return {
@@ -995,9 +995,9 @@ describe("extractTerminalLinks", () => {
     ["src/my file.ts:3:7 - error TS2322: x", "src/my file.ts:3:7", ["src/my", "file.ts:3:7"]],
     ["src/my file.ts(3,7): error TS2322: x", "src/my file.ts:3:7", ["src/my", "file.ts:3:7"]],
     [
-      "[@t3tools/web#typecheck] src/a.ts(3,7): error TS2322: x",
-      "[@t3tools/web#typecheck] src/a.ts:3:7",
-      ["@t3tools/web", "src/a.ts:3:7"],
+      "[@l3tools/web#typecheck] src/a.ts(3,7): error TS2322: x",
+      "[@l3tools/web#typecheck] src/a.ts:3:7",
+      ["@l3tools/web", "src/a.ts:3:7"],
     ],
     [
       "web typecheck src/a.ts(3,7): error TS2322: x",

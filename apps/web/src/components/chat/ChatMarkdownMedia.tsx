@@ -1,11 +1,11 @@
-import { mediaFileReference, mediaUrlReference } from "@t3tools/client-runtime/media-reference";
+import { mediaFileReference, mediaUrlReference } from "@l3tools/client-runtime/media-reference";
 import type {
   AssetImageDimensions,
   AssetResource,
   EnvironmentId,
   SOURCE_CONTROL_MEDIA_ASSET,
-} from "@t3tools/contracts";
-import { isWindowsAbsolutePath } from "@t3tools/shared/path";
+} from "@l3tools/contracts";
+import { isWindowsAbsolutePath } from "@l3tools/shared/path";
 import { msg, useGT, useMessages } from "gt-react";
 import { TriangleAlertIcon } from "lucide-react";
 import {
@@ -26,7 +26,7 @@ import {
 } from "../../assets/assetUrls";
 import type { MessageResolver } from "../../i18n/messages";
 import { cn } from "../../lib/utils";
-import { DRIVE_COLON } from "@t3tools/shared/markdownClipboard";
+import { DRIVE_COLON } from "@l3tools/shared/markdownClipboard";
 import { useRightPanelStore } from "../../rightPanelStore";
 import { cancelDetachedImage } from "../media/cancelDetachedImage";
 import { MediaActions, type MediaActionSource } from "../media/MediaActions";

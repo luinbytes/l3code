@@ -4,22 +4,22 @@ import {
   type OrchestrationMessageContext,
   ReviewCommentContextRecord,
   type ScopedThreadRef,
-} from "@t3tools/contracts";
+} from "@l3tools/contracts";
 import {
   formatComposerContextReference,
   reidentifyComposerContext,
-} from "@t3tools/shared/composerContextReferences";
+} from "@l3tools/shared/composerContextReferences";
 import {
   buildReviewCommentContextRecord,
   relocateReviewComment,
   type ReviewCommentLine,
   type ReviewCommentTarget,
-} from "@t3tools/shared/reviewCommentFormat";
+} from "@l3tools/shared/reviewCommentFormat";
 import { Atom } from "effect/reactivity";
 import * as Schema from "effect/Schema";
 
 import { clearWhenEnvironmentRemoved } from "../connection/environmentOwnedData.ts";
-import { randomUUID, t3Platform } from "../platform/native.ts";
+import { randomUUID, l3Platform } from "../platform/native.ts";
 import { appAtomRegistry } from "./registry.ts";
 
 /** A review comment waiting in the thread's draft: its chip and the record the chip names. */
@@ -81,7 +81,7 @@ function mergePendingComments(
 
 function load(): Promise<void> {
   loading ??= Promise.resolve()
-    .then(() => t3Platform().readCacheFile(COMMENTS_FILE))
+    .then(() => l3Platform().readCacheFile(COMMENTS_FILE))
     .catch(() => undefined)
     .then((raw) => {
       const document = raw === undefined ? undefined : decodeDocument(raw);
@@ -116,7 +116,7 @@ function save(): Promise<void> {
           items.length === 0 ? [] : [[key, items.map((item) => item.record)] as const],
         ),
       );
-      return t3Platform().writeCacheFile(COMMENTS_FILE, encodeDocument({ version: 1, comments }));
+      return l3Platform().writeCacheFile(COMMENTS_FILE, encodeDocument({ version: 1, comments }));
     })
     // A failed write leaves the comments in memory; the next edit writes again.
     .catch(() => undefined);

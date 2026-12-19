@@ -1,8 +1,8 @@
-import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, ThreadId } from "@l3tools/contracts";
 import {
   formatComposerContextReference,
   threadContextRecord,
-} from "@t3tools/shared/composerContextReferences";
+} from "@l3tools/shared/composerContextReferences";
 import { AtomRegistry } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 
@@ -18,13 +18,13 @@ vi.mock("../connection/environmentOwnedData.ts", () => ({
 }));
 
 vi.mock("../platform/native.ts", () => ({
-  t3Platform: () => ({
+  l3Platform: () => ({
     readCacheFile: async () =>
       JSON.stringify({
         version: 1,
         drafts: {
           "env:idle~queued-edit~run-1": {
-            text: "Unsaved edit [notes.txt](t3-context://v1/file/att-1)",
+            text: "Unsaved edit [notes.txt](l3-context://v1/file/att-1)",
           },
           "env:typing": { text: "Unsent draft" },
           "env:typing~queued-edit~run-2": { text: "Other unsaved edit" },

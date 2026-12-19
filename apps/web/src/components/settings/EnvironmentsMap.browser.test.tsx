@@ -1,5 +1,5 @@
-import { EnvironmentId, type PeerLinkSummary } from "@t3tools/contracts";
-import { PrimaryConnectionTarget } from "@t3tools/client-runtime/connection";
+import { EnvironmentId, type PeerLinkSummary } from "@l3tools/contracts";
+import { PrimaryConnectionTarget } from "@l3tools/client-runtime/connection";
 import * as DateTime from "effect/DateTime";
 import { Option } from "effect";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -13,7 +13,7 @@ import {
   type FleetEnvironmentInput,
   fleetEnvironmentNodeId,
   fleetStacks,
-} from "@t3tools/client-runtime/environments-map";
+} from "@l3tools/client-runtime/environments-map";
 
 vi.mock("../chat/GlobalVoiceInputIndicator", () => ({ GlobalVoiceInputIndicator: () => null }));
 // One linked machine on the map, so a search can reach a node that is not this browser.
@@ -27,7 +27,6 @@ vi.mock(import("../../state/environments"), async (original) => ({
         environmentId: EnvironmentId.make("desk"),
         label: "Desk",
         displayUrl: "http://localhost:12345",
-        relayManaged: false,
         pinned: false,
         entry: {
           target: new PrimaryConnectionTarget({

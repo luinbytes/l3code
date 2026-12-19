@@ -5,9 +5,9 @@ import {
   type UsageBucket,
   type UsageProviderKind,
   type UsageSummary,
-} from "@t3tools/contracts";
+} from "@l3tools/contracts";
 import { withoutUsageProviders } from "./usage.ts";
-import { mergeUsage, type EnvironmentUsage, type MergedUsage } from "@t3tools/shared/usageMerge";
+import { mergeUsage, type EnvironmentUsage, type MergedUsage } from "@l3tools/shared/usageMerge";
 
 /** One environment's answer for a usage window, as a usage page lists it. */
 export interface EnvironmentUsageStatus {

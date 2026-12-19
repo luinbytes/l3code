@@ -1,7 +1,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import { ProviderInstanceId, type ThreadId } from "@t3tools/contracts";
-import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import { ProviderInstanceId, type ThreadId } from "@l3tools/contracts";
+import * as ProviderAdapter from "@l3tools/provider-core/server/ProviderAdapter";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -214,7 +214,7 @@ describe("Spec: Provider turn startup", () => {
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "t3-turn-start-shared-" });
+        const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "l3-turn-start-shared-" });
         const concurrent = Story.make({
           name: "shared-checkout-start",
           providers: { codex: { driver: "codex" }, claude: { driver: "claudeAgent" } },
@@ -403,7 +403,7 @@ describe("Regressions: Provider turn startup", () => {
       // Codex keeps every user message verbatim across compactions, so the body must not be one.
       Story.turnStarts(
         thread,
-        /^(?![\s\S]*MARKER_UPDATE_BODY)[\s\S]*t3_thread_read .*"itemId":"turn-item:message:/,
+        /^(?![\s\S]*MARKER_UPDATE_BODY)[\s\S]*l3_thread_read .*"itemId":"turn-item:message:/,
       ),
     );
   });

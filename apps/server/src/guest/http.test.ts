@@ -17,9 +17,8 @@ import {
   ThreadId,
   TurnItemId,
   guestSessionCookieName,
-} from "@t3tools/contracts";
-import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
-import * as RelayClient from "@t3tools/shared/relayClient";
+} from "@l3tools/contracts";
+import type * as ProviderAdapter from "@l3tools/provider-core/server/ProviderAdapter";
 import { assert, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -30,8 +29,6 @@ import { HttpRouter } from "effect/http";
 
 import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
-import * as ManagedEndpointRuntime from "../cloud/ManagedEndpointRuntime.ts";
-import * as RelayClientLedger from "../cloud/RelayClientLedger.ts";
 import * as ServerConfig from "../config.ts";
 import { CodexProviderCapabilities } from "../orchestration-v2/Adapters/CodexAdapterSupport.ts";
 import * as CommandOutputHub from "../orchestration-v2/CommandOutputHub.ts";
@@ -45,7 +42,6 @@ import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as DocumentText from "../provider/DocumentText.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import * as AnalyticsService from "../telemetry/AnalyticsService.ts";
 import * as GuestShareService from "./GuestShareService.ts";
 import * as GuestHttp from "./http.ts";
 
@@ -67,7 +63,7 @@ const adapter = {
 
 const makeLayerGuest = () => {
   const layerDatabase = SqlitePersistence.layerMemory;
-  const layerConfig = ServerConfig.layerTest(process.cwd(), { prefix: "t3-guest-http-" });
+  const layerConfig = ServerConfig.layerTest(process.cwd(), { prefix: "l3-guest-http-" });
   const layerPolicy = ManagedPolicy.layerTest({
     schemaVersion: 1,
     organization: "Test",
@@ -96,7 +92,7 @@ const makeLayerGuest = () => {
         inspectConnector: Effect.succeed({
           pid: 1,
           readyConnections: 1,
-          hostname: "env.t3.test",
+          hostname: "env.l3.test",
           origin: null,
           protocol: "http2",
         }),

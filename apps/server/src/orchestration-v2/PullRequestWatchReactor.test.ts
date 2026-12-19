@@ -15,9 +15,9 @@ import {
   PullRequestOperationError,
   SourceControlProviderKind,
   ThreadId,
-} from "@t3tools/contracts";
-import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
-import { fakePullRequestProvider } from "@t3tools/source-control-testing/fakeSourceControlDriver";
+} from "@l3tools/contracts";
+import type * as ProviderAdapter from "@l3tools/provider-core/server/ProviderAdapter";
+import { fakePullRequestProvider } from "@l3tools/source-control-testing/fakeSourceControlDriver";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -137,11 +137,11 @@ const watchedPullRequestDetail = (input: {
     projectId: input.projectId,
     projectTitle: "Watch wake",
     workspaceRoot: "/workspace/watch",
-    repository: "pingdotgg/t3code",
+    repository: "luinbytes/l3code",
     number: input.number,
     title: "Watched pull request",
     body: "",
-    url: `https://github.com/pingdotgg/t3code/pull/${input.number}`,
+    url: `https://github.com/luinbytes/l3code/pull/${input.number}`,
     author: { login: "agent-user", name: null, avatarUrl: null },
     state: "open",
     isDraft: false,
@@ -218,7 +218,7 @@ it.layer(layerTest)("PullRequestWatchReactor", (it) => {
       const key = {
         tracker: IssueTrackerKind.make("github"),
         host: "GitHub.com",
-        scope: "Pingdotgg/T3code",
+        scope: "Luinbytes/L3code",
         key: "42",
       };
       yield* orchestrator.dispatch({
@@ -239,7 +239,7 @@ it.layer(layerTest)("PullRequestWatchReactor", (it) => {
         threadId,
         ...key,
         host: "github.com",
-        scope: "pingdotgg/t3code",
+        scope: "luinbytes/l3code",
         projectId,
         url: "https://github.com/pingdotgg/t3code/issues/42",
         displayKey: "#42",
@@ -259,7 +259,7 @@ it.layer(layerTest)("PullRequestWatchReactor", (it) => {
         [
           {
             host: "github.com",
-            scope: "Pingdotgg/T3code",
+            scope: "Luinbytes/L3code",
             key: "42",
             source: "manual",
             title: "Issue links",
@@ -297,7 +297,7 @@ it.layer(layerTest)("PullRequestWatchReactor", (it) => {
         branch: null,
         worktreePath: null,
       });
-      const key = { host: "github.com", repository: "pingdotgg/t3code", number: 7 };
+      const key = { host: "github.com", repository: "luinbytes/l3code", number: 7 };
       const url = "https://github.com/pingdotgg/t3code/pull/7";
       const watchOf = Effect.map(
         orchestrator.getThreadShell(threadId),
@@ -419,7 +419,7 @@ it.layer(layerTest)("PullRequestWatchReactor", (it) => {
         type: "thread.pull-request.watch" as const,
         threadId,
         host: "github.com",
-        repository: "pingdotgg/t3code",
+        repository: "luinbytes/l3code",
         number: 7,
         watching: true,
         link: { url: "https://github.com/pingdotgg/t3code/pull/7", source: "agent" as const },
@@ -485,7 +485,7 @@ it.layer(layerTest)("PullRequestWatchReactor", (it) => {
         commandId: CommandId.make("pr-watch-merged-start"),
         threadId,
         host: "github.com",
-        repository: "pingdotgg/t3code",
+        repository: "luinbytes/l3code",
         number: 15,
         watching: true,
         link: { url: "https://github.com/pingdotgg/t3code/pull/15", source: "agent" },
@@ -569,7 +569,7 @@ it.layer(layerTest)("PullRequestWatchReactor", (it) => {
           commandId: CommandId.make(`pr-watch-told-${id}`),
           threadId,
           host: "github.com",
-          repository: "pingdotgg/t3code",
+          repository: "luinbytes/l3code",
           number: 12,
           watching: on,
           link: { url: "https://github.com/pingdotgg/t3code/pull/12", source: "agent" },
@@ -684,7 +684,7 @@ it.layer(layerTest)("PullRequestWatchReactor", (it) => {
           commandId: CommandId.make(`pr-watch-owed-${initialStatus}-${id}`),
           threadId,
           host: "github.com",
-          repository: "pingdotgg/t3code",
+          repository: "luinbytes/l3code",
           number: 12,
           watching: on,
           link: { url: "https://github.com/pingdotgg/t3code/pull/12", source: "agent" },
@@ -693,7 +693,7 @@ it.layer(layerTest)("PullRequestWatchReactor", (it) => {
 
       let remainingStatus: "pending" | "action-required" | "success" = initialStatus;
       const approval = initialStatus === "action-required";
-      const runUrl = "https://github.com/pingdotgg/t3code/actions/runs/123";
+      const runUrl = "https://github.com/luinbytes/l3code/actions/runs/123";
       const host = Layer.mergeAll(
         NodeServices.layer,
         NodeCrypto.layer,
@@ -954,7 +954,7 @@ it.layer(layerTest)("PullRequestWatchReactor", (it) => {
           branch: null,
           worktreePath: null,
         });
-        const key = { host: "github.com", repository: "pingdotgg/t3code", number: 15 };
+        const key = { host: "github.com", repository: "luinbytes/l3code", number: 15 };
         yield* orchestrator.dispatch({
           type: "thread.pull-request.watch",
           commandId: CommandId.make("pr-watch-host-event-start"),
@@ -1135,7 +1135,7 @@ it.layer(layerTest)("PullRequestWatchReactor", (it) => {
         branch: null,
         worktreePath: null,
       });
-      const key = { host: "github.com", repository: "pingdotgg/t3code", number: 7 };
+      const key = { host: "github.com", repository: "luinbytes/l3code", number: 7 };
       const url = "https://github.com/pingdotgg/t3code/pull/7";
       yield* orchestrator.dispatch({
         type: "thread.pull-request.link",
@@ -1372,7 +1372,7 @@ it.layer(layerTest)("PullRequestWatchReactor", (it) => {
       branch: null,
       worktreePath: process.cwd(),
     });
-    const key = { host: "github.com", repository: "pingdotgg/t3code", number: 7 };
+    const key = { host: "github.com", repository: "luinbytes/l3code", number: 7 };
     yield* orchestrator.dispatch({
       type: "thread.pull-request.watch",
       commandId: CommandId.make(`${threadId}-watch`),

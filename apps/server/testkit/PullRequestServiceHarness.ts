@@ -7,15 +7,15 @@ import {
   type RepositoryIdentity,
   type ServerSettings,
   SourceControlProviderKind,
-} from "@t3tools/contracts";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import type { PullRequestProviderApi } from "@t3tools/source-control-core/server/PullRequestProvider";
-import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
+} from "@l3tools/contracts";
+import * as IdAllocator from "@l3tools/provider-core/server/IdAllocator";
+import type { PullRequestProviderApi } from "@l3tools/source-control-core/server/PullRequestProvider";
+import * as SourceControlRateLimit from "@l3tools/source-control-core/server/SourceControlRateLimit";
 import {
   fakeDiscovery,
   fakeSourceControlProvider,
-} from "@t3tools/source-control-testing/fakeSourceControlDriver";
-import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSourceControlHost";
+} from "@l3tools/source-control-testing/fakeSourceControlDriver";
+import * as TestSourceControlHost from "@l3tools/source-control-testing/TestSourceControlHost";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
@@ -38,7 +38,7 @@ import * as ProjectEnrichmentService from "../src/project/ProjectEnrichmentServi
 import * as ProjectFaviconResolver from "../src/project/ProjectFaviconResolver.ts";
 import * as ProjectService from "../src/project/ProjectService.ts";
 import * as RepositoryIdentityResolver from "../src/project/RepositoryIdentityResolver.ts";
-import * as T3ProjectFileLoader from "../src/project/T3ProjectFileLoader.ts";
+import * as L3ProjectFileLoader from "../src/project/L3ProjectFileLoader.ts";
 import * as PullRequestProviderRegistry from "../src/pullRequest/PullRequestProviderRegistry.ts";
 import * as PullRequestReadCache from "../src/pullRequest/PullRequestReadCache.ts";
 import * as PullRequestService from "../src/pullRequest/PullRequestService.ts";
@@ -137,7 +137,7 @@ export function makePullRequestServiceHarness(
             Layer.provide(
               Layer.mergeAll(
                 layerWorkspacePaths,
-                T3ProjectFileLoader.layer.pipe(Layer.provide(NodeServices.layer)),
+                L3ProjectFileLoader.layer.pipe(Layer.provide(NodeServices.layer)),
                 NodeServices.layer,
               ),
             ),

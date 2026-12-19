@@ -1,5 +1,5 @@
-import type { ProviderOptionDescriptor } from "@t3tools/contracts";
-import { DEFAULT_VARIANT_CHOICE_ID } from "@t3tools/shared/model";
+import type { ProviderOptionDescriptor } from "@l3tools/contracts";
+import { DEFAULT_VARIANT_CHOICE_ID } from "@l3tools/shared/model";
 import { ZapIcon } from "lucide-react";
 
 import type { ComposerControlSize } from "./ComposerControl";

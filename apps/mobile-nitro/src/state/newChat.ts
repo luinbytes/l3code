@@ -1,6 +1,6 @@
-import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import { managedRuntimeModeDenial } from "@t3tools/client-runtime/contract-labels";
-import { deriveThreadTitleSeed } from "@t3tools/client-runtime/operations";
+import type { EnvironmentProject } from "@l3tools/client-runtime/state/shell";
+import { managedRuntimeModeDenial } from "@l3tools/client-runtime/contract-labels";
+import { deriveThreadTitleSeed } from "@l3tools/client-runtime/operations";
 import {
   CommandId,
   DEFAULT_PROVIDER_INTERACTION_MODE,
@@ -14,9 +14,9 @@ import {
   type ScopedThreadRef,
   type ServerConfig,
   ThreadId,
-} from "@t3tools/contracts";
-import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
-import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
+} from "@l3tools/contracts";
+import { resolveProjectSettings } from "@l3tools/shared/projectSettings";
+import { resolveNewThreadModelSelection } from "@l3tools/shared/usageLimits";
 import { Atom } from "effect/reactivity";
 import { msg } from "gt-i18n";
 
@@ -36,7 +36,7 @@ import {
   forgetNewChatTarget,
   waitForComposerDraftsLoaded,
 } from "./composerDrafts.ts";
-import { isScratchProject } from "@t3tools/client-runtime/state/projects";
+import { isScratchProject } from "@l3tools/client-runtime/state/projects";
 import { readPreferences, savePreferences } from "./preferences.ts";
 import { appAtomRegistry } from "./registry.ts";
 import { serverEnvironment } from "./server.ts";
@@ -272,7 +272,7 @@ export function projectSettingsOf(config: ServerConfig | null, project: Environm
 /**
  * The model a new thread starts on when the composer has no pick, as apps/mobile resolves it:
  * the project's default, else the provider default, swapped for the fallback while its limit is
- * spent. The t3.json project file's overrides are not read.
+ * spent. The l3.json project file's overrides are not read.
  */
 export function defaultNewThreadModel(
   config: ServerConfig | null,

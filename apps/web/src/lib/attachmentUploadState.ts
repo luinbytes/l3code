@@ -1,5 +1,5 @@
-import { wholeUploadPercent } from "@t3tools/client-runtime/upload-progress";
-import type { EnvironmentId } from "@t3tools/contracts";
+import { wholeUploadPercent } from "@l3tools/client-runtime/upload-progress";
+import type { EnvironmentId } from "@l3tools/contracts";
 import { mSource, msg, type Msg } from "gt-react";
 
 import type { MessageResolver } from "../i18n/messages";

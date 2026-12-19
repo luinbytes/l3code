@@ -6,8 +6,8 @@ import {
   type SecretProviderId,
   type SecretRequestAnswerInput,
   type ServerSettings,
-} from "@t3tools/contracts";
-import { builtInSecretProviderDefinitions } from "@t3tools/secret-provider-definitions/registry";
+} from "@l3tools/contracts";
+import { builtInSecretProviderDefinitions } from "@l3tools/secret-provider-definitions/registry";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { mSource, msg, type Msg } from "gt-i18n";
@@ -373,12 +373,12 @@ const PASTED_KEY_SHAPES: ReadonlyArray<PastedKeyShape> = [
   {
     name: "OPENAI_API_KEY",
     pattern:
-      /^(sk-(?:proj|svcacct|admin)-)(?:[A-Za-z0-9_-]{74}|[A-Za-z0-9_-]{58})T3BlbkFJ(?:[A-Za-z0-9_-]{74}|[A-Za-z0-9_-]{58})$/,
+      /^(sk-(?:proj|svcacct|admin)-)(?:[A-Za-z0-9_-]{74}|[A-Za-z0-9_-]{58})L3BlbkFJ(?:[A-Za-z0-9_-]{74}|[A-Za-z0-9_-]{58})$/,
     body: "alnum",
   },
   {
     name: "OPENAI_API_KEY",
-    pattern: /^(sk-)[A-Za-z0-9]{20}T3BlbkFJ[A-Za-z0-9]{20}$/,
+    pattern: /^(sk-)[A-Za-z0-9]{20}L3BlbkFJ[A-Za-z0-9]{20}$/,
     body: "alnum",
   },
   { name: "GITHUB_TOKEN", pattern: /^(gh[pousr]_)[A-Za-z0-9]{36}$/, body: "alnum" },

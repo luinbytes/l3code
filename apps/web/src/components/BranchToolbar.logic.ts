@@ -4,17 +4,17 @@ import {
   type VcsRef,
   type ProjectId,
   type WorktreeSubmodules,
-} from "@t3tools/contracts";
-import { gitCommandErrorDetail, thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import type { ThreadStructureRuntime } from "@t3tools/client-runtime/state/shell";
+} from "@l3tools/contracts";
+import { gitCommandErrorDetail, thrownErrorMessage } from "@l3tools/client-runtime/errors";
+import type { ThreadStructureRuntime } from "@l3tools/client-runtime/state/shell";
 import * as Schema from "effect/Schema";
 import { type M, mSource, msg } from "gt-react";
-import { refSearchMatches, sanitizeNewRefName } from "@t3tools/shared/git";
-import { workspaceRelativeFilePath } from "@t3tools/shared/path";
-import { toSortableTimestamp } from "@t3tools/client-runtime/state/thread-sort";
+import { refSearchMatches, sanitizeNewRefName } from "@l3tools/shared/git";
+import { workspaceRelativeFilePath } from "@l3tools/shared/path";
+import { toSortableTimestamp } from "@l3tools/client-runtime/state/thread-sort";
 import type { MessageResolver } from "../i18n/messages";
 import { deriveCanInterruptRunningThread } from "../session-logic";
-export { deriveLocalBranchNameFromRemoteRef, sanitizeNewRefName } from "@t3tools/shared/git";
+export { deriveLocalBranchNameFromRemoteRef, sanitizeNewRefName } from "@l3tools/shared/git";
 
 export function toBranchActionErrorMessage(error: unknown, m: M): string {
   return (

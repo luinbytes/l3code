@@ -9,8 +9,8 @@ import {
   ScheduledTaskId,
   type ServerConfig,
   ThreadId,
-} from "@t3tools/contracts";
-import { cannotInheritWebhookSettings } from "@t3tools/client-runtime/scheduled-task-webhook";
+} from "@l3tools/contracts";
+import { cannotInheritWebhookSettings } from "@l3tools/client-runtime/scheduled-task-webhook";
 
 import {
   changeDraftProject,

@@ -1,21 +1,21 @@
 import "./composer-markdown-math";
-import type { ClientSettings } from "@t3tools/contracts/settings";
+import type { ClientSettings } from "@l3tools/contracts/settings";
 import type {
   AssistantCitation,
   EnvironmentId,
   ResolvedKeybindingsConfig,
-} from "@t3tools/contracts";
-import { composerRequiresModifier } from "@t3tools/client-runtime/composer-shortcut-context";
-import type { ComposerPathSearchTarget } from "@t3tools/client-runtime/state/threads";
+} from "@l3tools/contracts";
+import { composerRequiresModifier } from "@l3tools/client-runtime/composer-shortcut-context";
+import type { ComposerPathSearchTarget } from "@l3tools/client-runtime/state/threads";
 import {
   serializeAssistantCitation,
   withAssistantCitationComment,
-} from "@t3tools/shared/assistantCitations";
-import { detectComposerTrigger, type ComposerTrigger } from "@t3tools/shared/composerTrigger";
+} from "@l3tools/shared/assistantCitations";
+import { detectComposerTrigger, type ComposerTrigger } from "@l3tools/shared/composerTrigger";
 import {
   splitPromptIntoComposerSegments,
   type ComposerPromptSegment,
-} from "@t3tools/client-runtime/composer-editor/mentions";
+} from "@l3tools/client-runtime/composer-editor/mentions";
 
 import {
   resolveShortcutCommand,
@@ -27,7 +27,7 @@ export {
   detectComposerTrigger,
   type ComposerTrigger,
   type ComposerTriggerKind,
-} from "@t3tools/shared/composerTrigger";
+} from "@l3tools/shared/composerTrigger";
 export type ComposerSlashCommand = "model" | "side" | "btw" | "clear" | "fork";
 export type ComposerSubmissionIntent = "foreground" | "background" | "next" | "alternate";
 
@@ -268,4 +268,4 @@ export function extendReplacementRangeForTrailingSpace(
   return text[rangeEnd] === " " ? rangeEnd + 1 : rangeEnd;
 }
 
-export { replaceTextRange } from "@t3tools/shared/composerTrigger";
+export { replaceTextRange } from "@l3tools/shared/composerTrigger";

@@ -4,9 +4,9 @@ import {
   type ProjectIconColor,
   type ProjectIconOverride,
   type ThreadGroup,
-} from "@t3tools/contracts";
-import { PROJECT_ICON_COLORS } from "@t3tools/shared/mobileTheme";
-import { countProjectMonogramGraphemes, projectMonogram } from "@t3tools/shared/projectMonogram";
+} from "@l3tools/contracts";
+import { PROJECT_ICON_COLORS } from "@l3tools/shared/mobileTheme";
+import { countProjectMonogramGraphemes, projectMonogram } from "@l3tools/shared/projectMonogram";
 import * as Schema from "effect/Schema";
 import emojiRegex from "emoji-regex";
 import { msg } from "gt-i18n";

@@ -1,0 +1,12 @@
+{
+  "environment": "bare",
+  "cxxNamespace": ["app", "l3terminal"],
+  "apple": {
+    "moduleName": "L3Terminal"
+  },
+  "android": {
+    "namespace": ["app", "l3terminal"],
+    "cxxLibName": "L3Terminal"
+  },
+  "ignorePaths": ["**/node_modules", "**/.build", "**/.swiftpm", "**/Vendor"]
+}

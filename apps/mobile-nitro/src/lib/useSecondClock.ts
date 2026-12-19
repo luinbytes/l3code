@@ -1,4 +1,4 @@
-import { durationClock, secondTick } from "@t3tools/client-runtime/clock";
+import { durationClock, secondTick } from "@l3tools/client-runtime/clock";
 import { useMemo, useSyncExternalStore } from "react";
 
 const subscribeInactive = () => () => {};

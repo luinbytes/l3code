@@ -1,12 +1,4 @@
-import { EnvironmentId, type ExecutionEnvironmentDescriptor } from "@t3tools/contracts";
-import {
-  RelayAccessTokenType,
-  RelayMobileClientId,
-  type RelayClientEnvironmentRecord,
-  type RelayEnvironmentConnectResponse,
-  type RelayEnvironmentStatusResponse,
-  type RelayManagedEndpoint,
-} from "@t3tools/contracts/relay";
+import { EnvironmentId, type ExecutionEnvironmentDescriptor } from "@l3tools/contracts";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -18,7 +10,6 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 
-import * as ManagedRelay from "../src/relay/managedRelay.ts";
 import type { FakeHost } from "./FakeHost.ts";
 
 const decodeUnknownJson = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Unknown));
